@@ -19,7 +19,15 @@ const ROW_TYPES = [
   { value: 'income', labelKey: 'kind.income' },
 ]
 
-export default function BankStatementImportSection({ accounts, categories }) {
+export default // `to` de listTransactionsInRange é exclusivo: sem o dia seguinte, os movimentos
+// do último dia do extrato não eram vistos e importavam-se em duplicado.
+function dayAfter(iso) {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+function BankStatementImportSection({ accounts, categories }) {
   const toast = useToast()
   const [showSection, setShowSection] = useState(false)
   const [parsing, setParsing] = useState(false)
@@ -66,7 +74,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
       const dates = built.map((r) => r.occurredOn).filter(Boolean).sort()
       const [existing, rules] = await Promise.all([
         dates.length > 0
-          ? listTransactionsInRange({ from: dates[0], to: dates[dates.length - 1] })
+          ? listTransactionsInRange({ from: dates[0], to: dayAfter(dates[dates.length - 1]) })
           : Promise.resolve([]),
         listCategoryRules(),
       ])

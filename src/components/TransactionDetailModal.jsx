@@ -8,6 +8,7 @@ import { deleteEntry, getLedgerEntry } from '../lib/friendsDb'
 import { blocksTransactionEdit, transactionLinkedMessage } from '../lib/linkedLogic'
 import { currencySymbol, eur } from '../lib/format'
 import ConfirmDialog from './ConfirmDialog'
+import OptionalTimeField from './OptionalTimeField'
 import LedgerEntryRow from './LedgerEntryRow'
 import Modal from './Modal'
 import { buttonBase, focusRing, inputClass } from './ui/styles'
@@ -86,6 +87,8 @@ function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClo
   const [categoryId, setCategoryId] = useState(tx.category_id)
   const [accountId, setAccountId] = useState(tx.account_id)
   const [note, setNote] = useState(tx.note ?? '')
+  const [occurredOn, setOccurredOn] = useState(tx.occurred_on)
+  const [occurredTime, setOccurredTime] = useState(tx.occurred_time ? tx.occurred_time.slice(0, 5) : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -104,15 +107,24 @@ function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClo
       setError(t('tx.err.accountCategory'))
       return
     }
+    if (!occurredOn) {
+      setError(t('tx.err.date'))
+      return
+    }
     setBusy(true)
     setError('')
     try {
-      const updated = await updateTransaction(tx.id, {
+      const patch = {
         amount: numericAmount,
         category_id: categoryId,
         account_id: accountId,
+        occurred_on: occurredOn,
         note: note.trim() || null,
-      })
+      }
+      // Só mexe na hora se mudou (e a coluna só existe depois da migração).
+      const before = tx.occurred_time ? tx.occurred_time.slice(0, 5) : ''
+      if (occurredTime !== before) patch.occurred_time = occurredTime || null
+      const updated = await updateTransaction(tx.id, patch)
       onUpdated({
         ...tx,
         ...updated,
@@ -220,6 +232,23 @@ function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClo
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="modal-date" className="mb-1 block text-xs font-medium text-label-2">
+            {t('tx.field.date')}
+          </label>
+          <input
+            id="modal-date"
+            type="date"
+            required
+            value={occurredOn}
+            onChange={(e) => setOccurredOn(e.target.value)}
+            className={inputClass}
+          />
+        </div>
+        <OptionalTimeField id="modal-time" label={t("time.label")} value={occurredTime} onChange={setOccurredTime} inputClass={inputClass} labelClass="mb-1 block text-xs font-medium text-label-2" />
       </div>
 
       <div>

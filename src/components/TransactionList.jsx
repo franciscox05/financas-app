@@ -112,6 +112,7 @@ function TransactionRow({ tx, linkedEntry, onOpen }) {
           </p>
           <p className="truncate text-xs text-label-2">
             {ptDate(tx.occurred_on)}
+            {tx.occurred_time && ` ${tx.occurred_time.slice(0, 5)}`}
             {tx.note && ` · ${tx.category_name ?? t('common.noCategory')}`} · {tx.account_name ?? t('common.noAccount')}
           </p>
           {linkedEntry && (

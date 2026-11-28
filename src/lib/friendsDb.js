@@ -251,6 +251,18 @@ export async function deleteEntry(entry) {
       .neq('id', entry.id)
     if (countError) throw countError
     deleteTransactionToo = (count ?? 0) === 0
+    if (deleteTransactionToo) {
+      // Divisão com um só amigo: a transação é o gasto TODO (a tua parte
+      // incluída). Só vai embora se for do mesmo valor que esta entrada
+      // (empréstimo/devolução inteiro); senão só sai a entrada.
+      const { data: tx, error: txReadError } = await supabase
+        .from('transactions')
+        .select('amount')
+        .eq('id', entry.transaction_id)
+        .maybeSingle()
+      if (txReadError) throw txReadError
+      deleteTransactionToo = Boolean(tx) && Math.round(Number(tx.amount) * 100) === Math.round(Number(entry.amount) * 100)
+    }
   }
 
   if (deleteTransactionToo) {

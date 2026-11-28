@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useToast } from '../context/toastContext'
 import { useT } from '../i18n'
 import { today } from '../lib/dates'
-import { launchRecurring, listRecurring } from '../lib/db'
+import { launchRecurring, listRecurring, markRecurringDone } from '../lib/db'
 import { eur } from '../lib/format'
 import { dueRecurring, monthOf, occurrenceDate } from '../lib/recurring'
 import Money from './Money'
@@ -56,6 +56,20 @@ export default function RecurringDueCard({ onLaunched }) {
     }
   }
 
+  async function skip(rec) {
+    setBusy(true)
+    try {
+      const result = await markRecurringDone(rec, monthOf(now))
+      if (result.alreadyLaunched) toast.error(t('rec.due.already'))
+      else toast.success(t('rec.due.skipped'))
+    } catch (err) {
+      toast.error(t('rec.due.error', { message: err.message }))
+    } finally {
+      setBusy(false)
+      load()
+    }
+  }
+
   const actionClass = `min-h-11 shrink-0 rounded-control px-3 text-[0.9375rem] font-semibold text-accent disabled:opacity-50 ${focusRing}`
 
   return (
@@ -81,6 +95,9 @@ export default function RecurringDueCard({ onLaunched }) {
             <span className={`amount shrink-0 text-sm font-semibold ${r.type === 'income' ? 'text-positive' : 'text-negative'}`}>
               <Money>{`${r.type === 'income' ? '+' : '-'}${eur(r.amount)}`}</Money>
             </span>
+            <button type="button" disabled={busy} onClick={() => skip(r)} className={actionClass}>
+              {t('rec.due.skip')}
+            </button>
             <button type="button" disabled={busy} onClick={() => launch([r])} className={`-mr-2 bg-fill ${actionClass}`}>
               {t('rec.due.launch')}
             </button>

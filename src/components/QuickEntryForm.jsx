@@ -11,6 +11,7 @@ import { cancelPendingEntry, createSharedEntry } from '../lib/linkedDb'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import { friendEntryKind, friendEntryMode } from '../lib/quickEntryFriend'
 import { defaultCategoryId, overshootNote } from '../lib/repaymentInput'
+import OptionalTimeField from './OptionalTimeField'
 import Segmented from './ui/Segmented'
 import { inputClass } from './ui/styles'
 
@@ -114,6 +115,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? '')
   const [categoryId, setCategoryId] = useState('')
   const [occurredOn, setOccurredOn] = useState(today())
+  const [occurredTime, setOccurredTime] = useState('')
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -210,11 +212,17 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     setTransferCountsAsExpense(false)
   }, [type])
 
+  const numericAmount = Number(amount)
+  const sharesTotal = friendShares.reduce((sum, s) => sum + (Number(s.amount) || 0), 0)
+
   // Ao escolher um amigo (devolução, ou qualquer linha da divisão), salta para
   // "Empréstimos"/"Devoluções" (se existirem e a categoria ainda não tiver sido
   // escolhida à mão para esta transação).
   useEffect(() => {
     if (!hasAnyFriend || categoryTouchedRef.current) return
+    // Gasto dividido (só uma parte é do amigo): a categoria não vira
+    // "Empréstimos", senão a tua parte deixava de contar como gasto.
+    if (type === 'expense' && sharesTotal < numericAmount - 0.001) return
     const id = defaultCategoryId(categories, friendEntryKind(type))
     if (id && categoriesForType.some((c) => c.id === id)) {
       setCategoryId(id)
@@ -223,8 +231,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [friendId, friendShareIds])
 
-  const numericAmount = Number(amount)
-  const sharesTotal = friendShares.reduce((sum, s) => sum + (Number(s.amount) || 0), 0)
   const sharesExceed = showFriend && type === 'expense' && sharesTotal > numericAmount + 0.001
 
   // Ganho: o amigo (um só) que devolveu o valor todo. Tem de existir aqui, no
@@ -391,6 +397,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
             accountId,
             categoryId: effectiveCategoryId,
             occurredOn,
+            occurredTime,
             note: note.trim(),
           })
           try {
@@ -407,6 +414,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
           accountId,
           categoryId: effectiveCategoryId,
           occurredOn,
+          occurredTime,
           note: note.trim(),
         })
         // Tudo ou nada: se alguma parte falhar, desfaz as já criadas e a transação.
@@ -440,6 +448,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       setAmount('')
       setNote('')
       setOccurredOn(today())
+      setOccurredTime('')
       setCategoryId('')
       setSuggested(false)
       setAmountSuggested(false)
@@ -635,6 +644,15 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
             className="w-full min-w-0 appearance-none rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
           />
         </div>
+        <OptionalTimeField
+          id="qe-time"
+          label={t('time.label')}
+          value={occurredTime}
+          onChange={setOccurredTime}
+          inputClass="w-full min-w-0 appearance-none rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
+        />
+      </div>
+      <div>
         <div className="min-w-0">
           <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.note')}</label>
           <input

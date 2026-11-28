@@ -1,16 +1,17 @@
 import { CELEBRATE_EVENT } from './BrandMark'
 import Mascot from './Mascot'
+import MascotTile from './MascotTile'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToastContext } from '../context/toastContext'
 import { t } from '../i18n'
 
-const DURATION_MS = { success: 3000, info: 3500, error: 5500 }
+const DURATION_MS = { success: 2400, info: 3500, error: 5500 }
 // Toasts com uma ação (ex. "Desfazer") ficam mais tempo visíveis — a pessoa
 // precisa de tempo para ler e decidir, não só para ler a confirmação.
 const ACTION_DURATION_MS = 8000
 const MAX_VISIBLE = 3
-// Tem de acompanhar a duração de .toast-out em index.css.
-const EXIT_MS = 160
+// Tem de acompanhar a duração de .toast-spot-out em index.css (200ms; .toast-out é 160ms e fica invisível até sair).
+const EXIT_MS = 200
 
 const DOT_CLASS = {
   success: 'bg-green-500',
@@ -19,6 +20,28 @@ const DOT_CLASS = {
 }
 
 const MASCOT_MOTION = { success: 'cheer', error: 'oops' }
+
+// Avisos de sucesso e de erro sem ação: cartão no centro do ecrã, com o
+// mascote grande a reagir. Não bloqueia (a página por baixo continua a
+// responder); um toque fecha-o.
+function SpotlightToast({ toast, onDismiss }) {
+  const duration = DURATION_MS[toast.kind]
+  useEffect(() => {
+    const timer = setTimeout(() => onDismiss(toast.id), duration)
+    return () => clearTimeout(timer)
+  }, [toast.id, toast.stamp, duration, onDismiss])
+
+  return (
+    <li
+      role={toast.kind === 'error' ? 'alert' : undefined}
+      onClick={() => onDismiss(toast.id)}
+      className={`${toast.leaving ? 'toast-spot-out' : 'toast-spot-in'} pointer-events-auto flex w-full max-w-72 cursor-pointer flex-col items-center gap-3 rounded-[28px] bg-neutral-900/95 px-5 pt-5 pb-4 text-center shadow-2xl ring-1 ring-black/10 backdrop-blur dark:bg-neutral-800/95 dark:ring-white/10`}
+    >
+      <MascotTile size={96} motion={MASCOT_MOTION[toast.kind]} />
+      <span className="text-[0.9375rem] leading-snug font-semibold text-neutral-50">{toast.message}</span>
+    </li>
+  )
+}
 
 function ToastItem({ toast, onDismiss }) {
   const duration = toast.action ? ACTION_DURATION_MS : DURATION_MS[toast.kind]
@@ -36,7 +59,7 @@ function ToastItem({ toast, onDismiss }) {
     >
       {MASCOT_MOTION[toast.kind] ? (
         // O mascote reage ao resultado: festa nos sucessos, abana a cabeça nos erros.
-        <Mascot size={34} motion={MASCOT_MOTION[toast.kind]} className="-my-1 -ml-1 shrink-0" />
+        <Mascot size={44} motion={MASCOT_MOTION[toast.kind]} className="-my-2 -ml-1 shrink-0" />
       ) : (
         <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${DOT_CLASS[toast.kind]}`} />
       )}
@@ -101,16 +124,27 @@ export default function ToastProvider({ children }) {
     [push],
   )
 
+  const spotlight = toasts.filter((x) => !x.action && MASCOT_MOTION[x.kind])
+  const bar = toasts.filter((x) => !(!x.action && MASCOT_MOTION[x.kind]))
+
   return (
     <ToastContext.Provider value={api}>
       {children}
+      <ul
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 top-[30%] z-50 mx-auto flex max-w-md flex-col items-center gap-3 px-6"
+      >
+        {spotlight.slice(-1).map((x) => (
+          <SpotlightToast key={x.id} toast={x} onDismiss={dismiss} />
+        ))}
+      </ul>
       {/* aria-live: leitores de ecrã anunciam sem roubar o foco. Fica acima da
           barra de navegação (≈4.5rem) para nunca a tapar. */}
       <ul
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-2 px-4"
       >
-        {toasts.map((t) => (
+        {bar.map((t) => (
           <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
         ))}
       </ul>

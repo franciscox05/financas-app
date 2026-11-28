@@ -132,8 +132,11 @@ export async function listMovementsPage({ limit, offset, type, accountId, catego
   // importador de CSV, via createTransactionsBulk) dá o MESMO created_at a
   // todas as linhas, e com (occurred_on, created_at) empatados a ordem entre
   // páginas não é determinada — uma linha podia aparecer duas vezes ou nunca.
+  // `sort_at` (migração 20261128000000): hora indicada pelo utilizador ou, sem
+  // hora, o momento do registo — põe os movimentos do mesmo dia na ordem certa.
   q = q
     .order('occurred_on', { ascending: false })
+    .order('sort_at', { ascending: false })
     .order('created_at', { ascending: false })
     .order('id')
     .range(offset, offset + limit - 1)
@@ -148,12 +151,17 @@ export async function listMovementsPage({ limit, offset, type, accountId, catego
 // só essas, as transferências neutras continuam de fora de propósito (ver
 // migração 20261104000000_transfers_count_as_expense.sql).
 export async function listTransactionsInRange({ from, to }) {
-  const [{ data, error }, { data: trData, error: trError }] = await Promise.all([
-    supabase
-      .from('transactions')
-      .select('*, accounts(name), categories(name)')
-      .gte('occurred_on', from)
-      .lt('occurred_on', to),
+  // Em páginas: o PostgREST corta nas 1000 linhas e o Balanço de vários meses
+  // ficava truncado em silêncio.
+  const [data, { data: trData, error: trError }] = await Promise.all([
+    fetchAllPages(() =>
+      supabase
+        .from('transactions')
+        .select('*, accounts(name), categories(name)')
+        .gte('occurred_on', from)
+        .lt('occurred_on', to)
+        .order('id'),
+    ),
     supabase
       .from('transfers')
       .select('*, accounts:accounts!from_account_id(name), categories(name)')
@@ -161,7 +169,6 @@ export async function listTransactionsInRange({ from, to }) {
       .gte('occurred_on', from)
       .lt('occurred_on', to),
   ])
-  if (error) throw error
   if (trError) throw trError
 
   const transfersAsExpense = trData.map((t) => ({
@@ -188,7 +195,7 @@ export async function listTransactionsInRange({ from, to }) {
   })
 }
 
-export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, note }) {
+export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note }) {
   const { data: userData, error: userError } = await supabase.auth.getUser()
   if (userError) throw userError
 
@@ -201,6 +208,8 @@ export async function createTransaction({ amount, type, accountId, categoryId, o
       account_id: accountId,
       category_id: categoryId,
       occurred_on: occurredOn,
+      // Só se envia quando há hora (a coluna é da migração 20261128000000).
+      ...(occurredTime ? { occurred_time: occurredTime } : {}),
       note: note || null,
     })
     .select('*, accounts(name), categories(name)')
@@ -589,7 +598,7 @@ export async function listRecurring() {
   return data
 }
 
-export async function createRecurring({ type, amount, accountId, categoryId, note, dayOfMonth }) {
+export async function createRecurring({ type, amount, accountId, categoryId, note, dayOfMonth, lastGeneratedMonth }) {
   const userId = await getCurrentUserId()
   const { data, error } = await supabase
     .from('recurring_transactions')
@@ -601,6 +610,7 @@ export async function createRecurring({ type, amount, accountId, categoryId, not
       category_id: categoryId,
       note: note || null,
       day_of_month: dayOfMonth,
+      last_generated_month: lastGeneratedMonth ?? null,
     })
     .select(RECURRING_SELECT)
     .single()
@@ -632,18 +642,23 @@ export async function deleteRecurring(id) {
   if (error) throw error
 }
 
-// Lança o recorrente no mês `monthIso` (dia 1) com a data `occurredOn`.
-// Primeiro "reserva" o mês (só atualiza se `last_generated_month` ainda for o
-// valor que a app conhece), e só depois cria a transação: assim dois toques, ou
-// dois dispositivos, nunca o lançam duas vezes. Se a transação falhar, a reserva
-// é desfeita.
-export async function launchRecurring(rec, monthIso, occurredOn) {
+// "Reserva" o mês do recorrente: só atualiza se `last_generated_month` ainda for
+// o valor que a app conhece, por isso dois toques, ou dois dispositivos, nunca
+// lançam duas vezes. Devolve false se outro já o reservou.
+async function claimRecurringMonth(rec, monthIso) {
   const previous = rec.last_generated_month ?? null
   let claim = supabase.from('recurring_transactions').update({ last_generated_month: monthIso }).eq('id', rec.id)
   claim = previous === null ? claim.is('last_generated_month', null) : claim.eq('last_generated_month', previous)
-  const { data: claimed, error: claimError } = await claim.select('id')
-  if (claimError) throw claimError
-  if (!claimed || claimed.length === 0) return { alreadyLaunched: true }
+  const { data: claimed, error } = await claim.select('id')
+  if (error) throw error
+  return Boolean(claimed && claimed.length > 0)
+}
+
+// Lança o recorrente no mês `monthIso` (dia 1) com a data `occurredOn`.
+// Primeiro reserva o mês e só depois cria a transação. Se a transação falhar, a
+// reserva é desfeita.
+export async function launchRecurring(rec, monthIso, occurredOn) {
+  if (!(await claimRecurringMonth(rec, monthIso))) return { alreadyLaunched: true }
 
   try {
     const tx = await createTransaction({
@@ -656,7 +671,35 @@ export async function launchRecurring(rec, monthIso, occurredOn) {
     })
     return { alreadyLaunched: false, transaction: tx }
   } catch (err) {
-    await supabase.from('recurring_transactions').update({ last_generated_month: previous }).eq('id', rec.id)
+    await supabase
+      .from('recurring_transactions')
+      .update({ last_generated_month: rec.last_generated_month ?? null })
+      .eq('id', rec.id)
     throw err
   }
+}
+
+// "Já registei este mês": marca o mês como tratado sem criar movimento (o
+// utilizador já o tinha lançado à mão no Registo).
+export async function markRecurringDone(rec, monthIso) {
+  return { alreadyLaunched: !(await claimRecurringMonth(rec, monthIso)) }
+}
+
+// Procura, no mês `monthIso`, um movimento já registado que corresponda a este
+// recorrente (mesmo tipo, valor e categoria). Serve para um recorrente novo não
+// pedir para lançar o que já está no Registo.
+export async function findMonthMatch({ type, amount, categoryId, monthIso }) {
+  const [y, m] = monthIso.split('-').map(Number)
+  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('id')
+    .eq('type', type)
+    .eq('amount', amount)
+    .eq('category_id', categoryId)
+    .gte('occurred_on', monthIso)
+    .lt('occurred_on', next)
+    .limit(1)
+  if (error) throw error
+  return data?.[0] ?? null
 }

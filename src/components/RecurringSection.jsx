@@ -3,10 +3,10 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { useT } from '../i18n'
 import { today } from '../lib/dates'
-import { createRecurring, deleteRecurring, listRecurring, updateRecurring } from '../lib/db'
+import { createRecurring, deleteRecurring, findMonthMatch, listRecurring, updateRecurring } from '../lib/db'
 import { parseExpenseAmount } from '../lib/expenseInput'
 import { eur } from '../lib/format'
-import { monthlyRecurringTotals, recurringState } from '../lib/recurring'
+import { monthOf, monthlyRecurringTotals, recurringState } from '../lib/recurring'
 import { ErrorNotice, ListSkeleton } from './Feedback'
 import Modal from './Modal'
 import Money from './Money'
@@ -81,8 +81,19 @@ function RecurringSheet({ open, editing, accounts, categories, onClose, onSaved,
         dayOfMonth: Number(form.dayOfMonth),
         note: form.note.trim(),
       }
+      let alreadyThisMonth = false
+      if (!editing && values.dayOfMonth <= Number(today().slice(8, 10))) {
+        // Dia deste mês já passou: se o movimento já está no Registo, não o
+        // voltes a pedir (fica só para o mês que vem).
+        try {
+          alreadyThisMonth = Boolean(await findMonthMatch({ ...values, monthIso: monthOf(today()) }))
+        } catch {
+          alreadyThisMonth = false
+        }
+        if (alreadyThisMonth) values.lastGeneratedMonth = monthOf(today())
+      }
       const saved = editing ? await updateRecurring(editing.id, values) : await createRecurring(values)
-      toast.success(t('rec.saved'))
+      toast.success(alreadyThisMonth ? t('rec.savedAlready') : t('rec.saved'))
       onSaved(saved)
     } catch (err) {
       toast.error(t('rec.error', { message: err.message }))

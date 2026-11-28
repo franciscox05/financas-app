@@ -325,6 +325,20 @@ button {
   animation: toast-out 160ms ease-in forwards;
 }
 
+/* Cartão central dos avisos de sucesso/erro: salta para dentro com mola e sai
+   a encolher (200ms, igual a EXIT_MS em ToastProvider). */
+@keyframes toast-spot-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.7); }
+  60% { opacity: 1; transform: translateY(-4px) scale(1.04); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes toast-spot-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-8px) scale(0.92); }
+}
+.toast-spot-in { animation: toast-spot-in 380ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.toast-spot-out { animation: toast-spot-out 200ms ease-in forwards; }
+
 /* Popups (Modal.jsx): fundo a aparecer + folha a subir de baixo (centrada e a
    encolher ligeiramente em ecrãs maiores, via sm:items-center no próprio componente). */
 @keyframes overlay-in {
@@ -472,6 +486,8 @@ button {
   .mascot *,
   .toast-in,
   .toast-out,
+  .toast-spot-in,
+  .toast-spot-out,
   .modal-overlay,
   .modal-sheet,
   .auth-step,
