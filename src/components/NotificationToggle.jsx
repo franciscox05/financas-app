@@ -3,11 +3,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { getExistingSubscription, isPushSupported, subscribeToPush, unsubscribeFromPush } from '../lib/push'
 import { t } from '../i18n'
+import Switch from './ui/Switch'
 
 const BLOCKED_MESSAGE =
   'notif.blockedHelp'
 
-export default function NotificationToggle() {
+// Avisa os outros componentes (sino do topo, Definições) de que a subscrição mudou.
+export const PUSH_CHANGED = 'stingy:push-changed'
+
+// `variant="row"`: linha com interruptor para as Definições; sem ele, o sino do topo.
+export default function NotificationToggle({ variant = 'icon' }) {
   const toast = useToast()
   const [supported, setSupported] = useState(false)
   const [subscribed, setSubscribed] = useState(false)
@@ -38,9 +43,11 @@ export default function NotificationToggle() {
     }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', refresh)
+    window.addEventListener(PUSH_CHANGED, refresh)
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', refresh)
+      window.removeEventListener(PUSH_CHANGED, refresh)
     }
   }, [refresh])
 
@@ -64,6 +71,7 @@ export default function NotificationToggle() {
         setSubscribed(true)
         toast.success(t('notif.on'))
       }
+      window.dispatchEvent(new Event(PUSH_CHANGED))
     } catch (err) {
       if (Notification.permission === 'denied') {
         setBlocked(true)
@@ -76,13 +84,27 @@ export default function NotificationToggle() {
     }
   }
 
-  if (!supported) return null
+  if (!supported) {
+    return variant === 'row' ? <p className="text-[0.9375rem] text-label-2">{t('set.notifUnsupported')}</p> : null
+  }
 
   const title = blocked
     ? t('notif.blocked')
     : subscribed
       ? t('notif.disable')
       : t('notif.enable')
+
+  if (variant === 'row') {
+    return (
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[1.0625rem] text-label">{t('set.notifPush')}</p>
+          {blocked && <p className="text-[0.8125rem] text-negative">{t('notif.blocked')}</p>}
+        </div>
+        <Switch checked={subscribed} disabled={busy} onChange={handleToggle} label={t('set.notifPush')} />
+      </div>
+    )
+  }
 
   return (
     <button

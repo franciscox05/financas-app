@@ -309,6 +309,23 @@ export async function getLedgerEntriesForTransactions(transactionIds) {
   return new Map(data.map((d) => [d.transaction_id, { ...d, friendName: names.get(d.friend_id) ?? 'um amigo' }]))
 }
 
+// Todos os movimentos de amigos ligados a estas transações que contam para o
+// saldo (para o detalhe "Emprestado / Recebido de volta" do Balanço): uma
+// transação dividida com dois amigos dá duas linhas.
+export async function listLedgerLinksForTransactions(transactionIds) {
+  const ids = [...new Set(transactionIds.filter(Boolean))]
+  const out = []
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase
+      .from('ledger_entries')
+      .select('id, transaction_id, friend_id, kind, amount, status, user_id, created_by, cancel_requested_by')
+      .in('transaction_id', ids.slice(i, i + 100))
+    if (error) throw error
+    out.push(...data.filter(entryCounts))
+  }
+  return out
+}
+
 // Parte dos amigos nas despesas divididas: soma, por transação, dos movimentos "paguei por
 // ele" ligados a ela que contam para o saldo. Map(id da transação -> euros).
 export async function listFriendSharesByTransaction(transactionIds) {

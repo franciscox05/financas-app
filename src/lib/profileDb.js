@@ -133,11 +133,30 @@ export async function getOnboardingState() {
   const userId = await getCurrentUserId()
   const { data, error } = await supabase
     .from('profiles')
-    .select('onboarded_at, locale, currency')
+    .select('onboarded_at, locale, currency, preferences')
     .eq('id', userId)
     .maybeSingle()
-  if (error) return { onboarded: true, locale: null, currency: null }
-  return { onboarded: !data || Boolean(data.onboarded_at), locale: data?.locale ?? null, currency: data?.currency ?? null }
+  if (error) return { onboarded: true, locale: null, currency: null, preferences: null }
+  return {
+    onboarded: !data || Boolean(data.onboarded_at),
+    locale: data?.locale ?? null,
+    currency: data?.currency ?? null,
+    preferences: data?.preferences ?? null,
+  }
+}
+
+// Junta `patch` às preferências guardadas (jsonb), sem apagar as outras chaves
+// (o onboarding guarda lá `goals` e `template`). Lê antes de escrever: o
+// PostgREST não faz merge de jsonb sozinho.
+export async function savePreferences(patch) {
+  const userId = await getCurrentUserId()
+  const { data, error } = await supabase.from('profiles').select('preferences').eq('id', userId).maybeSingle()
+  if (error) throw error
+  const base = data?.preferences && typeof data.preferences === 'object' ? data.preferences : {}
+  const { error: saveError } = await supabase
+    .from('profiles')
+    .upsert({ id: userId, preferences: { ...base, ...patch } })
+  if (saveError) throw saveError
 }
 
 // Guarda o idioma e a moeda no perfil (o ProtectedRoute volta a aplicá-los ao

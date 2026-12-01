@@ -26,6 +26,7 @@ import PageHeader from '../components/ui/PageHeader'
 import { eurSigned } from '../lib/format'
 import { applyFriendShares, monthTotals } from '../lib/monthTotals'
 import { listFriendSharesByTransaction } from '../lib/friendsDb'
+import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
 import { t } from '../i18n'
 
 export default function Dashboard() {
@@ -58,9 +59,15 @@ export default function Dashboard() {
       setAccounts(accs)
       setCategories(cats)
       setTransactions(txs)
-      // Empréstimos e devoluções ficam fora do saldo do mês (ver monthTotals).
-      const shares = await listFriendSharesByTransaction(monthTxs.map((t) => t.id)).catch(() => new Map())
-      setMonthSummary(monthTotals(applyFriendShares(monthTxs, shares, cats), cats))
+      // Empréstimos e devoluções ficam fora do saldo do mês (ver monthTotals),
+      // a menos que o utilizador escolha o contrário nas Definições (appSettings).
+      const totalsCats = categoriesForTotals(cats)
+      const sharesFor = (list) =>
+        splitFriendShares()
+          ? listFriendSharesByTransaction(list.map((t) => t.id)).catch(() => new Map())
+          : Promise.resolve(new Map())
+      const shares = await sharesFor(monthTxs)
+      setMonthSummary(monthTotals(applyFriendShares(monthTxs, shares, totalsCats), totalsCats))
       // Primeiros passos: só precisa de saber se já há orçamento (falha = não mostra o passo).
       const budgets = await listBudgets().catch(() => null)
       setHasBudget(budgets ? budgets.length > 0 : true)
@@ -71,9 +78,9 @@ export default function Dashboard() {
         if (now.getDate() <= RECAP_DAYS) {
           const prevStart = addMonths(monthStart(now), -1)
           const prevTxs = await listTransactionsInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
-          const prevShares = await listFriendSharesByTransaction(prevTxs.map((t) => t.id)).catch(() => new Map())
-          const prevAdjusted = applyFriendShares(prevTxs, prevShares, cats)
-          const totals = monthTotals(prevAdjusted, cats)
+          const prevShares = await sharesFor(prevTxs)
+          const prevAdjusted = applyFriendShares(prevTxs, prevShares, totalsCats)
+          const totals = monthTotals(prevAdjusted, totalsCats)
           setRecap(
             shouldShowRecap({ day: now.getDate(), income: totals.income, expense: totals.expense })
               ? {
@@ -81,7 +88,7 @@ export default function Dashboard() {
                   monthLabel: monthLabel(prevStart),
                   income: totals.income,
                   expense: totals.expense,
-                  top: topExpenseCategory(prevAdjusted, cats),
+                  top: topExpenseCategory(prevAdjusted, totalsCats),
                 }
               : null,
           )

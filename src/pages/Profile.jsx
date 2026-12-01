@@ -1,15 +1,12 @@
-import { Bell, ChevronLeft, Database, Languages, Phone, ShieldCheck, Target, StickyNote } from 'lucide-react'
+import { ChevronLeft, Phone, Settings as SettingsIcon, Target, StickyNote } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import AppLockSection from '../components/AppLockSection'
 import Card from '../components/Card'
-import DataExportSection from '../components/DataExportSection'
 import GoalsSection from '../components/GoalsSection'
 import MbwayPhoneSection from '../components/MbwayPhoneSection'
 import MyPhoneSection from '../components/MyPhoneSection'
 import NotesCalendar from '../components/NotesCalendar'
 import PersonalInfoSection from '../components/PersonalInfoSection'
-import ReminderSection from '../components/ReminderSection'
-import LanguageSection from '../components/LanguageSection'
+import Group, { Row } from '../components/ui/Group'
 import SignOutButton from '../components/SignOutButton'
 import { focusRing } from '../components/ui/styles'
 import { t, useT } from '../i18n'
@@ -37,6 +34,19 @@ export default function Profile() {
 
       <PersonalInfoSection />
 
+      {/* Tema, idioma, moeda, empréstimos, notificações, segurança, dados e
+          documentos legais vivem agora em /definicoes. */}
+      <Group list inset="3.25rem">
+        <Row
+          as={Link}
+          to="/definicoes"
+          chevron
+          leading={<SettingsIcon size={20} className="shrink-0 text-accent" aria-hidden="true" />}
+          title={t('set.title')}
+          subtitle={t('set.subtitle')}
+        />
+      </Group>
+
       <Card as="section" className="space-y-3">
         <h2 className={cardTitleClass}>
           <Phone size={14} aria-hidden="true" /> {t('prof.contacts')}
@@ -57,34 +67,6 @@ export default function Profile() {
           <StickyNote size={14} aria-hidden="true" /> {t('prof.notes')}
         </h2>
         <NotesCalendar />
-      </Card>
-
-      <Card as="section" className="space-y-3">
-        <h2 className={cardTitleClass}>
-          <Languages size={14} aria-hidden="true" /> {t('lang.title')}
-        </h2>
-        <LanguageSection />
-      </Card>
-
-      <Card as="section" className="space-y-3">
-        <h2 className={cardTitleClass}>
-          <Bell size={14} aria-hidden="true" /> {t('reminder.title')}
-        </h2>
-        <ReminderSection />
-      </Card>
-
-      <Card as="section" className="space-y-3">
-        <h2 className={cardTitleClass}>
-          <ShieldCheck size={14} aria-hidden="true" /> {t('lock.section')}
-        </h2>
-        <AppLockSection />
-      </Card>
-
-      <Card as="section" className="space-y-3">
-        <h2 className={cardTitleClass}>
-          <Database size={14} aria-hidden="true" /> {t('data.title')}
-        </h2>
-        <DataExportSection />
       </Card>
 
       <SignOutButton />

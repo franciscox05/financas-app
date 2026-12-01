@@ -22,6 +22,8 @@ const pages = {
   Onboarding: () => import('./pages/Onboarding'),
   NetWorth: () => import('./pages/NetWorth'),
   Profile: () => import('./pages/Profile'),
+  Settings: () => import('./pages/Settings'),
+  Legal: () => import('./pages/Legal'),
   ResetPassword: () => import('./pages/ResetPassword'),
   Signup: () => import('./pages/Signup'),
   ForgotPassword: () => import('./pages/ForgotPassword'),
@@ -34,6 +36,8 @@ const Manage = lazy(pages.Manage)
 const Onboarding = lazy(pages.Onboarding)
 const NetWorth = lazy(pages.NetWorth)
 const Profile = lazy(pages.Profile)
+const Settings = lazy(pages.Settings)
+const Legal = lazy(pages.Legal)
 const ResetPassword = lazy(pages.ResetPassword)
 const Signup = lazy(pages.Signup)
 const ForgotPassword = lazy(pages.ForgotPassword)
@@ -63,6 +67,14 @@ function RecoveryRedirect() {
   return null
 }
 
+function LegalShell({ doc }) {
+  return (
+    <div className="mx-auto min-h-dvh max-w-2xl bg-canvas px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+      <Legal doc={doc} />
+    </div>
+  )
+}
+
 function App() {
   useEffect(preloadPages, [])
   return (
@@ -76,6 +88,9 @@ function App() {
           <Route path="/signup" element={<Signup />} />
           <Route path="/recuperar-password" element={<ForgotPassword />} />
           <Route path="/nova-password" element={<ResetPassword />} />
+          {/* Termos e privacidade abrem sem sessão (a App Store pede um link público). */}
+          <Route path="/termos" element={<LegalShell doc="terms" />} />
+          <Route path="/privacidade" element={<LegalShell doc="privacy" />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/bem-vindo" element={<Onboarding />} />
             <Route element={<AppLayout />}>
@@ -87,6 +102,7 @@ function App() {
               <Route path="/dividas/:friendId" element={<FriendLedger />} />
               <Route path="/gestao" element={<Manage />} />
               <Route path="/perfil" element={<Profile />} />
+              <Route path="/definicoes" element={<Settings />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

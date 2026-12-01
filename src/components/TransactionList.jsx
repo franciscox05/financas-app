@@ -1,7 +1,7 @@
 import { t } from '../i18n'
-import { ArrowRightLeft, Link2, Search, X } from 'lucide-react'
+import { ArrowRightLeft, ArrowUpDown, Link2, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { listMovementsPage } from '../lib/db'
+import { listMovementsPage, supportsManualOrder } from '../lib/db'
 import { getLedgerEntriesForTransactions } from '../lib/friendsDb'
 import { addMonths, monthLabel, monthStart, toIsoDate } from '../lib/dates'
 import { entryLabel } from '../lib/ledgerMath'
@@ -10,6 +10,7 @@ import { EmptyState, ErrorNotice, ListSkeleton, Pager } from './Feedback'
 import Money from './Money'
 import MonthPicker from './MonthPicker'
 import TransactionDetailModal from './TransactionDetailModal'
+import DayOrderList from './DayOrderList'
 import Segmented from './ui/Segmented'
 import { eur, ptDate } from '../lib/format'
 
@@ -248,6 +249,23 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   const [modalTx, setModalTx] = useState(null)
   // {transactionId: entry} para a página atual — um só pedido por página, não um por linha.
   const [linkedEntries, setLinkedEntries] = useState(new Map())
+  // Modo "Ordenar" (arrastar dentro do dia). Só aparece se a base de dados já
+  // tiver a coluna da ordem manual (migração 20261201000000).
+  const [ordering, setOrdering] = useState(false)
+  const [canOrder, setCanOrder] = useState(false)
+  const [orderToken, setOrderToken] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    supportsManualOrder()
+      .then((ok) => {
+        if (!cancelled) setCanOrder(ok)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const parsedSmart = useMemo(() => parseSmartQuery(filters.query), [filters.query])
 
@@ -324,7 +342,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.type, filters.accountId, filters.categoryId, filters.query, selectedMonth, refreshToken, page])
+  }, [filters.type, filters.accountId, filters.categoryId, filters.query, selectedMonth, refreshToken, page, orderToken])
 
   function handleUpdated(updatedTx) {
     setRows((prev) => prev.map((r) => (r.id === updatedTx.id ? updatedTx : r)))
@@ -355,6 +373,22 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   const hasActiveFilters =
     filters.query.trim() !== '' || filters.type !== 'all' || filters.accountId !== '' || filters.categoryId !== ''
 
+  if (ordering) {
+    return (
+      <div className="space-y-3">
+        <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
+        <DayOrderList
+          dateFrom={toIsoDate(selectedMonth)}
+          dateTo={toIsoDate(addMonths(selectedMonth, 1))}
+          onDone={(changed) => {
+            setOrdering(false)
+            if (changed) setOrderToken((n) => n + 1)
+          }}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-3">
       <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
@@ -368,7 +402,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
 
       <div className="flex min-h-6 items-center justify-between text-[0.8125rem] text-label-2" aria-live="polite">
         <span className="amount">{t(totalCount === 1 ? 'list.count1' : 'list.countN', { n: totalCount })}</span>
-        {hasActiveFilters && (
+        {hasActiveFilters ? (
           <button
             type="button"
             onClick={() => setFilters(EMPTY_FILTERS)}
@@ -376,6 +410,20 @@ export default function TransactionList({ categories, accounts, refreshToken, on
           >
             {t('list.clearFilters')}
           </button>
+        ) : (
+          canOrder &&
+          totalCount > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setModalTx(null)
+                setOrdering(true)
+              }}
+              className="-my-2 flex min-h-11 items-center gap-1 px-1 font-medium text-accent"
+            >
+              <ArrowUpDown size={15} aria-hidden="true" /> {t('order.button')}
+            </button>
+          )
         )}
       </div>
 

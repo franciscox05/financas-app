@@ -2,16 +2,34 @@ import { t } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
-import { listAccounts, listCategories } from '../lib/db'
+import { createTransaction, listAccounts, listCategories } from '../lib/db'
 import { parseExpenseAmount } from '../lib/expenseInput'
 import { createRepayment } from '../lib/friendsDb'
 import { createSharedEntry, retireDeclinedEntry } from '../lib/linkedDb'
 import { isSharedGuardError } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import { forgivenessEntry, suggestedRepayment } from '../lib/ledgerMath'
-import { defaultCategoryId, overshootNote } from '../lib/repaymentInput'
+import { defaultCategoryId, giftCategoryId, repaymentGap } from '../lib/repaymentInput'
 import { currencySymbol, eur } from '../lib/format'
 import { focusRing, inputClass, labelClass } from './ui/styles'
+
+// Última categoria usada para a diferença oferecida, por tipo (só conveniência
+// deste aparelho; se faltar, giftCategoryId escolhe "Outros Ganhos/Gastos").
+const GIFT_CATEGORY_KEY = 'stingy.giftCategory.'
+function readGiftCategory(type) {
+  try {
+    return localStorage.getItem(GIFT_CATEGORY_KEY + type)
+  } catch {
+    return null
+  }
+}
+function rememberGiftCategory(type, id) {
+  try {
+    localStorage.setItem(GIFT_CATEGORY_KEY + type, id)
+  } catch {
+    // sem localStorage: fica só a escolha desta vez
+  }
+}
 
 const OPTIONS = [
   {
@@ -45,7 +63,12 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
   const [categoryId, setCategoryId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [forgiveDifference, setForgiveDifference] = useState(false)
+  // O que fazer com a diferença quando o valor não bate certo com o que faltava:
+  //  - a mais: 'gift' (fica para quem recebeu: conta como ganho/gasto do mês) ou
+  //    'owe' (a diferença fica em dívida no outro sentido);
+  //  - a menos: 'forgive' (ficam quites) ou 'owe' (o resto continua em dívida).
+  const [gapChoice, setGapChoice] = useState({ extra: 'gift', short: 'owe' })
+  const [giftCategory, setGiftCategory] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -58,6 +81,8 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
         setCategoryId(
           cats.find((c) => c.id === prefill?.categoryId)?.id ?? (kind ? defaultCategoryId(cats, kind) : ''),
         )
+        const giftType = kind === 'repaid_to_me' ? 'income' : 'expense'
+        setGiftCategory(giftCategoryId(cats, giftType, readGiftCategory(giftType)))
       })
       .catch(() => {
         if (!cancelled) setListsFailed(true)
@@ -72,12 +97,24 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
 
   const type = kind === 'repaid_to_me' ? 'income' : 'expense'
   const categoryOptions = useMemo(() => categories.filter((c) => c.type === type), [categories, type])
+  const giftOptions = useMemo(
+    () => categories.filter((c) => c.type === type && !c.is_lending),
+    [categories, type],
+  )
 
   if (!kind) return null
 
   const shared = friend.status === 'connected'
   const parsed = parseExpenseAmount(amount)
-  const overshoot = parsed === null ? null : overshootNote(kind, balance, parsed)
+  // Só faz sentido comparar com o saldo quando a devolução vai no sentido dele
+  // (uma devolução contestada reenviada pode ir no sentido contrário).
+  const gap = parsed === null || suggestion?.kind !== kind ? null : repaymentGap(balance, parsed)
+  const extra = gap?.extra ?? 0
+  const short = gap?.short ?? 0
+  const giftNow = extra > 0 && gapChoice.extra === 'gift'
+  const forgiveNow = short > 0 && gapChoice.short === 'forgive'
+  // Oferta com dinheiro numa conta precisa de uma categoria de ganho/gasto normal.
+  const giftBlocked = giftNow && settlement === 'bank' && !loadingLists && !giftCategory
 
   let bankProblem = ''
   if (!loadingLists) {
@@ -104,13 +141,21 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
       setError(bankProblem || t('sheet.loadingAccounts'))
       return
     }
+    if (giftBlocked) {
+      setError(t('gap.noGiftCategory'))
+      return
+    }
     setSaving(true)
     setError('')
     try {
+      // Com oferta, a devolução fica pelo que faltava e o resto é registado à parte
+      // como ganho/gasto normal (ex.: a avó deu 25 € por 22,97 €: 22,97 € são
+      // devolução, 2,03 € são um ganho teu na categoria escolhida).
+      const repaymentAmount = giftNow ? gap.owed : parsed
       const fields = {
         friendId: friend.id,
         kind,
-        amount: parsed,
+        amount: repaymentAmount,
         note: note.trim(),
         occurredOn: occurredOn || today(),
         settlement,
@@ -134,14 +179,34 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
         successMessage = t('sheet.repaymentSaved')
       }
 
-      if (forgiveDifference) {
+      if (giftNow && settlement === 'bank') {
+        try {
+          await createTransaction({
+            amount: extra,
+            type,
+            accountId,
+            categoryId: giftCategory,
+            occurredOn: occurredOn || today(),
+            note: t(kind === 'repaid_to_me' ? 'gap.giftNoteIn' : 'gap.giftNoteOut', {
+              name: friend.name,
+              note: note.trim(),
+            }),
+          })
+          rememberGiftCategory(type, giftCategory)
+          successMessage += t(kind === 'repaid_to_me' ? 'gap.giftSavedIn' : 'gap.giftSavedOut', { value: eur(extra) })
+        } catch {
+          toast.error(t('gap.giftFailed', { value: eur(extra) }))
+        }
+      } else if (giftNow || forgiveNow) {
+        // Sem conta (acerto noutra coisa) ou dívida perdoada: só zera a ficha do
+        // amigo, não mexe em nenhuma conta nem nos totais do mês.
         const forgive = forgivenessEntry(kind, balance, parsed)
         if (forgive) {
           const forgiveFields = {
             friendId: friend.id,
             kind: forgive.kind,
             amount: forgive.amount,
-            note: t('sheet.forgiveNote', { note: note.trim() }),
+            note: t(giftNow ? 'gap.giftLedgerNote' : 'sheet.forgiveNote', { note: note.trim() }),
             occurredOn: occurredOn || today(),
             settlement: 'offset',
             accountId: null,
@@ -193,22 +258,46 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
           autoComplete="off"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          aria-describedby={overshoot ? 'repayment-overshoot' : undefined}
+          aria-describedby={extra > 0 || short > 0 ? 'repayment-gap' : undefined}
           className={inputClass}
         />
-        {overshoot && (
-          <div id="repayment-overshoot" className="mt-1.5 space-y-1.5">
-            <p className="text-sm text-label-2">{overshoot}</p>
-            <label className="flex min-h-9 items-center gap-2 text-sm text-label">
-              <input
-                type="checkbox"
-                checked={forgiveDifference}
-                onChange={(e) => setForgiveDifference(e.target.checked)}
-                className="size-4 accent-accent"
-              />
-              {t('sheet.forgive')}
-            </label>
-          </div>
+        {extra > 0 && (
+          <GapChoice
+            id="repayment-gap"
+            text={t(kind === 'repaid_to_me' ? 'gap.extraIn' : 'gap.extraOut', { value: eur(extra), name: friend.name })}
+            value={gapChoice.extra}
+            onChange={(v) => setGapChoice((g) => ({ ...g, extra: v }))}
+            options={[
+              {
+                value: 'gift',
+                title: t(kind === 'repaid_to_me' ? 'gap.keepIn' : 'gap.keepOut'),
+                hint: t(
+                  settlement !== 'bank'
+                    ? 'gap.keepHintOffset'
+                    : kind === 'repaid_to_me'
+                      ? 'gap.keepHintBankIn'
+                      : 'gap.keepHintBankOut',
+                ),
+              },
+              {
+                value: 'owe',
+                title: t(kind === 'repaid_to_me' ? 'gap.oweIn' : 'gap.oweOut', { value: eur(extra), name: friend.name }),
+                hint: t('gap.oweHint'),
+              },
+            ]}
+          />
+        )}
+        {short > 0 && (
+          <GapChoice
+            id="repayment-gap"
+            text={t('gap.short', { value: eur(short) })}
+            value={gapChoice.short}
+            onChange={(v) => setGapChoice((g) => ({ ...g, short: v }))}
+            options={[
+              { value: 'owe', title: t('gap.shortOwe', { value: eur(short) }), hint: t('gap.oweHint') },
+              { value: 'forgive', title: t('sheet.forgive'), hint: t('gap.forgiveHint') },
+            ]}
+          />
         )}
       </div>
 
@@ -280,6 +369,27 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
         </div>
       )}
 
+      {giftNow && settlement === 'bank' && !loadingLists && (
+        <div>
+          <label htmlFor="repayment-gift-category" className={labelClass}>
+            {t(kind === 'repaid_to_me' ? 'gap.giftCategoryIn' : 'gap.giftCategoryOut', { value: eur(extra) })}
+          </label>
+          <select
+            id="repayment-gift-category"
+            value={giftCategory}
+            onChange={(e) => setGiftCategory(e.target.value)}
+            className={inputClass}
+          >
+            {giftOptions.length === 0 && <option value="">{t('gap.noGiftCategory')}</option>}
+            {giftOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       <div>
         <label htmlFor="repayment-note" className={labelClass}>
           {t('common.note')}
@@ -326,12 +436,41 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
         </button>
         <button
           type="submit"
-          disabled={saving || bankBlocked || !note.trim()}
+          disabled={saving || bankBlocked || giftBlocked || !note.trim()}
           className={`min-h-11 flex-1 rounded-control bg-accent-fill font-medium text-white transition duration-150 ease-out active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 ${focusRing}`}
         >
           {saving ? t('common.saving') : shared ? t('sheet.sendToConfirm') : t('common.save')}
         </button>
       </div>
     </form>
+  )
+}
+
+// Escolha do que fazer com a diferença (a mais ou a menos), no mesmo estilo
+// das opções "Como foi pago?".
+function GapChoice({ id, text, value, onChange, options }) {
+  return (
+    <fieldset id={id} className="mt-2 space-y-2">
+      <legend className="mb-1.5 text-sm text-label-2">{text}</legend>
+      {options.map((opt) => (
+        <label
+          key={opt.value}
+          className="flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-separator px-3 py-2 transition-colors duration-150 ease-out has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-accent motion-reduce:transition-none"
+        >
+          <input
+            type="radio"
+            name={id + '-choice'}
+            value={opt.value}
+            checked={value === opt.value}
+            onChange={() => onChange(opt.value)}
+            className="mt-1 size-4 accent-accent"
+          />
+          <span>
+            <span className="block text-[0.9375rem] font-medium text-label">{opt.title}</span>
+            <span className="block text-sm text-label-2">{opt.hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   )
 }

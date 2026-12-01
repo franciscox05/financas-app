@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { getReminderHour, saveReminderHour } from '../lib/profileDb'
 import { getExistingSubscription, isPushSupported } from '../lib/push'
 import { inputClass, labelClass } from './ui/styles'
+import { PUSH_CHANGED } from './NotificationToggle'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const label = (h) => `${String(h).padStart(2, '0')}:00`
@@ -21,15 +22,21 @@ export default function ReminderSection() {
   useEffect(() => {
     if (!supported) return
     let cancelled = false
-    Promise.all([getExistingSubscription().catch(() => null), getReminderHour().catch(() => null)]).then(
-      ([sub, h]) => {
-        if (cancelled) return
-        setSubscribed(!!sub && Notification.permission !== 'denied')
-        setHour(h)
-      },
-    )
+    function load() {
+      Promise.all([getExistingSubscription().catch(() => null), getReminderHour().catch(() => null)]).then(
+        ([sub, h]) => {
+          if (cancelled) return
+          setSubscribed(!!sub && Notification.permission !== 'denied')
+          setHour(h)
+        },
+      )
+    }
+    load()
+    // Ligar/desligar as notificações nas Definições atualiza logo esta secção.
+    window.addEventListener(PUSH_CHANGED, load)
     return () => {
       cancelled = true
+      window.removeEventListener(PUSH_CHANGED, load)
     }
   }, [supported])
 

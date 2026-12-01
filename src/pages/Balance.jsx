@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, TrendingUp } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Bar,
@@ -13,6 +13,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import MonthCalendar from '../components/MonthCalendar'
 import CategoryDrilldownModal from '../components/CategoryDrilldownModal'
+import LendingDetailModal from '../components/LendingDetailModal'
 import MonthPicker from '../components/MonthPicker'
 import MonthlyReportButtons from '../components/MonthlyReportButtons'
 import Group from '../components/ui/Group'
@@ -28,6 +29,7 @@ import { eur, eurSigned } from '../lib/format'
 import { applyFriendShares, monthTotals } from '../lib/monthTotals'
 import { listFriendSharesByTransaction } from '../lib/friendsDb'
 import { categoryInsights } from '../lib/insights'
+import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
 import { t } from '../i18n'
 
 // Cores pelos tokens de index.css (com par claro/escuro).
@@ -107,6 +109,7 @@ export default function Balance() {
   const [error, setError] = useState('')
   const [breakdownTab, setBreakdownTab] = useState('expense')
   const [drilldownCategory, setDrilldownCategory] = useState(null)
+  const [lendingTab, setLendingTab] = useState(null) // null = fechado; 'out' | 'back'
 
   // A janela de 6 meses acompanha o mês selecionado (termina nele), em vez de
   // ficar fixa nos últimos 6 meses a partir de hoje — assim é possível navegar
@@ -121,13 +124,18 @@ export default function Balance() {
       try {
         const rangeStart = addMonths(selectedMonth, -5)
         const rangeEnd = addMonths(selectedMonth, 1)
-        const [txs, cats] = await Promise.all([
+        const [txs, rawCats] = await Promise.all([
           listTransactionsInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
           listCategories(),
         ])
+        // Definições > Empréstimos: com "conta tudo", empréstimos e devoluções
+        // entram nos ganhos e gastos como os outros movimentos (appSettings.js).
+        const cats = categoriesForTotals(rawCats)
         // Divisões com amigos: só a tua parte conta como gasto (ver monthTotals.js).
         // Se falhar, o Balanço continua com os valores inteiros.
-        const shares = await listFriendSharesByTransaction(txs.map((t) => t.id)).catch(() => new Map())
+        const shares = splitFriendShares()
+          ? await listFriendSharesByTransaction(txs.map((t) => t.id)).catch(() => new Map())
+          : new Map()
         if (cancelled) return
         setCategories(cats)
 
@@ -352,18 +360,26 @@ export default function Balance() {
           list
           footer={t('bal.loansFooter')}
         >
-          <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
-            <span className="text-label-2">{t('bal.lent')}</span>
-            <span className="amount font-medium text-label">
-              <Money value={lentOut} />
-            </span>
-          </li>
-          <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
-            <span className="text-label-2">{t('bal.paidBack')}</span>
-            <span className="amount font-medium text-label">
-              <Money value={lentBack} />
-            </span>
-          </li>
+          {[
+            { tab: 'out', label: t('bal.lent'), value: lentOut },
+            { tab: 'back', label: t('bal.paidBack'), value: lentBack },
+          ].map((row) => (
+            <li key={row.tab}>
+              <button
+                type="button"
+                onClick={() => setLendingTab(row.tab)}
+                className="pressable flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="text-label-2">{row.label}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="amount font-medium text-label">
+                    <Money value={row.value} />
+                  </span>
+                  <ChevronRight size={17} className="text-label-3" aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          ))}
           <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
             <span className="text-label-2">{lentOut >= lentBack ? t('bal.toReceive') : t('bal.overReceived')}</span>
             <span className="amount font-semibold text-label">
@@ -372,6 +388,16 @@ export default function Balance() {
           </li>
         </Group>
       )}
+
+      <LendingDetailModal
+        key={lendingTab ?? 'closed'}
+        open={lendingTab !== null}
+        initialTab={lendingTab ?? 'out'}
+        monthLabel={monthLabel(selectedMonth)}
+        txs={selectedBucket?.txs ?? []}
+        categories={categories}
+        onClose={() => setLendingTab(null)}
+      />
 
       <CategoryDrilldownModal
         category={drilldownCategory}

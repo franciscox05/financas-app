@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { languageInfo, setLanguage } from '../i18n'
 import { setFormat } from '../lib/format'
+import { applySettings, normalizeSettings } from '../lib/appSettings'
 import { getOnboardingState } from '../lib/profileDb'
 import { isAppLockEnabled, isUnlockedThisSession } from '../lib/appLock'
 import AppLockScreen from './AppLockScreen'
@@ -30,6 +31,7 @@ export default function ProtectedRoute() {
         } else if (s.currency) {
           setFormat({ currency: s.currency })
         }
+        applySettings(normalizeSettings(s.preferences))
         setState(s)
       })
       .catch(() => {

@@ -8,6 +8,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
+import { wantsNotification } from '../_shared/notifyPrefs.js'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -50,12 +51,22 @@ Deno.serve(async (req) => {
     timeZone: 'UTC',
   })
 
-  const { data: subscriptions, error: subError } = await supabase
+  const { data: allSubscriptions, error: subError } = await supabase
     .from('push_subscriptions')
     .select('id, user_id, endpoint, p256dh, auth')
   if (subError) {
     return new Response(JSON.stringify({ error: subError.message }), { status: 500 })
   }
+  // Definições > Notificações: quem desligou o resumo do mês fica de fora.
+  const { data: optedOut, error: prefError } = await supabase
+    .from('profiles')
+    .select('id, preferences')
+    .not('preferences', 'is', null)
+  if (prefError) {
+    return new Response(JSON.stringify({ error: prefError.message }), { status: 500 })
+  }
+  const skip = new Set((optedOut ?? []).filter((p) => !wantsNotification(p.preferences, 'monthly')).map((p) => p.id))
+  const subscriptions = (allSubscriptions ?? []).filter((s) => !skip.has(s.user_id))
 
   const { data: lastMonthTxs, error: lastError } = await supabase
     .from('transactions')

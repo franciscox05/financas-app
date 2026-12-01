@@ -10,6 +10,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
 import { isDue, lisbonNow, reminderBody, REMINDER_TITLE } from './reminder.js'
+import { wantsNotification } from '../_shared/notifyPrefs.js'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -32,12 +33,13 @@ Deno.serve(async (req) => {
   // Só quem escolheu esta hora e ainda não foi avisado hoje.
   const { data: profiles, error: profError } = await supabase
     .from('profiles')
-    .select('id, locale, reminder_hour, reminder_last_sent_on')
+    .select('id, locale, reminder_hour, reminder_last_sent_on, preferences')
     .eq('reminder_hour', now.hour)
   if (profError) {
     return new Response(JSON.stringify({ error: profError.message }), { status: 500 })
   }
-  const due = (profiles ?? []).filter((p) => isDue(p, now))
+  // Definições > Notificações: quem desligou o lembrete diário fica de fora.
+  const due = (profiles ?? []).filter((p) => isDue(p, now) && wantsNotification(p.preferences, 'daily'))
   const dueIds = due.map((p) => p.id)
   if (dueIds.length === 0) {
     return new Response(JSON.stringify({ hour: now.hour, notified: 0, failed: 0, expiredRemoved: 0 }), {

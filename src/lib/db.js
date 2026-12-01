@@ -146,6 +146,31 @@ export async function listMovementsPage({ limit, offset, type, accountId, catego
   return { rows: data, totalCount: count }
 }
 
+// Ordem manual dentro do dia (migração 20261201000000_manual_sort.sql). Antes
+// de a migração estar aplicada a coluna não existe: a app esconde o botão
+// "Ordenar" em vez de falhar.
+let manualOrderSupport = null
+export async function supportsManualOrder() {
+  if (manualOrderSupport !== null) return manualOrderSupport
+  const { error } = await supabase.from('transactions').select('manual_sort_at').limit(1)
+  manualOrderSupport = !error
+  return manualOrderSupport
+}
+
+// `updates` = [{ id, source: 'transaction' | 'transfer', manual_sort_at }] (ver lib/dayOrder.js).
+export async function saveManualOrder(updates) {
+  const results = await Promise.all(
+    updates.map((u) =>
+      supabase
+        .from(u.source === 'transfer' ? 'transfers' : 'transactions')
+        .update({ manual_sort_at: u.manual_sort_at })
+        .eq('id', u.id),
+    ),
+  )
+  const failed = results.find((r) => r.error)
+  if (failed) throw failed.error
+}
+
 // Além de `transactions`, inclui transferências marcadas "conta como gasto"
 // (ex. investimentos: Conta à Ordem -> XTB) como se fossem um gasto normal —
 // só essas, as transferências neutras continuam de fora de propósito (ver

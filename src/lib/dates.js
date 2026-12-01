@@ -1,4 +1,4 @@
-import { languageInfo } from '../i18n/index.js'
+import { languageInfo, t } from '../i18n/index.js'
 
 export function monthStart(date) {
   return new Date(date.getFullYear(), date.getMonth(), 1)
@@ -33,6 +33,20 @@ export function monthKey(date) {
 
 export function endOfMonth(date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0)
+}
+
+// Título de um dia (YYYY-MM-DD) nas listas por dia: "Hoje", "Ontem" ou
+// "sábado, 28 de novembro" no idioma ativo.
+export function dayHeading(iso, now = new Date()) {
+  if (iso === toIsoDate(now)) return t('day.today')
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  if (iso === toIsoDate(y)) return t('day.yesterday')
+  const [year, month, day] = iso.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString(languageInfo().locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
 }
 
 export function shortMonthLabel(date) {

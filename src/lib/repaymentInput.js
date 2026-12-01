@@ -10,6 +10,32 @@ export function overshootNote(kind, balance, amount) {
   return kind === 'repaid_to_me' ? t('rep.overOwesThem', { value: x }) : t('rep.overOwesYou', { value: x })
 }
 
+// Diferença entre o que foi devolvido e o que faltava, em euros.
+//  - `owed`: o que faltava (a parte que é mesmo devolução);
+//  - `extra` > 0: devolveu a mais (ex.: a avó deu 25 € por 22,97 € de compras);
+//  - `short` > 0: devolveu a menos.
+// Em cêntimos por dentro, para não dar 2,0300000001.
+export function repaymentGap(balance, amount) {
+  const owed = Math.round(Math.abs(Number(balance)) * 100)
+  const paid = Math.round(Math.abs(Number(amount)) * 100)
+  return {
+    owed: owed / 100,
+    extra: Math.max(0, paid - owed) / 100,
+    short: Math.max(0, owed - paid) / 100,
+  }
+}
+
+// Categoria para a diferença oferecida (o troco com que ficaste, ou o que
+// ofereceste a mais): nunca uma categoria de empréstimo, porque a ideia é
+// precisamente contar como ganho/gasto do mês. Ordem: a última usada para isto
+// (`lastUsedId`), "Outros Ganhos"/"Outros Gastos", a primeira do tipo.
+export function giftCategoryId(categories, type, lastUsedId = null) {
+  const ofType = (categories ?? []).filter((c) => c.type === type && !c.is_lending)
+  if (lastUsedId && ofType.some((c) => c.id === lastUsedId)) return lastUsedId
+  const fallback = type === 'income' ? 'Outros Ganhos' : 'Outros Gastos'
+  return ofType.find((c) => c.name === fallback)?.id ?? ofType[0]?.id ?? ''
+}
+
 // Categoria por defeito para uma devolução: "Devoluções"/"Empréstimos" (dedicadas); se o
 // utilizador ainda não as tiver (criado antes desta categoria existir), cai em
 // "Outros Ganhos"/"Outros Gastos"; por fim a primeira do tipo; senão ''.

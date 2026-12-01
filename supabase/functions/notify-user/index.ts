@@ -6,6 +6,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
+import { wantsNotification } from '../_shared/notifyPrefs.js'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -38,6 +39,13 @@ Deno.serve(async (req) => {
   const safeUrl = typeof url === 'string' && /^\/(?![/\\])/.test(url) ? url : '/'
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY)
+  // Definições > Notificações: quem desligou os avisos de amigos não recebe nada.
+  const { data: profile } = await supabase.from('profiles').select('preferences').eq('id', user_id).maybeSingle()
+  if (!wantsNotification(profile?.preferences, 'friends')) {
+    return new Response(JSON.stringify({ sent: 0, skipped: 'opted_out' }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
   const { data: subscriptions, error } = await supabase
     .from('push_subscriptions')
     .select('id, endpoint, p256dh, auth')
