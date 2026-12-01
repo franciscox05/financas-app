@@ -1,15 +1,17 @@
 import { t } from '../i18n'
-import { ArrowRightLeft, Link2, Receipt, X } from 'lucide-react'
+import { ArrowRightLeft, Link2, Receipt, Split, X } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useToast } from '../context/toastContext'
-import { createTransaction, createTransfer, deleteTransaction, deleteTransfer, getCurrentUserId, updateTransaction } from '../lib/db'
+import { createTransaction, createTransfer, deleteTransaction, deleteTransfer, getCurrentUserId, updateTransaction, updateTransactionsBulk } from '../lib/db'
 import { deleteEntry, getLedgerEntry } from '../lib/friendsDb'
 import { blocksTransactionEdit, transactionLinkedMessage } from '../lib/linkedLogic'
 import { currencySymbol, eur } from '../lib/format'
 import ConfirmDialog from './ConfirmDialog'
 import OptionalTimeField from './OptionalTimeField'
 import LedgerEntryRow from './LedgerEntryRow'
+import PartsPanel from './PartsPanel'
+import { groupSummary } from '../lib/parts'
 import Modal from './Modal'
 import { buttonBase, focusRing, inputClass } from './ui/styles'
 
@@ -48,11 +50,14 @@ export default function TransactionDetailModal({
   categories,
   accounts,
   linkedEntry,
+  group,
+  canSplit,
   onClose,
   onUpdated,
   onDeleted,
   onRestored,
   onRowChanged,
+  onPartsSaved,
 }) {
   const titleId = useId()
 
@@ -60,15 +65,19 @@ export default function TransactionDetailModal({
     <Modal open={tx !== null} onClose={onClose} labelledBy={titleId}>
       {tx?.source === 'transaction' && (
         <TransactionBody
+          key={tx.id}
           tx={tx}
           categories={categories}
           accounts={accounts}
           linkedEntry={linkedEntry}
+          group={group}
+          canSplit={canSplit}
           titleId={titleId}
           onClose={onClose}
           onUpdated={onUpdated}
           onDeleted={onDeleted}
           onRestored={onRestored}
+          onPartsSaved={onPartsSaved}
         />
       )}
       {tx?.source === 'transfer' && (
@@ -81,8 +90,22 @@ export default function TransactionDetailModal({
   )
 }
 
-function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClose, onUpdated, onDeleted, onRestored }) {
+function TransactionBody({
+  tx,
+  categories,
+  accounts,
+  linkedEntry,
+  group,
+  canSplit,
+  titleId,
+  onClose,
+  onUpdated,
+  onDeleted,
+  onRestored,
+  onPartsSaved,
+}) {
   const toast = useToast()
+  const [splitting, setSplitting] = useState(false)
   const [amount, setAmount] = useState(tx.amount)
   const [categoryId, setCategoryId] = useState(tx.category_id)
   const [accountId, setAccountId] = useState(tx.account_id)
@@ -125,6 +148,13 @@ function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClo
       const before = tx.occurred_time ? tx.occurred_time.slice(0, 5) : ''
       if (occurredTime !== before) patch.occurred_time = occurredTime || null
       const updated = await updateTransaction(tx.id, patch)
+      // Partes do mesmo registo: conta, data e hora são do registo todo.
+      const others = (group ?? []).filter((g) => g.id !== tx.id).map((g) => g.id)
+      const shared = {}
+      if (accountId !== tx.account_id) shared.account_id = accountId
+      if (occurredOn !== tx.occurred_on) shared.occurred_on = occurredOn
+      if ('occurred_time' in patch) shared.occurred_time = patch.occurred_time
+      if (others.length > 0 && Object.keys(shared).length > 0) await updateTransactionsBulk(others, shared)
       onUpdated({
         ...tx,
         ...updated,
@@ -159,7 +189,9 @@ function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClo
                 accountId: tx.account_id,
                 categoryId: tx.category_id,
                 occurredOn: tx.occurred_on,
+                occurredTime: tx.occurred_time ? tx.occurred_time.slice(0, 5) : undefined,
                 note: tx.note,
+                groupId: tx.group_id ?? undefined,
               })
               onRestored()
               toast.success(t('tx.restored'))
@@ -176,11 +208,40 @@ function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClo
     }
   }
 
+  if (splitting) {
+    return (
+      <PartsPanel
+        tx={tx}
+        categories={categories}
+        titleId={titleId}
+        onBack={() => setSplitting(false)}
+        onSaved={() => {
+          onClose()
+          onPartsSaved?.()
+        }}
+      />
+    )
+  }
+
+  const isLendingTx = categories.find((c) => c.id === tx.category_id)?.is_lending
+  const summary = tx.group_id && group?.length > 1 ? groupSummary(group, tx.id) : null
+
   return (
     <form onSubmit={handleSave} className="space-y-3">
       <ModalHeader titleId={titleId} icon={TYPE_ICON.transaction} onClose={onClose}>
         {t('tx.edit')}
       </ModalHeader>
+
+      {summary && (
+        <div className="flex items-center justify-between gap-3 rounded-control bg-fill p-3">
+          <p className="min-w-0 text-[0.875rem] text-label">
+            {t('parts.inGroup', { index: summary.index, count: summary.count, total: eur(summary.total) })}
+          </p>
+          <button type="button" onClick={() => setSplitting(true)} className="min-h-11 shrink-0 text-[0.9375rem] font-semibold text-accent">
+            {t('parts.seeAll')}
+          </button>
+        </div>
+      )}
 
       {linkedEntry && (
         <p className="rounded-control bg-warning/10 p-2 text-xs text-warning">
@@ -262,6 +323,17 @@ function TransactionBody({ tx, categories, accounts, linkedEntry, titleId, onClo
         <p role="alert" className="text-sm text-negative">
           {error}
         </p>
+      )}
+
+      {!summary && canSplit && !isLendingTx && (
+        <button
+          type="button"
+          onClick={() => setSplitting(true)}
+          disabled={busy}
+          className={`${secondaryButton} flex w-full items-center justify-center gap-2`}
+        >
+          <Split size={17} aria-hidden="true" /> {t('parts.split')}
+        </button>
       )}
 
       <div className="flex gap-2">

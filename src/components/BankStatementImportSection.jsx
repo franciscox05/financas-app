@@ -19,7 +19,7 @@ const ROW_TYPES = [
   { value: 'income', labelKey: 'kind.income' },
 ]
 
-export default // `to` de listTransactionsInRange é exclusivo: sem o dia seguinte, os movimentos
+// `to` de listTransactionsInRange é exclusivo: sem o dia seguinte, os movimentos
 // do último dia do extrato não eram vistos e importavam-se em duplicado.
 function dayAfter(iso) {
   const d = new Date(`${iso}T00:00:00Z`)
@@ -27,7 +27,7 @@ function dayAfter(iso) {
   return d.toISOString().slice(0, 10)
 }
 
-function BankStatementImportSection({ accounts, categories }) {
+export default function BankStatementImportSection({ accounts, categories }) {
   const toast = useToast()
   const [showSection, setShowSection] = useState(false)
   const [parsing, setParsing] = useState(false)
@@ -81,6 +81,15 @@ function BankStatementImportSection({ accounts, categories }) {
       const existingKeys = new Set(
         existing.map((t) => `${t.occurred_on}|${Number(t.amount)}|${normalize(t.note || '')}`),
       )
+      // Registo dividido em partes: no extrato aparece o total de uma vez, por
+      // isso cada descrição das partes também conta com o valor do grupo todo.
+      const groupCents = new Map()
+      for (const t of existing) {
+        if (t.group_id) groupCents.set(t.group_id, (groupCents.get(t.group_id) ?? 0) + Math.round(Number(t.amount) * 100))
+      }
+      for (const t of existing) {
+        if (t.group_id) existingKeys.add(`${t.occurred_on}|${groupCents.get(t.group_id) / 100}|${normalize(t.note || '')}`)
+      }
 
       setCategoryRules(rules)
 

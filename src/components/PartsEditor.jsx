@@ -1,0 +1,144 @@
+import { Check, Lock, Plus, Trash2 } from 'lucide-react'
+import { t } from '../i18n'
+import { currencySymbol, eur } from '../lib/format'
+import { emptyPart, fromCents, remainingCents } from '../lib/parts'
+
+const fieldClass =
+  'w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent'
+
+// Lista de partes de um registo (ver lib/parts.js). Cada parte: valor,
+// descrição e um só seletor "para quê / para quem" — categorias tuas e, num
+// gasto, as pessoas por quem pagaste (fica como empréstimo na ficha delas).
+// Em baixo diz quanto falta distribuir até bater com o total.
+export default function PartsEditor({ totalCents, type, categories, friends, parts, onChange }) {
+  const own = categories.filter((c) => c.type === type && !c.is_lending)
+  const left = remainingCents(totalCents, parts)
+
+  function update(key, patch) {
+    onChange(parts.map((p) => (p.key === key ? { ...p, ...patch } : p)))
+  }
+
+  function pick(key, value) {
+    if (value.startsWith('friend:')) update(key, { friendId: value.slice(7), categoryId: '' })
+    else update(key, { categoryId: value, friendId: '' })
+  }
+
+  function add() {
+    onChange([...parts, emptyPart({ amount: left > 0 ? fromCents(left).toFixed(2) : '' })])
+  }
+
+  return (
+    <div className="space-y-2">
+      <ol className="space-y-2">
+        {parts.map((p, i) => (
+          <li key={p.key} className="space-y-2 rounded-control border-[0.5px] border-separator p-3">
+            {p.locked ? (
+              <div className="flex items-start gap-2 text-[0.9375rem]">
+                <Lock size={16} className="mt-0.5 shrink-0 text-label-2" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-label">{p.note || t('parts.partN', { n: i + 1 })}</p>
+                  <p className="text-[0.8125rem] text-label-2">{t('parts.lockedPerson', { name: p.friendName || '—' })}</p>
+                </div>
+                <span className="amount shrink-0 font-semibold text-label">{eur(Number(p.amount))}</span>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    placeholder={currencySymbol()}
+                    aria-label={t('parts.amountN', { n: i + 1 })}
+                    value={p.amount}
+                    onChange={(e) => update(p.key, { amount: e.target.value })}
+                    className={`${fieldClass} amount w-28! shrink-0 font-semibold`}
+                  />
+                  <input
+                    type="text"
+                    placeholder={t('parts.notePlaceholder')}
+                    aria-label={t('parts.noteN', { n: i + 1 })}
+                    value={p.note}
+                    onChange={(e) => update(p.key, { note: e.target.value })}
+                    className={fieldClass}
+                  />
+                  {parts.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => onChange(parts.filter((x) => x.key !== p.key))}
+                      aria-label={t('parts.removeN', { n: i + 1 })}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-label-2"
+                    >
+                      <Trash2 size={18} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                <select
+                  aria-label={t('parts.forWhatN', { n: i + 1 })}
+                  value={p.friendId ? `friend:${p.friendId}` : p.categoryId}
+                  onChange={(e) => pick(p.key, e.target.value)}
+                  className={fieldClass}
+                >
+                  <option value="">{t('parts.pick')}</option>
+                  <optgroup label={t('parts.forMe')}>
+                    {own.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {type === 'expense' && friends.length > 0 && (
+                    <optgroup label={t('parts.forSomeone')}>
+                      {friends.map((f) => (
+                        <option key={f.id} value={`friend:${f.id}`}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                {p.friendId && (
+                  <p className="text-[0.8125rem] leading-snug text-label-2">
+                    {t('parts.personHint', { name: friends.find((f) => f.id === p.friendId)?.name ?? '' })}
+                  </p>
+                )}
+                {p.lockedCents > 0 && (
+                  <p className="text-[0.8125rem] leading-snug text-label-2">
+                    {t('parts.lockedShare', { value: eur(fromCents(p.lockedCents)), names: (p.lockedNames ?? []).join(', ') })}
+                  </p>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={add}
+          className="flex min-h-11 items-center gap-1 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label"
+        >
+          <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {t('parts.add')}
+        </button>
+        <p
+          aria-live="polite"
+          className={`amount flex items-center gap-1 text-[0.8125rem] font-medium ${
+            left === 0 ? 'text-positive' : left < 0 ? 'text-negative' : 'text-label-2'
+          }`}
+        >
+          {left === 0 ? (
+            <>
+              <Check size={15} aria-hidden="true" /> {t('parts.allSet', { total: eur(fromCents(totalCents)) })}
+            </>
+          ) : left > 0 ? (
+            t('parts.left', { value: eur(fromCents(left)) })
+          ) : (
+            t('parts.over', { value: eur(fromCents(-left)) })
+          )}
+        </p>
+      </div>
+    </div>
+  )
+}

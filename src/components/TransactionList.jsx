@@ -1,10 +1,11 @@
 import { t } from '../i18n'
-import { ArrowRightLeft, ArrowUpDown, Link2, Search, X } from 'lucide-react'
+import { ArrowRightLeft, ArrowUpDown, Link2, Search, Split, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { listMovementsPage, supportsManualOrder } from '../lib/db'
+import { listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
 import { getLedgerEntriesForTransactions } from '../lib/friendsDb'
 import { addMonths, monthLabel, monthStart, toIsoDate } from '../lib/dates'
 import { entryLabel } from '../lib/ledgerMath'
+import { groupSummary } from '../lib/parts'
 import { parseSmartQuery } from '../lib/smartSearch'
 import { EmptyState, ErrorNotice, ListSkeleton, Pager } from './Feedback'
 import Money from './Money'
@@ -103,7 +104,8 @@ function LedgerMovementRow({ tx, onOpen }) {
   )
 }
 
-function TransactionRow({ tx, linkedEntry, onOpen }) {
+function TransactionRow({ tx, linkedEntry, group, onOpen }) {
+  const summary = tx.group_id && group?.length > 1 ? groupSummary(group, tx.id) : null
   return (
     <li>
       <button type="button" onClick={() => onOpen(tx)} className={rowButtonClass}>
@@ -116,6 +118,12 @@ function TransactionRow({ tx, linkedEntry, onOpen }) {
             {tx.occurred_time && ` ${tx.occurred_time.slice(0, 5)}`}
             {tx.note && ` · ${tx.category_name ?? t('common.noCategory')}`} · {tx.account_name ?? t('common.noAccount')}
           </p>
+          {summary && (
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
+              <Split size={11} aria-hidden="true" />
+              {t('parts.rowBadge', { index: summary.index, count: summary.count, total: eur(summary.total) })}
+            </p>
+          )}
           {linkedEntry && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
               <Link2 size={11} aria-hidden="true" />
@@ -254,6 +262,44 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   const [ordering, setOrdering] = useState(false)
   const [canOrder, setCanOrder] = useState(false)
   const [orderToken, setOrderToken] = useState(0)
+  // "Dividir em partes" (migração 20261202000000) e as partes de cada grupo
+  // visível na página: {group_id: [transações]}.
+  const [canSplit, setCanSplit] = useState(false)
+  const [groups, setGroups] = useState(new Map())
+
+  useEffect(() => {
+    let cancelled = false
+    supportsTransactionGroups()
+      .then((ok) => {
+        if (!cancelled) setCanSplit(ok)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    const ids = [...new Set(rows.map((r) => r.group_id).filter(Boolean))]
+    if (ids.length === 0) {
+      setGroups(new Map())
+      return
+    }
+    let cancelled = false
+    listGroupTransactions(ids)
+      .then((list) => {
+        if (cancelled) return
+        const map = new Map()
+        for (const tx of list) map.set(tx.group_id, [...(map.get(tx.group_id) ?? []), tx])
+        setGroups(map)
+      })
+      .catch(() => {
+        if (!cancelled) setGroups(new Map())
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [rows])
 
   useEffect(() => {
     let cancelled = false
@@ -457,7 +503,13 @@ export default function TransactionList({ categories, accounts, refreshToken, on
               ) : tx.source === 'ledger' ? (
                 <LedgerMovementRow key={tx.id} tx={tx} onOpen={setModalTx} />
               ) : (
-                <TransactionRow key={tx.id} tx={tx} linkedEntry={linkedEntries.get(tx.id)} onOpen={setModalTx} />
+                <TransactionRow
+                  key={tx.id}
+                  tx={tx}
+                  linkedEntry={linkedEntries.get(tx.id)}
+                  group={tx.group_id ? groups.get(tx.group_id) : undefined}
+                  onOpen={setModalTx}
+                />
               ),
             )}
           </ul>
@@ -470,6 +522,12 @@ export default function TransactionList({ categories, accounts, refreshToken, on
         categories={categories}
         accounts={accounts}
         linkedEntry={modalTx ? linkedEntries.get(modalTx.id) : undefined}
+        group={modalTx?.group_id ? groups.get(modalTx.group_id) : undefined}
+        canSplit={canSplit}
+        onPartsSaved={() => {
+          setOrderToken((n) => n + 1)
+          onRowChanged?.()
+        }}
         onClose={() => setModalTx(null)}
         onUpdated={handleUpdated}
         onDeleted={handleDeleted}

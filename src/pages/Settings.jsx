@@ -7,7 +7,6 @@ import LanguageSection from '../components/LanguageSection'
 import NotificationToggle from '../components/NotificationToggle'
 import ReminderSection from '../components/ReminderSection'
 import Group, { Row } from '../components/ui/Group'
-import Segmented from '../components/ui/Segmented'
 import Switch from '../components/ui/Switch'
 import { focusRing } from '../components/ui/styles'
 import { useToast } from '../context/toastContext'
@@ -24,6 +23,11 @@ export default function Settings() {
   const [settings, setSettings] = useState(getSettings)
 
   useEffect(() => subscribeSettings(setSettings), [])
+
+  // Sem escolha guardada, o interruptor mostra o tema que o sistema está a usar.
+  const isDark =
+    settings.theme === 'dark' ||
+    (settings.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
 
   // Aplica logo no ecrã e grava no perfil; se a gravação falhar, volta atrás.
   async function update(patch) {
@@ -49,21 +53,17 @@ export default function Settings() {
         <h1 className="px-1 text-[2rem] leading-tight font-bold tracking-tight text-label">{t('set.title')}</h1>
       </header>
 
-      <Group header={t('set.appearance')}>
-        <Segmented
-          label={t('set.theme')}
-          options={[
-            { value: 'system', label: t('set.themeSystem') },
-            { value: 'light', label: t('set.themeLight') },
-            { value: 'dark', label: t('set.themeDark') },
-          ]}
-          value={settings.theme}
-          onChange={(theme) => update({ theme })}
-        />
-      </Group>
-
-      <Group header={t('lang.title')}>
-        <LanguageSection />
+      {/* Tema e idioma juntos: o tema é só um interruptor (ligado = escuro). */}
+      <Group header={t('set.general')}>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[1.0625rem] text-label">{t('set.darkMode')}</p>
+            <Switch checked={isDark} label={t('set.darkMode')} onChange={(on) => update({ theme: on ? 'dark' : 'light' })} />
+          </div>
+          <div className="border-t-[0.5px] border-separator pt-3">
+            <LanguageSection />
+          </div>
+        </div>
       </Group>
 
       <Group header={t('set.lending')} footer={t('set.lendingFooter')}>

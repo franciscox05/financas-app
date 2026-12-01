@@ -105,6 +105,54 @@ export function forgivenessEntry(kind, balanceBefore, amount) {
   return suggestedRepayment(balanceAfter)
 }
 
+// O que ainda está por pagar, movimento a movimento: as devoluções pagam
+// primeiro as coisas mais antigas. Devolve { owesMe, iOwe }, cada um uma lista
+// de { entry, left } (left em euros, o que falta desse movimento), da mais
+// antiga para a mais recente. Serve para a folha "Devolveu" mostrar o que um
+// pagamento cobre ("Pia do cão 6,20 €…") em vez de só um número.
+export function openItems(entries) {
+  const counting = entries
+    .filter(entryCounts)
+    .slice()
+    .sort((a, b) =>
+      a.occurred_on !== b.occurred_on
+        ? (a.occurred_on < b.occurred_on ? -1 : 1)
+        : (a.created_at ?? '') < (b.created_at ?? '') ? -1 : (a.created_at ?? '') > (b.created_at ?? '') ? 1 : 0,
+    )
+  const queues = { 1: [], [-1]: [] }
+  for (const e of counting) {
+    const s = signedCents(e.kind, e.amount)
+    if (s === 0) continue
+    const sign = s > 0 ? 1 : -1
+    let rest = Math.abs(s)
+    const other = queues[-sign]
+    while (rest > 0 && other.length > 0) {
+      const used = Math.min(rest, other[0].left)
+      other[0].left -= used
+      rest -= used
+      if (other[0].left === 0) other.shift()
+    }
+    if (rest > 0) queues[sign].push({ entry: e, left: rest })
+  }
+  const out = (q) => q.map((i) => ({ entry: i.entry, left: i.left / 100 }))
+  return { owesMe: out(queues[1]), iOwe: out(queues[-1]) }
+}
+
+// Que movimentos um pagamento de `amount` cobre (dos mais antigos), e quanto
+// sobra. items vem de openItems. Cada linha: { entry, paid, left } em euros.
+export function coveredBy(items, amount) {
+  let rest = cents(amount)
+  const lines = []
+  for (const item of items) {
+    if (rest <= 0) break
+    const left = cents(item.left)
+    const paid = Math.min(rest, left)
+    lines.push({ entry: item.entry, paid: paid / 100, left: left / 100 })
+    rest -= paid
+  }
+  return { lines, extra: Math.max(0, rest) / 100 }
+}
+
 export function entryLabel(kind) {
   return LABELS[kind] ? t(LABELS[kind]) : undefined
 }

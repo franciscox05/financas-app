@@ -416,6 +416,7 @@ export default function FriendLedger() {
           key={prefill?.id ?? 'new'}
           friend={friend}
           balance={balance}
+          entries={entries}
           prefill={prefill}
           onStale={() => load({ silent: true })}
           onDone={() => afterChange()}

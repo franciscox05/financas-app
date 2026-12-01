@@ -1,17 +1,20 @@
 import { t } from '../i18n'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Split, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
 import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
-import { createTransaction, createTransfer, deleteTransaction } from '../lib/db'
+import { createTransaction, createTransfer, deleteTransaction, supportsTransactionGroups } from '../lib/db'
 import { currencySymbol, eur } from '../lib/format'
 import { createFriend, createLinkedEntry, deleteLocalEntryById, listFriendsWithBalance } from '../lib/friendsDb'
 import { cancelPendingEntry, createSharedEntry } from '../lib/linkedDb'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import { friendEntryKind, friendEntryMode } from '../lib/quickEntryFriend'
 import { defaultCategoryId, overshootNote } from '../lib/repaymentInput'
+import { emptyPart, toCents, validateParts } from '../lib/parts'
+import { savePartsGroup } from '../lib/partsDb'
 import OptionalTimeField from './OptionalTimeField'
+import PartsEditor from './PartsEditor'
 import Segmented from './ui/Segmented'
 import { inputClass } from './ui/styles'
 
@@ -141,9 +144,27 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   const [friendShares, setFriendShares] = useState([{ friendId: '', amount: '' }])
   const [splitNotice, setSplitNotice] = useState('')
 
+  // "Dividir em partes": o valor de cima é o total que saiu/entrou da conta e
+  // cada parte tem valor, categoria (ou pessoa) e descrição (lib/parts.js).
+  const [canSplit, setCanSplit] = useState(false)
+  const [partsOn, setPartsOn] = useState(false)
+  const [parts, setParts] = useState([])
+
+  useEffect(() => {
+    let cancelled = false
+    supportsTransactionGroups()
+      .then((ok) => {
+        if (!cancelled) setCanSplit(ok)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   // Só carrega a lista quando o utilizador abre a secção.
   useEffect(() => {
-    if (!showFriend) return
+    if (!showFriend && !partsOn) return
     let cancelled = false
     setFriendsFailed(false)
     listFriendsWithBalance()
@@ -156,7 +177,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     return () => {
       cancelled = true
     }
-  }, [showFriend])
+  }, [showFriend, partsOn])
 
   // Transferência não tem categorias próprias — quando marcada como "conta
   // como gasto", usa as categorias de Gasto normais.
@@ -210,6 +231,8 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     setFriendShares([{ friendId: '', amount: '' }])
     setTransferToId('')
     setTransferCountsAsExpense(false)
+    setPartsOn(false)
+    setParts([])
   }, [type])
 
   const numericAmount = Number(amount)
@@ -275,6 +298,63 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     )
   }
 
+  function togglePartsOn() {
+    if (partsOn) {
+      setPartsOn(false)
+      setParts([])
+      return
+    }
+    setShowFriend(false)
+    // Começa com uma parte com o valor todo: baixas o valor dela e "Adicionar
+    // parte" já vem com o resto.
+    setParts([emptyPart({ amount: numericAmount > 0 ? numericAmount.toFixed(2) : '', categoryId: effectiveCategoryId })])
+    setPartsOn(true)
+  }
+
+  async function submitParts() {
+    const totalCents = toCents(numericAmount)
+    const problem = validateParts(totalCents, parts, { type })
+    if (problem) {
+      setError(t(problem, { total: eur(numericAmount) }))
+      return
+    }
+    const lendingCategoryId = categories.find((c) => c.type === 'expense' && c.is_lending)?.id
+    if (parts.some((p) => p.friendId) && !lendingCategoryId) {
+      setError(t('parts.err.noLending'))
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      await savePartsGroup({
+        base: { type, accountId, occurredOn, occurredTime },
+        groupId: null,
+        // Parte sem descrição fica com a descrição do registo.
+        parts: parts.map((p) => ({ ...p, note: p.note.trim() || note.trim() })),
+        existing: [],
+        lendingCategoryId,
+        friends,
+      })
+      setAmount('')
+      setNote('')
+      setOccurredOn(today())
+      setOccurredTime('')
+      setCategoryId('')
+      setSuggested(false)
+      setAmountSuggested(false)
+      categoryTouchedRef.current = false
+      amountTouchedRef.current = false
+      setPartsOn(false)
+      setParts([])
+      onTransferCreated?.()
+      toast.success(t('parts.created', { value: eur(numericAmount), n: parts.length }))
+    } catch (err) {
+      toast.error(t('qe.err.save', { msg: err.message }))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (!numericAmount || numericAmount <= 0) {
@@ -337,6 +417,11 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       } finally {
         setSubmitting(false)
       }
+      return
+    }
+
+    if (partsOn) {
+      await submitParts()
       return
     }
 
@@ -595,6 +680,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
         </>
       ) : (
         <div className="grid grid-cols-2 gap-3">
+          {!partsOn && (
           <div className="min-w-0">
             <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.category')}</label>
             <select
@@ -616,6 +702,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
               <p className="mt-0.5 text-[0.8125rem] leading-snug text-label-3">{t('qe.suggested')}</p>
             )}
           </div>
+          )}
 
           <div className="min-w-0">
             <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.account')}</label>
@@ -666,19 +753,53 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
         </div>
       </div>
 
-      {type !== 'transfer' && (
+      {type !== 'transfer' && partsOn && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[0.9375rem] font-semibold text-label">{t('parts.titleNew')}</p>
+            <button type="button" onClick={togglePartsOn} className="min-h-11 px-1 text-[0.9375rem] font-medium text-accent">
+              {t('parts.cancelSplit')}
+            </button>
+          </div>
+          <p className="text-[0.8125rem] leading-snug text-label-2">{t('parts.howToNew')}</p>
+          <PartsEditor
+            totalCents={toCents(numericAmount) || 0}
+            type={type}
+            categories={categories}
+            friends={friends}
+            parts={parts}
+            onChange={(next) => {
+              setError('')
+              setParts(next)
+            }}
+          />
+        </div>
+      )}
+
+      {type !== 'transfer' && !partsOn && (
       <div>
-        <button
-          type="button"
-          onClick={() => setShowFriend((v) => !v)}
-          className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
-        >
-          {showFriend ? t('qe.close') : (
-            <>
-              <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {type === 'expense' ? t('qe.split') : t('qe.repaid')}
-            </>
+        <div className="flex flex-wrap gap-x-4">
+          <button
+            type="button"
+            onClick={() => setShowFriend((v) => !v)}
+            className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
+          >
+            {showFriend ? t('qe.close') : (
+              <>
+                <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {type === 'expense' ? t('qe.split') : t('qe.repaid')}
+              </>
+            )}
+          </button>
+          {canSplit && !showFriend && (
+            <button
+              type="button"
+              onClick={togglePartsOn}
+              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
+            >
+              <Split size={16} strokeWidth={2.2} aria-hidden="true" /> {t('parts.split')}
+            </button>
           )}
-        </button>
+        </div>
 
         {showFriend && type === 'income' && (
           <div className="mt-1 grid grid-cols-1 gap-2 rounded-control border-[0.5px] border-separator p-3">

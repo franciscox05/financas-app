@@ -157,6 +157,29 @@ export async function supportsManualOrder() {
   return manualOrderSupport
 }
 
+// "Dividir em partes" precisa da coluna group_id (migração 20261202000000):
+// sem ela o botão não aparece.
+let groupSupport = null
+export async function supportsTransactionGroups() {
+  if (groupSupport !== null) return groupSupport
+  const { error } = await supabase.from('transactions').select('group_id').limit(1)
+  groupSupport = !error
+  return groupSupport
+}
+
+// Todas as partes dos grupos pedidos (para a linha "1 de 2 · 15,20 €" e para
+// o editor de partes).
+export async function listGroupTransactions(groupIds) {
+  const ids = [...new Set(groupIds.filter(Boolean))]
+  if (ids.length === 0) return []
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('id, group_id, amount, type, category_id, account_id, note, occurred_on, occurred_time, created_at')
+    .in('group_id', ids)
+  if (error) throw error
+  return data
+}
+
 // `updates` = [{ id, source: 'transaction' | 'transfer', manual_sort_at }] (ver lib/dayOrder.js).
 export async function saveManualOrder(updates) {
   const results = await Promise.all(
@@ -220,7 +243,7 @@ export async function listTransactionsInRange({ from, to }) {
   })
 }
 
-export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note }) {
+export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note, groupId }) {
   const { data: userData, error: userError } = await supabase.auth.getUser()
   if (userError) throw userError
 
@@ -235,6 +258,8 @@ export async function createTransaction({ amount, type, accountId, categoryId, o
       occurred_on: occurredOn,
       // Só se envia quando há hora (a coluna é da migração 20261128000000).
       ...(occurredTime ? { occurred_time: occurredTime } : {}),
+      // Só em partes de um registo dividido (coluna da migração 20261202000000).
+      ...(groupId ? { group_id: groupId } : {}),
       note: note || null,
     })
     .select('*, accounts(name), categories(name)')

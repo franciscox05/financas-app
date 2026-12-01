@@ -132,3 +132,30 @@ test('positionsFromBalances soma em cêntimos e aceita saldos em falta', () => {
   assert.deepEqual(positionsFromBalances([0.1, 0.2, null, undefined]), { receivable: 0.3, payable: 0, net: 0.3 })
   assert.deepEqual(positionsFromBalances([]), { receivable: 0, payable: 0, net: 0 })
 })
+
+import { coveredBy, openItems } from './ledgerMath.js'
+
+test('openItems: devoluções pagam primeiro as coisas mais antigas', () => {
+  const e = (id, kind, amount, occurred_on) => ({ id, kind, amount, occurred_on, created_at: occurred_on, status: 'confirmed' })
+  const entries = [
+    e('cao', 'paid_for_them', '22.97', '2026-11-28'),
+    e('dev', 'repaid_to_me', '22.97', '2026-11-29'),
+    e('pia1', 'paid_for_them', '6.20', '2026-11-29'),
+    e('pia2', 'paid_for_them', '0.70', '2026-12-01'),
+  ]
+  const { owesMe, iOwe } = openItems(entries)
+  assert.deepEqual(owesMe.map((i) => [i.entry.id, i.left]), [['pia1', 6.2], ['pia2', 0.7]])
+  assert.deepEqual(iOwe, [])
+  const c = coveredBy(owesMe, 20)
+  assert.deepEqual(c.lines.map((l) => [l.entry.id, l.paid]), [['pia1', 6.2], ['pia2', 0.7]])
+  assert.equal(c.extra, 13.1)
+})
+
+test('openItems: pagamento parcial deixa o resto da coisa em aberto', () => {
+  const e = (id, kind, amount, occurred_on) => ({ id, kind, amount, occurred_on, status: 'confirmed' })
+  const { owesMe } = openItems([e('a', 'paid_for_them', '10', '2026-01-01'), e('b', 'paid_for_them', '5', '2026-01-02'), e('p', 'repaid_to_me', '12', '2026-01-03')])
+  assert.deepEqual(owesMe.map((i) => [i.entry.id, i.left]), [['b', 3]])
+  const c = coveredBy(owesMe, 1)
+  assert.deepEqual(c.lines.map((l) => [l.entry.id, l.paid, l.left]), [['b', 1, 3]])
+  assert.equal(c.extra, 0)
+})

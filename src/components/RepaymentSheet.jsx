@@ -8,7 +8,8 @@ import { createRepayment } from '../lib/friendsDb'
 import { createSharedEntry, retireDeclinedEntry } from '../lib/linkedDb'
 import { isSharedGuardError } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
-import { forgivenessEntry, suggestedRepayment } from '../lib/ledgerMath'
+import { coveredBy, forgivenessEntry, openItems, suggestedRepayment } from '../lib/ledgerMath'
+import { ptDate } from '../lib/format'
 import { defaultCategoryId, giftCategoryId, repaymentGap } from '../lib/repaymentInput'
 import { currencySymbol, eur } from '../lib/format'
 import { focusRing, inputClass, labelClass } from './ui/styles'
@@ -41,7 +42,7 @@ const OPTIONS = [
 ]
 
 // `prefill` (opcional) repete os valores de uma devolução contestada.
-export default function RepaymentSheet({ friend, balance, prefill, onDone, onCancel, onStale }) {
+export default function RepaymentSheet({ friend, balance, entries = [], prefill, onDone, onCancel, onStale }) {
   const toast = useToast()
   const suggestion = suggestedRepayment(balance)
   const kind = prefill?.kind ?? suggestion?.kind
@@ -111,6 +112,11 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
   const gap = parsed === null || suggestion?.kind !== kind ? null : repaymentGap(balance, parsed)
   const extra = gap?.extra ?? 0
   const short = gap?.short ?? 0
+  // O que este dinheiro paga, coisa a coisa (das mais antigas), para se ver
+  // "Pia do cão 6,20 € + … e sobram 13,10 €" em vez de só um saldo.
+  const open = openItems(entries)
+  const covered =
+    gap && parsed > 0 ? coveredBy(kind === 'repaid_to_me' ? open.owesMe : open.iOwe, parsed) : null
   const giftNow = extra > 0 && gapChoice.extra === 'gift'
   const forgiveNow = short > 0 && gapChoice.short === 'forgive'
   // Oferta com dinheiro numa conta precisa de uma categoria de ganho/gasto normal.
@@ -261,6 +267,29 @@ export default function RepaymentSheet({ friend, balance, prefill, onDone, onCan
           aria-describedby={extra > 0 || short > 0 ? 'repayment-gap' : undefined}
           className={inputClass}
         />
+        {covered && covered.lines.length > 0 && (
+          <div className="mt-2 rounded-control bg-fill p-3">
+            <p className="mb-1.5 text-[0.8125rem] font-medium text-label-2">{t('pay.covers')}</p>
+            <ul className="space-y-1">
+              {covered.lines.map(({ entry, paid, left }) => (
+                <li key={entry.id} className="flex items-baseline justify-between gap-3 text-[0.875rem]">
+                  <span className="min-w-0 truncate text-label">
+                    {entry.note || t('pay.noNote')} <span className="text-label-2">· {ptDate(entry.occurred_on)}</span>
+                  </span>
+                  <span className="amount shrink-0 text-label">
+                    {paid < left ? t('pay.partial', { paid: eur(paid), left: eur(left) }) : eur(paid)}
+                  </span>
+                </li>
+              ))}
+              {covered.extra > 0 && (
+                <li className="flex items-baseline justify-between gap-3 border-t-[0.5px] border-separator pt-1 text-[0.875rem]">
+                  <span className="text-label-2">{t('pay.extra')}</span>
+                  <span className="amount shrink-0 font-semibold text-positive">{eur(covered.extra)}</span>
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
         {extra > 0 && (
           <GapChoice
             id="repayment-gap"
