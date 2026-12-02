@@ -102,9 +102,11 @@ begin
 
   for v_item in select * from jsonb_array_elements(coalesce(p_inserts, '[]')) loop
     if (v_item->>'amount')::numeric <= 0 then raise exception 'Cada parte precisa de um valor maior que zero.'; end if;
-    insert into public.transactions (user_id, account_id, category_id, amount, type, occurred_on, occurred_time, note, group_id)
+    -- clock_timestamp (e não o now() da transação): cada parte fica com a sua
+    -- hora de criação, pela ordem em que vem, para "Parte 1 de 2" sair certo.
+    insert into public.transactions (user_id, account_id, category_id, amount, type, occurred_on, occurred_time, note, group_id, created_at)
     values (uid, p_account_id, (v_item->>'category_id')::uuid, (v_item->>'amount')::numeric, p_type,
-            p_occurred_on, p_occurred_time, nullif(btrim(coalesce(v_item->>'note', '')), ''), v_group)
+            p_occurred_on, p_occurred_time, nullif(btrim(coalesce(v_item->>'note', '')), ''), v_group, clock_timestamp())
     returning id into v_id;
     v_final := v_final || v_id;
 
