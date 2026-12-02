@@ -1067,4 +1067,11 @@ export default {
   'set.helpHint': 'Instruções e dicas para registar melhor',
   'order.parts': 'Registo em {n} partes (movem-se juntas)',
   'bank.duplicateLikely': 'Parece já registado: mesmo dia e valor que "{note}". Por defeito não vai ser importado.',
+  'push.timeout': 'O iPhone está a demorar a responder. Tenta outra vez daqui a pouco.',
+  'notif.turningOn': 'A ativar… pode demorar uns segundos.',
+  'notif.turningOff': 'A desativar…',
+  'tx.deleteAll': 'Apagar registo inteiro ({n} partes)',
+  'tx.deleteAllMsg': 'Apaga as {n} partes ({value} no total) e o que estiver na ficha de amigos. Não fica no histórico e não dá para desfazer.',
+  'tx.deleteLinkedMsg': '{what} · {value}. Sai também da ficha de {name}. Não fica no histórico e não dá para desfazer.',
+  'tx.deletedAll': 'Registo apagado (todas as partes).',
 }

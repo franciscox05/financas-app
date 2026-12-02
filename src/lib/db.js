@@ -301,6 +301,13 @@ export async function updateTransaction(id, fields) {
   return data
 }
 
+// Apaga transações e os movimentos de amigos ligados a elas, de uma vez
+// (função delete_transactions_with_links, migração 20261202030000).
+export async function deleteTransactionsWithLinks(ids) {
+  const { error } = await supabase.rpc('delete_transactions_with_links', { p_ids: ids })
+  if (error) throw error
+}
+
 // Registo ligado a um amigo: muda a transação e a ficha do amigo de uma vez
 // (função update_linked_transaction, migração 20261202020000).
 export async function updateLinkedTransaction(id, { amount, categoryId, accountId, occurredOn, note, occurredTime, changeTime }) {

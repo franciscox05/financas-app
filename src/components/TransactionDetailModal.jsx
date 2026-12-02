@@ -3,7 +3,7 @@ import { ArrowRightLeft, Link2, Receipt, Split, X } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useToast } from '../context/toastContext'
-import { createTransaction, createTransfer, deleteTransaction, deleteTransfer, getCurrentUserId, updateLinkedTransaction, updateTransaction, updateTransactionsBulk } from '../lib/db'
+import { createTransaction, createTransfer, deleteTransaction, deleteTransfer, getCurrentUserId, deleteTransactionsWithLinks, updateLinkedTransaction, updateTransaction, updateTransactionsBulk } from '../lib/db'
 import { deleteEntry, getLedgerEntry } from '../lib/friendsDb'
 import { blocksTransactionEdit, transactionLinkedMessage } from '../lib/linkedLogic'
 import { currencySymbol, eur } from '../lib/format'
@@ -182,10 +182,28 @@ function TransactionBody({
     }
   }
 
+  // Registo dividido (todas as partes) ou ligado a um amigo: apaga tudo de uma
+  // vez, incluindo o que está na ficha do amigo, sem "Desfazer" (não fica rasto).
+  const groupIds = tx.group_id && group?.length > 1 ? group.map((g) => g.id) : null
+  const deletesWithLinks = Boolean(groupIds || linkedEntry)
+
   async function handleDelete() {
     setConfirmingDelete(false)
     setBusy(true)
     setError('')
+    if (deletesWithLinks) {
+      try {
+        await deleteTransactionsWithLinks(groupIds ?? [tx.id])
+        onClose()
+        onPartsSaved?.()
+        toast.success(t(groupIds ? 'tx.deletedAll' : 'tx.deleted'))
+      } catch (err) {
+        toast.error(t('common.deleteFailed', { msg: err.message }))
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     try {
       await deleteTransaction(tx.id)
       onDeleted(tx.id)
@@ -359,7 +377,10 @@ function TransactionBody({
       <button
         type="button"
         onClick={() => {
-          if (blocked) {
+          // Só bloqueia amigos ligados na Stingy (o outro lado tem uma cópia);
+          // com amigos locais apaga também a entrada na ficha (a base de dados
+          // confirma de novo em delete_transactions_with_links).
+          if (blocked && (linkedEntry.mirror_id || linkedEntry.status !== 'confirmed')) {
             toast.error(transactionLinkedMessage(linkedEntry))
             return
           }
@@ -368,13 +389,23 @@ function TransactionBody({
         disabled={busy}
         className={`${dangerButton} w-full`}
       >
-        {t('tx.delete')}
+        {groupIds ? t('tx.deleteAll', { n: groupIds.length }) : t('tx.delete')}
       </button>
 
       <ConfirmDialog
         open={confirmingDelete}
         title={t('tx.deleteQ')}
-        message={t('tx.deleteMsg', { what: tx.note || tx.category_name || t('tx.thisOne'), value: eur(tx.amount) })}
+        message={
+          groupIds
+            ? t('tx.deleteAllMsg', { n: groupIds.length, value: eur(summary?.total ?? tx.amount) })
+            : linkedEntry
+              ? t('tx.deleteLinkedMsg', {
+                  what: tx.note || tx.category_name || t('tx.thisOne'),
+                  value: eur(tx.amount),
+                  name: linkedEntry.friendName,
+                })
+              : t('tx.deleteMsg', { what: tx.note || tx.category_name || t('tx.thisOne'), value: eur(tx.amount) })
+        }
         confirmLabel={t('common.delete')}
         onCancel={() => setConfirmingDelete(false)}
         onConfirm={handleDelete}

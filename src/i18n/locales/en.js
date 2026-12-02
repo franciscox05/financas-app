@@ -1067,4 +1067,11 @@ export default {
   'set.helpHint': 'Instructions and tips for better records',
   'order.parts': 'Entry in {n} parts (they move together)',
   'bank.duplicateLikely': 'Looks already recorded: same day and amount as "{note}". Not imported by default.',
+  'push.timeout': 'The device is taking too long to respond. Try again in a moment.',
+  'notif.turningOn': 'Turning on… this can take a few seconds.',
+  'notif.turningOff': 'Turning off…',
+  'tx.deleteAll': 'Delete whole entry ({n} parts)',
+  'tx.deleteAllMsg': 'Deletes all {n} parts ({value} total) and anything on friends\' pages. It won\'t stay in the history and can\'t be undone.',
+  'tx.deleteLinkedMsg': '{what} · {value}. Also removed from {name}\'s page. It won\'t stay in the history and can\'t be undone.',
+  'tx.deletedAll': 'Entry deleted (all parts).',
 }

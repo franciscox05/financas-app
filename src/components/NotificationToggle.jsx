@@ -17,6 +17,7 @@ export default function NotificationToggle({ variant = 'icon' }) {
   const [supported, setSupported] = useState(false)
   const [subscribed, setSubscribed] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  // false | 'on' | 'off': o que está a fazer agora (para mostrar "A ativar…").
   const [busy, setBusy] = useState(false)
 
   // O estado vem sempre do browser (permissão + subscrição), não de memória:
@@ -60,7 +61,7 @@ export default function NotificationToggle({ variant = 'icon' }) {
       toast.info(t(BLOCKED_MESSAGE))
       return
     }
-    setBusy(true)
+    setBusy(subscribed ? 'off' : 'on')
     try {
       if (subscribed) {
         await unsubscribeFromPush()
@@ -99,9 +100,15 @@ export default function NotificationToggle({ variant = 'icon' }) {
       <div className="flex min-h-11 items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[1.0625rem] text-label">{t('set.notifPush')}</p>
-          {blocked && <p className="text-[0.8125rem] text-negative">{t('notif.blocked')}</p>}
+          {busy ? (
+            <p className="text-[0.8125rem] text-label-2" aria-live="polite">
+              {t(busy === 'on' ? 'notif.turningOn' : 'notif.turningOff')}
+            </p>
+          ) : (
+            blocked && <p className="text-[0.8125rem] text-negative">{t('notif.blocked')}</p>
+          )}
         </div>
-        <Switch checked={subscribed} disabled={busy} onChange={handleToggle} label={t('set.notifPush')} />
+        <Switch checked={busy ? busy === 'on' : subscribed} disabled={Boolean(busy)} onChange={handleToggle} label={t('set.notifPush')} />
       </div>
     )
   }
@@ -109,7 +116,7 @@ export default function NotificationToggle({ variant = 'icon' }) {
   return (
     <button
       onClick={handleToggle}
-      disabled={busy}
+      disabled={Boolean(busy)}
       title={title}
       aria-label={title}
       aria-pressed={subscribed}
