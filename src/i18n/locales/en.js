@@ -1063,4 +1063,6 @@ export default {
   'pay.noNote': 'No description',
   'pay.partial': '{paid} of {left}',
   'pay.extra': 'Left over (extra)',
+  'set.help': 'How to use Stingy',
+  'set.helpHint': 'Instructions and tips for better records',
 }

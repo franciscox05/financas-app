@@ -1,71 +1,36 @@
-import { createTransaction, deleteTransaction, updateTransaction } from './db'
-import { createLinkedEntry, deleteLocalEntryById } from './friendsDb'
-import { cancelPendingEntry, createSharedEntry } from './linkedDb'
+import { supabase } from './supabase'
 import { notifyPendingChanged } from './pendingEvents'
-import { planPartsSave } from './parts'
-import { friendEntryMode } from './quickEntryFriend'
+import { planPartsSave, toCents } from './parts'
 
-// Grava as partes de um registo (ver lib/parts.js). `base` tem o que é comum a
-// todas: tipo, conta, data e hora. `existing` são as transações atuais do grupo
-// (num registo novo, vazio). Primeiro cria as partes novas (e, se alguma
-// falhar, desfaz o que criou), depois atualiza e apaga as antigas: assim uma
-// falha a meio nunca deixa dinheiro a menos na conta.
-export async function savePartsGroup({ base, groupId, parts, existing, lendingCategoryId, friends }) {
-  const id = parts.length > 1 ? (groupId ?? crypto.randomUUID()) : null
+// Grava as partes de um registo (ver lib/parts.js) numa só chamada à função
+// `save_transaction_parts` (migração 20261202010000): criar, atualizar e tirar
+// partes acontece numa transação só, e a base de dados confirma no fim que as
+// partes somam o total. Se algo falhar, nada fica gravado.
+// `base` tem o que é comum a todas: tipo, conta, data e hora. `existing` são
+// as transações atuais do grupo (num registo novo, vazio).
+export async function savePartsGroup({ base, groupId, parts, existing, lendingCategoryId, friends, totalCents }) {
   const plan = planPartsSave(parts, existing, { lendingCategoryId })
+  const changed = new Set(plan.updates.map((u) => u.id))
+  const keep = parts.filter((p) => p.id && !changed.has(p.id)).map((p) => p.id)
+  const total = (totalCents ?? parts.reduce((s, p) => s + (p.locked ? toCents(p.amount) : toCents(p.amount || 0) + (p.lockedCents || 0)), 0)) / 100
 
-  const created = []
-  const entries = []
-  try {
-    for (const ins of plan.inserts) {
-      const tx = await createTransaction({
-        amount: ins.amount,
-        type: base.type,
-        accountId: base.accountId,
-        categoryId: ins.categoryId,
-        occurredOn: base.occurredOn,
-        occurredTime: base.occurredTime || undefined,
-        note: ins.note,
-        groupId: id,
-      })
-      created.push(tx)
-      if (ins.friendId) {
-        const friend = friends.find((f) => f.id === ins.friendId)
-        const fields = {
-          friendId: ins.friendId,
-          kind: 'paid_for_them',
-          amount: ins.amount,
-          note: ins.note ?? '',
-          occurredOn: base.occurredOn,
-          transactionId: tx.id,
-        }
-        const shared = friendEntryMode('expense', friend?.status) === 'shared-expense'
-        const row = shared ? await createSharedEntry(fields) : await createLinkedEntry(fields)
-        entries.push({ shared, id: row?.id ?? row })
-        if (shared) notifyPendingChanged()
-      }
-    }
-  } catch (err) {
-    for (const e of entries) {
-      if (e.shared) await cancelPendingEntry(e.id).catch(() => {})
-      else await deleteLocalEntryById(e.id).catch(() => {})
-    }
-    for (const tx of created) await deleteTransaction(tx.id).catch(() => {})
-    throw err
-  }
+  const { data, error } = await supabase.rpc('save_transaction_parts', {
+    p_group_id: groupId ?? null,
+    p_type: base.type,
+    p_account_id: base.accountId,
+    p_occurred_on: base.occurredOn,
+    p_occurred_time: base.occurredTime || null,
+    p_total: total,
+    p_updates: plan.updates,
+    p_inserts: plan.inserts.map((i) => ({ amount: i.amount, category_id: i.categoryId, note: i.note, friend_id: i.friendId })),
+    p_keep: keep,
+    p_deletes: plan.deletes,
+  })
+  if (error) throw error
 
-  // A transação que se dividiu (e as que ficam) passam a ter o group_id certo,
-  // mesmo que valor, categoria e descrição não tenham mudado.
-  const updates = new Map(plan.updates.map((u) => [u.id, u]))
-  for (const p of parts) {
-    if (!p.id) continue
-    const tx = existing.find((x) => x.id === p.id)
-    if ((tx?.group_id ?? null) !== id) updates.set(p.id, { ...(updates.get(p.id) ?? { id: p.id }), group_id: id })
+  // Partes para amigos ligados ficam pendentes do lado deles: atualiza o aviso.
+  if (plan.inserts.some((i) => i.friendId && friends.find((f) => f.id === i.friendId)?.status === 'connected')) {
+    notifyPendingChanged()
   }
-  for (const { id: txId, ...patch } of updates.values()) {
-    await updateTransaction(txId, patch)
-  }
-  for (const txId of plan.deletes) await deleteTransaction(txId)
-
-  return { groupId: id, created: created.length, updated: updates.size, deleted: plan.deletes.length }
+  return { groupId: data, created: plan.inserts.length, updated: plan.updates.length, deleted: plan.deletes.length }
 }

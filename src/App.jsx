@@ -23,6 +23,7 @@ const pages = {
   NetWorth: () => import('./pages/NetWorth'),
   Profile: () => import('./pages/Profile'),
   Settings: () => import('./pages/Settings'),
+  Help: () => import('./pages/Help'),
   Legal: () => import('./pages/Legal'),
   ResetPassword: () => import('./pages/ResetPassword'),
   Signup: () => import('./pages/Signup'),
@@ -37,6 +38,7 @@ const Onboarding = lazy(pages.Onboarding)
 const NetWorth = lazy(pages.NetWorth)
 const Profile = lazy(pages.Profile)
 const Settings = lazy(pages.Settings)
+const Help = lazy(pages.Help)
 const Legal = lazy(pages.Legal)
 const ResetPassword = lazy(pages.ResetPassword)
 const Signup = lazy(pages.Signup)
@@ -103,6 +105,7 @@ function App() {
               <Route path="/gestao" element={<Manage />} />
               <Route path="/perfil" element={<Profile />} />
               <Route path="/definicoes" element={<Settings />} />
+              <Route path="/ajuda" element={<Help />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

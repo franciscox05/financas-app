@@ -1063,4 +1063,6 @@ export default {
   'pay.noNote': 'Sem descrição',
   'pay.partial': '{paid} de {left}',
   'pay.extra': 'Sobra (deu a mais)',
+  'set.help': 'Como usar a Stingy',
+  'set.helpHint': 'Instruções e dicas para registar melhor',
 }

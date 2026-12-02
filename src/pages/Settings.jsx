@@ -1,4 +1,4 @@
-import { ChevronLeft, FileText, ShieldCheck } from 'lucide-react'
+import { BookOpen, ChevronLeft, FileText, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppLockSection from '../components/AppLockSection'
@@ -52,6 +52,17 @@ export default function Settings() {
         </Link>
         <h1 className="px-1 text-[2rem] leading-tight font-bold tracking-tight text-label">{t('set.title')}</h1>
       </header>
+
+      <Group list inset="3.25rem">
+        <Row
+          as={Link}
+          to="/ajuda"
+          chevron
+          leading={<BookOpen size={20} className="shrink-0 text-accent" aria-hidden="true" />}
+          title={t('set.help')}
+          subtitle={t('set.helpHint')}
+        />
+      </Group>
 
       {/* Tema e idioma juntos: o tema é só um interruptor (ligado = escuro). */}
       <Group header={t('set.general')}>

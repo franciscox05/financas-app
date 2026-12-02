@@ -332,6 +332,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
         // Parte sem descrição fica com a descrição do registo.
         parts: parts.map((p) => ({ ...p, note: p.note.trim() || note.trim() })),
         existing: [],
+        totalCents,
         lendingCategoryId,
         friends,
       })

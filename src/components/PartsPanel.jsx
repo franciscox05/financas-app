@@ -74,6 +74,7 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
         groupId: tx.group_id ?? null,
         parts,
         existing: state.existing,
+        totalCents,
         lendingCategoryId,
         friends: state.friends,
       })
