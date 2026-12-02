@@ -84,3 +84,25 @@ test('groupByDay mantém a ordem', () => {
     ['2026-11-28', 1],
   ])
 })
+
+import { bundleParts, unbundleParts } from './dayOrder.js'
+
+test('partes do mesmo registo viram um bloco e voltam pela mesma ordem', () => {
+  const row = (id, group_id, amount) => ({ id, source: 'transaction', occurred_on: '2026-12-01', occurred_time: null, group_id, amount, sort_at: '2026-12-01T10:00:00Z' })
+  const day = [row('a', null, '1'), row('p1', 'g', '9.00'), row('b', null, '2'), row('p2', 'g', '6.20')]
+  const items = bundleParts(day)
+  assert.deepEqual(items.map((i) => i.id), ['a', 'p1', 'b'])
+  assert.equal(items[1].amount, 15.2)
+  assert.deepEqual(items[1].parts.map((p) => p.id), ['p1', 'p2'])
+  // arrastar o bloco para o fim
+  const moved = [items[0], items[2], items[1]]
+  assert.deepEqual(unbundleParts(moved).map((r) => r.id), ['a', 'b', 'p1', 'p2'])
+  const plan = planDayOrder(unbundleParts(moved))
+  const at = Object.fromEntries(plan.updates.map((u) => [u.id, u.manual_sort_at]))
+  assert.ok(at.b > at.p1 && at.p1 > at.p2)
+})
+
+test('grupo com uma só parte no dia fica uma linha normal', () => {
+  const r = { id: 'x', source: 'transaction', occurred_on: '2026-12-01', group_id: 'g', amount: '1' }
+  assert.deepEqual(bundleParts([r]), [r])
+})

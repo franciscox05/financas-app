@@ -378,7 +378,7 @@ export default {
   'list.addFirst': 'Log your first transaction',
   'tx.edit': 'Edit transaction',
   'tx.linkedPre': 'Linked to an entry with',
-  'tx.linkedPost': '. Changing the amount here doesn\'t update that entry.',
+  'tx.linkedPost': '. If you change the amount or date, their page follows.',
   'tx.err.amount': 'Enter an amount above 0.',
   'tx.err.date': 'Enter a date.',
   'tx.err.accountCategory': 'Choose an account and a category.',
@@ -1065,4 +1065,6 @@ export default {
   'pay.extra': 'Left over (extra)',
   'set.help': 'How to use Stingy',
   'set.helpHint': 'Instructions and tips for better records',
+  'order.parts': 'Entry in {n} parts (they move together)',
+  'bank.duplicateLikely': 'Looks already recorded: same day and amount as "{note}". Not imported by default.',
 }

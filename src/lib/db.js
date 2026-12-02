@@ -301,6 +301,25 @@ export async function updateTransaction(id, fields) {
   return data
 }
 
+// Registo ligado a um amigo: muda a transação e a ficha do amigo de uma vez
+// (função update_linked_transaction, migração 20261202020000).
+export async function updateLinkedTransaction(id, { amount, categoryId, accountId, occurredOn, note, occurredTime, changeTime }) {
+  const { error } = await supabase.rpc('update_linked_transaction', {
+    p_id: id,
+    p_amount: amount,
+    p_category_id: categoryId,
+    p_account_id: accountId,
+    p_occurred_on: occurredOn,
+    p_note: note,
+    p_occurred_time: occurredTime || null,
+    p_change_time: changeTime,
+  })
+  if (error) throw error
+  const { data, error: readError } = await supabase.from('transactions').select().eq('id', id).single()
+  if (readError) throw readError
+  return data
+}
+
 export async function updateTransactionsBulk(ids, fields) {
   const { error } = await supabase.from('transactions').update(fields).in('id', ids)
   if (error) throw error

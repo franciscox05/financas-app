@@ -1,9 +1,9 @@
-import { ArrowRightLeft, Clock, GripVertical, Link2 } from 'lucide-react'
+import { ArrowRightLeft, Clock, GripVertical, Link2, Split } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { useToast } from '../context/toastContext'
 import { listMovementsPage, saveManualOrder } from '../lib/db'
-import { applyDayOrder, groupByDay, isMovable, planDayOrder } from '../lib/dayOrder'
+import { applyDayOrder, bundleParts, groupByDay, isMovable, planDayOrder, unbundleParts } from '../lib/dayOrder'
 import { dayHeading } from '../lib/dates'
 import { eur } from '../lib/format'
 import DragReorderList from './DragReorderList'
@@ -34,7 +34,9 @@ export default function DayOrderList({ dateFrom, dateTo, onDone }) {
     }
   }, [dateFrom, dateTo])
 
-  async function handleReorder(day, newDayRows) {
+  async function handleReorder(day, newItems) {
+    // Partes do mesmo registo mexem-se juntas: desfaz os blocos pela nova ordem.
+    const newDayRows = unbundleParts(newItems)
     const plan = planDayOrder(newDayRows)
     if (plan.error) {
       toast.error(t('order.timedLocked'))
@@ -85,7 +87,7 @@ export default function DayOrderList({ dateFrom, dateTo, onDone }) {
               {dayHeading(day)}
             </h3>
             <DragReorderList
-              items={dayRows}
+              items={bundleParts(dayRows)}
               keyExtractor={(r) => `${r.source}:${r.id}`}
               onReorder={(next) => handleReorder(day, next)}
               className="grouped overflow-hidden rounded-group bg-surface"
@@ -139,6 +141,12 @@ function OrderRow({ row, isDragging, dragHandleProps }) {
           {row.source === 'transfer' && <ArrowRightLeft size={13} className="shrink-0 text-accent" aria-hidden="true" />}
           {title}
         </p>
+        {row.parts && (
+          <p className="flex items-center gap-1 truncate text-xs text-label-2">
+            <Split size={11} aria-hidden="true" className="shrink-0" />
+            {t('order.parts', { n: row.parts.length })}
+          </p>
+        )}
         <p className="truncate text-xs text-label-2">
           {row.occurred_time ? row.occurred_time.slice(0, 5) : t('order.noTime')}
           {row.account_name && ` · ${row.account_name}`}

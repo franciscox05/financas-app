@@ -134,7 +134,7 @@ begin
   -- Blindagem final: as partes que ficam somam exatamente o total.
   select coalesce(sum(amount), 0) into v_sum from public.transactions where id = any (v_final);
   if round(v_sum, 2) <> round(p_total, 2) then
-    raise exception 'As partes têm de somar %.', to_char(p_total, 'FM999999990.00');
+    raise exception 'As partes têm de somar %.', replace(to_char(p_total, 'FM999999990.00'), '.', ',');
   end if;
 
   return v_group;

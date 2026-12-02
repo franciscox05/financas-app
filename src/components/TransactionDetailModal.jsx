@@ -3,7 +3,7 @@ import { ArrowRightLeft, Link2, Receipt, Split, X } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useToast } from '../context/toastContext'
-import { createTransaction, createTransfer, deleteTransaction, deleteTransfer, getCurrentUserId, updateTransaction, updateTransactionsBulk } from '../lib/db'
+import { createTransaction, createTransfer, deleteTransaction, deleteTransfer, getCurrentUserId, updateLinkedTransaction, updateTransaction, updateTransactionsBulk } from '../lib/db'
 import { deleteEntry, getLedgerEntry } from '../lib/friendsDb'
 import { blocksTransactionEdit, transactionLinkedMessage } from '../lib/linkedLogic'
 import { currencySymbol, eur } from '../lib/format'
@@ -147,7 +147,19 @@ function TransactionBody({
       // Só mexe na hora se mudou (e a coluna só existe depois da migração).
       const before = tx.occurred_time ? tx.occurred_time.slice(0, 5) : ''
       if (occurredTime !== before) patch.occurred_time = occurredTime || null
-      const updated = await updateTransaction(tx.id, patch)
+      // Ligado a um amigo: a base de dados muda também a ficha dele (ou recusa
+      // com uma mensagem clara), numa só operação.
+      const updated = linkedEntry
+        ? await updateLinkedTransaction(tx.id, {
+            amount: numericAmount,
+            categoryId,
+            accountId,
+            occurredOn,
+            note: note.trim(),
+            occurredTime,
+            changeTime: 'occurred_time' in patch,
+          })
+        : await updateTransaction(tx.id, patch)
       // Partes do mesmo registo: conta, data e hora são do registo todo.
       const others = (group ?? []).filter((g) => g.id !== tx.id).map((g) => g.id)
       const shared = {}

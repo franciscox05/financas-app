@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import CollapsibleSection from './CollapsibleSection'
 import { useToast } from '../context/toastContext'
 import { applyCategoryRules } from '../lib/categoryRules'
-import { normalize } from '../lib/categorySuggest'
+import { findDuplicates } from '../lib/importDuplicates'
 import { buildCsvRows, detectColumns, parseCsvFile } from '../lib/csvImportParser'
 import { createTransactionsBulk, listCategoryRules, listTransactionsInRange } from '../lib/db'
 import { eur } from '../lib/format'
@@ -78,30 +78,23 @@ export default function BankStatementImportSection({ accounts, categories }) {
           : Promise.resolve([]),
         listCategoryRules(),
       ])
-      const existingKeys = new Set(
-        existing.map((t) => `${t.occurred_on}|${Number(t.amount)}|${normalize(t.note || '')}`),
-      )
-      // Registo dividido em partes: no extrato aparece o total de uma vez, por
-      // isso cada descrição das partes também conta com o valor do grupo todo.
-      const groupCents = new Map()
-      for (const t of existing) {
-        if (t.group_id) groupCents.set(t.group_id, (groupCents.get(t.group_id) ?? 0) + Math.round(Number(t.amount) * 100))
-      }
-      for (const t of existing) {
-        if (t.group_id) existingKeys.add(`${t.occurred_on}|${groupCents.get(t.group_id) / 100}|${normalize(t.note || '')}`)
-      }
+      // Linhas que parecem já registadas (lib/importDuplicates.js): iguais ou
+      // com o mesmo dia e valor mas outra nota. Ambas vêm desmarcadas.
+      const duplicates = findDuplicates(existing, built)
 
       setCategoryRules(rules)
 
       const account = accounts.find((a) => a.type === 'cash')?.id ?? accounts[0]?.id ?? ''
       setDefaultAccountId(account)
 
-      const withDefaults = built.map((row) => {
-        const likelyDuplicate = !row.invalid && existingKeys.has(`${row.occurredOn}|${row.amount}|${normalize(row.note)}`)
+      const withDefaults = built.map((row, i) => {
+        const likelyDuplicate = duplicates[i].level !== null
         return {
           ...row,
           included: !row.invalid && !likelyDuplicate,
           likelyDuplicate,
+          duplicateLevel: duplicates[i].level,
+          duplicateOf: duplicates[i].match,
           accountId: account,
           categoryId: row.invalid ? '' : defaultCategoryFor(row.type, rules, row.note),
           note: row.note,
@@ -374,7 +367,10 @@ function RowCard({ row, accounts, categories, onChange, onTypeChange }) {
           )}
           {row.likelyDuplicate && (
             <span className="mt-0.5 flex items-center gap-1 text-xs text-warning">
-              <TriangleAlert size={12} /> {t('bank.duplicate')}
+              <TriangleAlert size={12} className="shrink-0" />{' '}
+              {row.duplicateLevel === 'likely'
+                ? t('bank.duplicateLikely', { note: row.duplicateOf || t('common.noNote') })
+                : t('bank.duplicate')}
             </span>
           )}
         </span>

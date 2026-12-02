@@ -77,6 +77,36 @@ export function applyDayOrder(rows, updates) {
   })
 }
 
+// Partes do mesmo registo (mesmo group_id) andam juntas ao ordenar: no dia
+// viram um só bloco, na posição da primeira parte, com `parts` (todas, pela
+// ordem atual) e o total. `unbundleParts` desfaz os blocos depois de largar.
+// As partes têm sempre a mesma hora (ou nenhuma), por isso o bloco é móvel ou
+// fixo como um todo.
+export function bundleParts(dayRows) {
+  const byGroup = new Map()
+  for (const r of dayRows) {
+    if (r.group_id) byGroup.set(r.group_id, [...(byGroup.get(r.group_id) ?? []), r])
+  }
+  const seen = new Set()
+  const out = []
+  for (const r of dayRows) {
+    const parts = r.group_id ? byGroup.get(r.group_id) : null
+    if (!parts || parts.length < 2) {
+      out.push(r)
+      continue
+    }
+    if (seen.has(r.group_id)) continue
+    seen.add(r.group_id)
+    const cents = parts.reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0)
+    out.push({ ...r, amount: cents / 100, parts })
+  }
+  return out
+}
+
+export function unbundleParts(items) {
+  return items.flatMap((item) => item.parts ?? [item])
+}
+
 // Agrupa linhas (já ordenadas) por dia, mantendo a ordem.
 export function groupByDay(rows) {
   const days = []

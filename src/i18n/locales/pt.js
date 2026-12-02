@@ -378,7 +378,7 @@ export default {
   'list.addFirst': 'Registar primeira transação',
   'tx.edit': 'Editar transação',
   'tx.linkedPre': 'Ligado a um movimento com',
-  'tx.linkedPost': '. Mudar o valor aqui não atualiza esse movimento.',
+  'tx.linkedPost': '. Se mudares o valor ou a data, a ficha acompanha.',
   'tx.err.amount': 'Indica um valor superior a 0.',
   'tx.err.date': 'Indica a data.',
   'tx.err.accountCategory': 'Escolhe conta e categoria.',
@@ -1065,4 +1065,6 @@ export default {
   'pay.extra': 'Sobra (deu a mais)',
   'set.help': 'Como usar a Stingy',
   'set.helpHint': 'Instruções e dicas para registar melhor',
+  'order.parts': 'Registo em {n} partes (movem-se juntas)',
+  'bank.duplicateLikely': 'Parece já registado: mesmo dia e valor que "{note}". Por defeito não vai ser importado.',
 }
