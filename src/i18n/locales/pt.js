@@ -1049,6 +1049,8 @@ export default {
   'parts.seeAll': 'Ver partes',
   'parts.rowBadge': 'Parte {index} de {count} · total {total}',
   'parts.groupCount': '{n} partes',
+  'parts.nameLabel': 'Nome do registo (opcional)',
+  'parts.namePlaceholder': 'Ex.: Compras KFC',
   'parts.saved': 'Registo guardado em {n} partes.',
   'parts.joined': 'Registo voltou a ser um só.',
   'parts.created': 'Registado {value} em {n} partes.',

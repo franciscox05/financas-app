@@ -329,8 +329,10 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       await savePartsGroup({
         base: { type, accountId, occurredOn, occurredTime },
         groupId: null,
-        // Parte sem descrição fica com a descrição do registo.
-        parts: parts.map((p) => ({ ...p, note: p.note.trim() || note.trim() })),
+        // A nota do registo passa a ser o nome do registo dividido; cada parte
+        // tem a sua descrição (sem ela mostra-se a categoria).
+        groupTitle: note,
+        parts,
         existing: [],
         totalCents,
         lendingCategoryId,

@@ -1049,6 +1049,8 @@ export default {
   'parts.seeAll': 'See parts',
   'parts.rowBadge': 'Part {index} of {count} · total {total}',
   'parts.groupCount': '{n} parts',
+  'parts.nameLabel': 'Entry name (optional)',
+  'parts.namePlaceholder': 'E.g. KFC shopping',
   'parts.saved': 'Entry saved in {n} parts.',
   'parts.joined': 'Entry is a single one again.',
   'parts.created': 'Saved {value} in {n} parts.',

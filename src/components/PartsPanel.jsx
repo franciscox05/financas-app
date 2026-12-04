@@ -18,6 +18,7 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
   const toast = useToast()
   const [state, setState] = useState({ loading: true, error: '', existing: [], friends: [] })
   const [parts, setParts] = useState([])
+  const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -36,6 +37,7 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
         const sorted = [...existing].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1))
         const names = new Map(friends.map((f) => [f.id, f.name]))
         setParts(partsFromTransactions(sorted, links, lendingIds, names))
+        setTitle(sorted.find((x) => x.group_title)?.group_title ?? '')
         setState({ loading: false, error: '', existing: sorted, friends })
       } catch (err) {
         if (!cancelled) setState((s) => ({ ...s, loading: false, error: err.message }))
@@ -72,6 +74,7 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
           occurredTime: tx.occurred_time ? tx.occurred_time.slice(0, 5) : '',
         },
         groupId: tx.group_id ?? null,
+        groupTitle: title,
         parts,
         existing: state.existing,
         totalCents,
@@ -113,6 +116,20 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
             {t('parts.totalLine', { total: eur(fromCents(totalCents)) })}
             {!isGroup && ` ${t('parts.howTo')}`}
           </p>
+          <div>
+            <label htmlFor="parts-title" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
+              {t('parts.nameLabel')}
+            </label>
+            <input
+              id="parts-title"
+              type="text"
+              value={title}
+              maxLength={80}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t('parts.namePlaceholder')}
+              className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
+            />
+          </div>
           <PartsEditor
             totalCents={totalCents}
             type={tx.type}

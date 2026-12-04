@@ -154,6 +154,7 @@ export function collapseGroups(rows, groups = new Map()) {
       occurred_time: r.occurred_time,
       account_id: r.account_id,
       account_name: r.account_name,
+      title: parts.find((p) => p.group_title)?.group_title ?? null,
       parts: parts.map((p) => rowById.get(p.id) ?? { ...p, source: 'transaction', account_name: r.account_name }),
     })
   }

@@ -144,7 +144,7 @@ function TransactionRow({ tx, linkedEntry, group, onOpen }) {
 function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen }) {
   const catName = (p) => p.category_name ?? categories.find((c) => c.id === p.category_id)?.name
   const totalCents = row.parts.reduce((s, p) => s + toCents(p.amount), 0)
-  const title = row.parts.map((p) => p.note || catName(p)).filter(Boolean).join(' + ') || t('common.noNote')
+  const title = row.title || row.parts.map((p) => p.note || catName(p)).filter(Boolean).join(' + ') || t('common.noNote')
   return (
     <li>
       <button type="button" onClick={onToggle} aria-expanded={expanded} className={rowButtonClass}>

@@ -107,3 +107,14 @@ test('collapseGroups junta as partes numa linha e deixa o resto', async () => {
   assert.equal(out[1].id, 'x')
   assert.equal(out[2].id, 'c')
 })
+
+test('collapseGroups usa o nome do registo quando existe', async () => {
+  const { collapseGroups } = await import('./parts.js')
+  const full = new Map([['g', [
+    { id: 'a', group_id: 'g', group_title: 'Compras KFC', amount: '6', type: 'expense', created_at: '1' },
+    { id: 'b', group_id: 'g', group_title: 'Compras KFC', amount: '4', type: 'expense', created_at: '2' },
+  ]]])
+  const rows = [{ id: 'a', source: 'transaction', group_id: 'g', amount: '6', type: 'expense', created_at: '1' }, { id: 'b', source: 'transaction', group_id: 'g', amount: '4', type: 'expense', created_at: '2' }]
+  assert.equal(collapseGroups(rows, full)[0].title, 'Compras KFC')
+  assert.equal(collapseGroups(rows)[0].title, null)
+})

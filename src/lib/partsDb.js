@@ -8,7 +8,7 @@ import { planPartsSave, toCents } from './parts'
 // partes somam o total. Se algo falhar, nada fica gravado.
 // `base` tem o que é comum a todas: tipo, conta, data e hora. `existing` são
 // as transações atuais do grupo (num registo novo, vazio).
-export async function savePartsGroup({ base, groupId, parts, existing, lendingCategoryId, friends, totalCents }) {
+export async function savePartsGroup({ base, groupId, groupTitle, parts, existing, lendingCategoryId, friends, totalCents }) {
   const plan = planPartsSave(parts, existing, { lendingCategoryId })
   const changed = new Set(plan.updates.map((u) => u.id))
   const keep = parts.filter((p) => p.id && !changed.has(p.id)).map((p) => p.id)
@@ -25,6 +25,7 @@ export async function savePartsGroup({ base, groupId, parts, existing, lendingCa
     p_inserts: plan.inserts.map((i) => ({ amount: i.amount, category_id: i.categoryId, note: i.note, friend_id: i.friendId })),
     p_keep: keep,
     p_deletes: plan.deletes,
+    p_group_title: groupTitle?.trim() || null,
   })
   if (error) throw error
 

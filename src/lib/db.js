@@ -174,7 +174,7 @@ export async function listGroupTransactions(groupIds) {
   if (ids.length === 0) return []
   const { data, error } = await supabase
     .from('transactions')
-    .select('id, group_id, amount, type, category_id, account_id, note, occurred_on, occurred_time, created_at')
+    .select('id, group_id, group_title, amount, type, category_id, account_id, note, occurred_on, occurred_time, created_at')
     .in('group_id', ids)
   if (error) throw error
   return data
