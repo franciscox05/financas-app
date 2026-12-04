@@ -1,11 +1,11 @@
 import { t } from '../i18n'
-import { ArrowRightLeft, ArrowUpDown, Link2, Search, Split, X } from 'lucide-react'
+import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Search, Split, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
 import { getLedgerEntriesForTransactions } from '../lib/friendsDb'
 import { addMonths, monthLabel, monthStart, toIsoDate } from '../lib/dates'
 import { entryLabel } from '../lib/ledgerMath'
-import { groupSummary } from '../lib/parts'
+import { collapseGroups, fromCents, groupSummary, toCents } from '../lib/parts'
 import { parseSmartQuery } from '../lib/smartSearch'
 import { EmptyState, ErrorNotice, ListSkeleton, Pager } from './Feedback'
 import Money from './Money'
@@ -140,6 +140,57 @@ function TransactionRow({ tx, linkedEntry, group, onOpen }) {
   )
 }
 
+// Registo dividido: uma linha com o total; ao tocar abre as partes por baixo.
+function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen }) {
+  const catName = (p) => p.category_name ?? categories.find((c) => c.id === p.category_id)?.name
+  const totalCents = row.parts.reduce((s, p) => s + toCents(p.amount), 0)
+  const title = row.parts.map((p) => p.note || catName(p)).filter(Boolean).join(' + ') || t('common.noNote')
+  return (
+    <li>
+      <button type="button" onClick={onToggle} aria-expanded={expanded} className={rowButtonClass}>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-label">{title}</p>
+          <p className="flex items-center gap-1 truncate text-xs text-label-2">
+            {ptDate(row.occurred_on)}
+            {row.occurred_time && ` ${row.occurred_time.slice(0, 5)}`} · {row.account_name ?? t('common.noAccount')}
+          </p>
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
+            <Split size={11} aria-hidden="true" />
+            {t('parts.groupCount', { n: row.parts.length })}
+            <ChevronDown size={12} aria-hidden="true" className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} />
+          </p>
+        </div>
+        <span className={`shrink-0 text-sm font-semibold ${row.type === 'income' ? 'text-positive' : 'text-negative'}`}>
+          <Money>{formatAmount(fromCents(totalCents), row.type)}</Money>
+        </span>
+      </button>
+      {expanded && (
+        <ul className="mb-2 ml-3 space-y-0.5 border-l-2 border-separator pl-3">
+          {row.parts.map((p) => {
+            const linked = linkedEntries.get(p.id)
+            return (
+              <li key={p.id}>
+                <button type="button" onClick={() => onOpen(p)} className={rowButtonClass}>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-label">{p.note || catName(p) || t('common.noNote')}</p>
+                    <p className="truncate text-xs text-label-2">
+                      {p.note && (catName(p) ?? t('common.noCategory'))}
+                      {linked && `${p.note ? ' · ' : ''}${linked.friendName}`}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm text-label-2">
+                    <Money>{formatAmount(p.amount, p.type)}</Money>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </li>
+  )
+}
+
 const TYPE_OPTIONS = [
   { value: 'all', labelKey: 'list.all' },
   { value: 'expense', labelKey: 'list.expenses' },
@@ -266,6 +317,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   // visível na página: {group_id: [transações]}.
   const [canSplit, setCanSplit] = useState(false)
   const [groups, setGroups] = useState(new Map())
+  const [expandedGroups, setExpandedGroups] = useState(new Set())
 
   useEffect(() => {
     let cancelled = false
@@ -419,6 +471,20 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   const hasActiveFilters =
     filters.query.trim() !== '' || filters.type !== 'all' || filters.accountId !== '' || filters.categoryId !== ''
 
+  // Com pesquisa ou filtro de categoria só aparecem algumas partes: mostram-se
+  // soltas, senão o total da linha não bateria com o que se filtrou.
+  const collapse = filters.query.trim() === '' && filters.categoryId === ''
+  const displayRows = useMemo(() => (collapse ? collapseGroups(rows, groups) : rows), [collapse, rows, groups])
+
+  function toggleGroup(id) {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   if (ordering) {
     return (
       <div className="space-y-3">
@@ -497,8 +563,18 @@ export default function TransactionList({ categories, accounts, refreshToken, on
               loading ? 'opacity-60' : ''
             }`}
           >
-            {rows.map((tx) =>
-              tx.source === 'transfer' ? (
+            {displayRows.map((tx) =>
+              tx.source === 'group' ? (
+                <GroupRow
+                  key={tx.id}
+                  row={tx}
+                  expanded={expandedGroups.has(tx.group_id)}
+                  onToggle={() => toggleGroup(tx.group_id)}
+                  categories={categories}
+                  linkedEntries={linkedEntries}
+                  onOpen={setModalTx}
+                />
+              ) : tx.source === 'transfer' ? (
                 <TransferRow key={tx.id} tx={tx} onOpen={setModalTx} />
               ) : tx.source === 'ledger' ? (
                 <LedgerMovementRow key={tx.id} tx={tx} onOpen={setModalTx} />

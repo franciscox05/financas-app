@@ -1048,6 +1048,7 @@ export default {
   'parts.inGroup': 'Part {index} of {count} of a {total} entry.',
   'parts.seeAll': 'See parts',
   'parts.rowBadge': 'Part {index} of {count} · total {total}',
+  'parts.groupCount': '{n} parts',
   'parts.saved': 'Entry saved in {n} parts.',
   'parts.joined': 'Entry is a single one again.',
   'parts.created': 'Saved {value} in {n} parts.',

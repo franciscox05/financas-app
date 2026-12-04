@@ -95,3 +95,15 @@ test('resumo do grupo na linha', () => {
   ]
   assert.deepEqual(groupSummary(g, 'b'), { index: 2, count: 2, total: 15.2 })
 })
+
+test('collapseGroups junta as partes numa linha e deixa o resto', async () => {
+  const { collapseGroups } = await import('./parts.js')
+  const row = (id, group_id, amount, created_at) => ({ id, source: 'transaction', group_id, amount, type: 'expense', occurred_on: '2026-12-03', account_name: 'Cartão', created_at })
+  const rows = [row('a', 'g', '0.90', '1'), { id: 'x', source: 'transaction', group_id: null, amount: '5', created_at: '2' }, row('b', 'g', '0.98', '3'), row('c', 'solo', '2', '4')]
+  const out = collapseGroups(rows)
+  assert.equal(out.length, 3)
+  assert.equal(out[0].source, 'group')
+  assert.deepEqual(out[0].parts.map((p) => p.id), ['a', 'b'])
+  assert.equal(out[1].id, 'x')
+  assert.equal(out[2].id, 'c')
+})

@@ -1048,6 +1048,7 @@ export default {
   'parts.inGroup': 'Parte {index} de {count} de um registo de {total}.',
   'parts.seeAll': 'Ver partes',
   'parts.rowBadge': 'Parte {index} de {count} · total {total}',
+  'parts.groupCount': '{n} partes',
   'parts.saved': 'Registo guardado em {n} partes.',
   'parts.joined': 'Registo voltou a ser um só.',
   'parts.created': 'Registado {value} em {n} partes.',
