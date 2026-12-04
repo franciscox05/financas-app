@@ -1,13 +1,14 @@
 // Gera os efeitos sonoros e a faixa de fundo por síntese (sem samples nem direitos de
 // autor). Uso: `npm run sfx` — escreve em public/sfx/*.wav e public/music/groove.wav.
-// A faixa segue a timeline do vídeo: intro filtrada até ao "drop" aos 5s (entra o
+// A faixa segue a timeline do vídeo: intro filtrada até ao "drop" aos 4s (entra o
 // telemóvel), groove a 120 BPM (1 batida = 15 frames) e acorde final no CTA.
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const SR = 44100
 const TAU = Math.PI * 2
 
-function writeWav(path, samples) {
+function writeWav(path, samples, right) {
+  if (right) return writeStereo(path, samples, right)
   let peak = 0
   for (const v of samples) peak = Math.max(peak, Math.abs(v))
   const gain = peak > 0 ? 0.89 / peak : 1
@@ -27,6 +28,31 @@ function writeWav(path, samples) {
   samples.forEach((v, i) => buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v * gain)) * 32767), 44 + i * 2))
   writeFileSync(path, buf)
   console.log('som', path, `${(samples.length / SR).toFixed(2)}s`)
+}
+
+function writeStereo(path, left, right) {
+  let peak = 0
+  for (const ch of [left, right]) for (const v of ch) peak = Math.max(peak, Math.abs(v))
+  const gain = 0.89 / (peak || 1)
+  const buf = Buffer.alloc(44 + left.length * 4)
+  buf.write('RIFF', 0)
+  buf.writeUInt32LE(36 + left.length * 4, 4)
+  buf.write('WAVEfmt ', 8)
+  buf.writeUInt32LE(16, 16)
+  buf.writeUInt16LE(1, 20)
+  buf.writeUInt16LE(2, 22)
+  buf.writeUInt32LE(SR, 24)
+  buf.writeUInt32LE(SR * 4, 28)
+  buf.writeUInt16LE(4, 32)
+  buf.writeUInt16LE(16, 34)
+  buf.write('data', 36)
+  buf.writeUInt32LE(left.length * 4, 40)
+  left.forEach((v, i) => {
+    buf.writeInt16LE(Math.round(v * gain * 32767), 44 + i * 4)
+    buf.writeInt16LE(Math.round(right[i] * gain * 32767), 46 + i * 4)
+  })
+  writeFileSync(path, buf)
+  console.log('som', path, `${(left.length / SR).toFixed(2)}s estéreo`)
 }
 
 const buffer = (seconds) => new Float32Array(Math.ceil(seconds * SR))
@@ -180,9 +206,9 @@ mkdirSync('public/music', { recursive: true })
 {
   const BPM = 120
   const beat = 60 / BPM // 0.5s = 15 frames
-  const DROP = 5 // entra o telemóvel
-  const CTA = 36
-  const END = 41
+  const DROP = 4 // entra o telemóvel
+  const CTA = 43
+  const END = 48
   const o = buffer(END)
   const pad = new Float32Array(o.length)
   const pluck = new Float32Array(o.length)
@@ -215,14 +241,15 @@ mkdirSync('public/music', { recursive: true })
   for (let i = 0; i < o.length; i++) {
     const t = i / SR
     const fadeOut = t > END - 2.5 ? Math.max(0, (END - t) / 2.5) : 1
-    o[i] += padFiltered[i] * duck(t) * 0.55 * Math.min(1, t / 1.2) * fadeOut
+    o[i] += padFiltered[i] * duck(t) * 0.55 * Math.min(1, t / 0.08) * fadeOut
   }
 
   // Bateria: hats a crescer na intro; depois bombo 4/4, palmas no 2 e 4, hats em contratempo.
   for (let b = 0; b * beat < CTA; b++) {
     const t = b * beat
     if (t < DROP) {
-      if (t >= 1) noiseHit(o, t + beat / 2, 0.06 + 0.08 * (t / DROP), 0.04, 8000)
+      kick(o, t, t === 0 ? 0.7 : 0.22, 0.24) // pulso desde o 1.º frame: sem buraco no arranque
+      noiseHit(o, t + beat / 2, 0.07 + 0.08 * (t / DROP), 0.04, 8000)
       continue
     }
     kick(o, t, 0.85)
@@ -231,7 +258,7 @@ mkdirSync('public/music', { recursive: true })
     if (b % 2 === 1) noiseHit(o, t, 0.32, 0.14, 1600, 'band', 1.2)
   }
   // Fill de bateria antes de cada cena grande, para puxar a atenção.
-  for (const at of [13, 23, 28, 33]) for (let k = 0; k < 4; k++) noiseHit(o, at - beat + (k * beat) / 4, 0.12 + k * 0.04, 0.06, 1800, 'band', 1.4)
+  for (const at of [10, 17, 23, 29, 39]) for (let k = 0; k < 4; k++) noiseHit(o, at - beat + (k * beat) / 4, 0.12 + k * 0.04, 0.06, 1800, 'band', 1.4)
 
   // Baixo em colcheias, seguindo a fundamental do acorde (só depois do drop).
   for (let s8 = 0; DROP + s8 * (beat / 2) < CTA; s8++) {
@@ -264,5 +291,21 @@ mkdirSync('public/music', { recursive: true })
   bell(o, CTA, midi(57), 0.35, 1.6)
   bell(o, CTA, midi(69), 0.25, 1.4)
 
-  writeWav('public/music/groove.wav', o)
+  // Melodia: motivo curto de sinos (a "assinatura" da Stingy), um compasso sim, um não,
+  // a partir do drop; com eco a saltar entre os dois canais para dar largura.
+  const lead = buffer(END)
+  const motif = [[0, 81], [0.75, 84], [1, 88], [1.5, 86]] // batidas, nota
+  for (let bar = DROP; bar < CTA; bar += beat * 8) for (const [at, n] of motif) bell(lead, bar + at * beat, midi(n), 0.13, 0.22)
+  for (const [at, n] of [[0, 81], [0.5, 84], [1, 88], [1.5, 93]]) bell(lead, CTA + at * beat, midi(n), 0.2, 0.7)
+  const echo = (delay) => {
+    const out = new Float32Array(o.length)
+    const d = Math.floor(delay * SR)
+    for (let i = d; i < o.length; i++) out[i] = (lead[i - d] + pluck[i - d] * 0.02) + 0.38 * out[i - d]
+    return out
+  }
+  const echoL = echo(beat * 0.75)
+  const echoR = echo(beat * 0.5)
+  const left = o.map((v, i) => v + lead[i] + 0.4 * echoL[i])
+  const right = o.map((v, i) => v + lead[i] + 0.4 * echoR[i])
+  writeWav('public/music/groove.wav', left, right)
 }
