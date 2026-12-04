@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Search, Split, X } from 'lucide-react'
+import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Pencil, Search, Split, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
 import { getLedgerEntriesForTransactions } from '../lib/friendsDb'
@@ -141,7 +141,7 @@ function TransactionRow({ tx, linkedEntry, group, onOpen }) {
 }
 
 // Registo dividido: uma linha com o total; ao tocar abre as partes por baixo.
-function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen }) {
+function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen, onEdit }) {
   const catName = (p) => p.category_name ?? categories.find((c) => c.id === p.category_id)?.name
   const totalCents = row.parts.reduce((s, p) => s + toCents(p.amount), 0)
   const title = row.title || row.parts.map((p) => p.note || catName(p)).filter(Boolean).join(' + ') || t('common.noNote')
@@ -185,6 +185,11 @@ function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen }
               </li>
             )
           })}
+          <li>
+            <button type="button" onClick={() => onEdit(row)} className="flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-accent">
+              <Pencil size={14} aria-hidden="true" /> {t('parts.editEntry')}
+            </button>
+          </li>
         </ul>
       )}
     </li>
@@ -306,6 +311,8 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   const [error, setError] = useState('')
   // Um só modal de cada vez: abrir outro fecha o anterior (é só trocar o tx).
   const [modalTx, setModalTx] = useState(null)
+  // Abrir o registo dividido direto no editor (nome + partes), sem passar por uma parte.
+  const [editingGroup, setEditingGroup] = useState(false)
   // {transactionId: entry} para a página atual — um só pedido por página, não um por linha.
   const [linkedEntries, setLinkedEntries] = useState(new Map())
   // Modo "Ordenar" (arrastar dentro do dia). Só aparece se a base de dados já
@@ -572,7 +579,14 @@ export default function TransactionList({ categories, accounts, refreshToken, on
                   onToggle={() => toggleGroup(tx.group_id)}
                   categories={categories}
                   linkedEntries={linkedEntries}
-                  onOpen={setModalTx}
+                  onOpen={(p) => {
+                    setEditingGroup(false)
+                    setModalTx(p)
+                  }}
+                  onEdit={(g) => {
+                    setEditingGroup(true)
+                    setModalTx(g.parts[0])
+                  }}
                 />
               ) : tx.source === 'transfer' ? (
                 <TransferRow key={tx.id} tx={tx} onOpen={setModalTx} />
@@ -600,11 +614,15 @@ export default function TransactionList({ categories, accounts, refreshToken, on
         linkedEntry={modalTx ? linkedEntries.get(modalTx.id) : undefined}
         group={modalTx?.group_id ? groups.get(modalTx.group_id) : undefined}
         canSplit={canSplit}
+        startSplitting={editingGroup}
         onPartsSaved={() => {
           setOrderToken((n) => n + 1)
           onRowChanged?.()
         }}
-        onClose={() => setModalTx(null)}
+        onClose={() => {
+          setModalTx(null)
+          setEditingGroup(false)
+        }}
         onUpdated={handleUpdated}
         onDeleted={handleDeleted}
         onRestored={handleRestored}

@@ -77,13 +77,14 @@ export function partsFromTransactions(txs, links, lendingIds, friendNames = new 
 // Devolve a chave de tradução do primeiro erro, ou null se dá para gravar.
 // `allowSingle`: num grupo que já existe, ficar com uma só parte é "juntar de
 // novo" (deixa de ser dividido); num registo novo, dividir pede pelo menos 2.
-export function validateParts(totalCents, parts, { type, allowSingle = false }) {
+export function validateParts(totalCents, parts, { type, allowSingle = false, requireNote = false }) {
   if (!Number.isFinite(totalCents) || totalCents <= 0) return 'parts.err.total'
   if (parts.length < (allowSingle ? 1 : 2)) return 'parts.err.two'
   for (const p of parts) {
     if (p.locked) continue
     const c = toCents(p.amount)
     if (p.amount === '' || Number.isNaN(c) || c < 0 || c + (p.lockedCents || 0) <= 0) return 'parts.err.amount'
+    if (requireNote && !p.note.trim()) return 'parts.err.note'
     if (p.friendId) {
       if (type !== 'expense') return 'parts.err.personIncome'
     } else if (!p.categoryId) {

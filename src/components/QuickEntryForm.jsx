@@ -313,7 +313,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
 
   async function submitParts() {
     const totalCents = toCents(numericAmount)
-    const problem = validateParts(totalCents, parts, { type })
+    const problem = validateParts(totalCents, parts, { type, requireNote: true })
     if (problem) {
       setError(t(problem, { total: eur(numericAmount) }))
       return

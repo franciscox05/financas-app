@@ -52,6 +52,7 @@ export default function TransactionDetailModal({
   linkedEntry,
   group,
   canSplit,
+  startSplitting = false,
   onClose,
   onUpdated,
   onDeleted,
@@ -72,6 +73,7 @@ export default function TransactionDetailModal({
           linkedEntry={linkedEntry}
           group={group}
           canSplit={canSplit}
+          startSplitting={startSplitting}
           titleId={titleId}
           onClose={onClose}
           onUpdated={onUpdated}
@@ -97,6 +99,7 @@ function TransactionBody({
   linkedEntry,
   group,
   canSplit,
+  startSplitting,
   titleId,
   onClose,
   onUpdated,
@@ -105,7 +108,7 @@ function TransactionBody({
   onPartsSaved,
 }) {
   const toast = useToast()
-  const [splitting, setSplitting] = useState(false)
+  const [splitting, setSplitting] = useState(Boolean(startSplitting))
   const [amount, setAmount] = useState(tx.amount)
   const [categoryId, setCategoryId] = useState(tx.category_id)
   const [accountId, setAccountId] = useState(tx.account_id)
@@ -243,8 +246,9 @@ function TransactionBody({
       <PartsPanel
         tx={tx}
         categories={categories}
+        accounts={accounts}
         titleId={titleId}
-        onBack={() => setSplitting(false)}
+        onBack={() => (startSplitting ? onClose() : setSplitting(false))}
         onSaved={() => {
           onClose()
           onPartsSaved?.()

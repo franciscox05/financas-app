@@ -118,3 +118,11 @@ test('collapseGroups usa o nome do registo quando existe', async () => {
   assert.equal(collapseGroups(rows, full)[0].title, 'Compras KFC')
   assert.equal(collapseGroups(rows)[0].title, null)
 })
+
+test('validateParts com requireNote pede a descrição de cada parte', () => {
+  const parts = [emptyPart({ amount: '6', categoryId: 'a', note: 'Menu' }), emptyPart({ amount: '4', categoryId: 'a' })]
+  assert.equal(validateParts(1000, parts, { type: 'expense', requireNote: true }), 'parts.err.note')
+  assert.equal(validateParts(1000, parts, { type: 'expense' }), null)
+  parts[1].note = 'Gelado'
+  assert.equal(validateParts(1000, parts, { type: 'expense', requireNote: true }), null)
+})

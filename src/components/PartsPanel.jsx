@@ -2,23 +2,29 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { t } from '../i18n'
-import { listGroupTransactions } from '../lib/db'
+import { listGroupTransactions, updateTransactionsBulk } from '../lib/db'
 import { eur } from '../lib/format'
 import { listFriendsWithBalance, listLedgerLinksForTransactions } from '../lib/friendsDb'
 import { fromCents, partsFromTransactions, toCents, validateParts } from '../lib/parts'
 import { savePartsGroup } from '../lib/partsDb'
 import { ErrorNotice, ListSkeleton } from './Feedback'
+import OptionalTimeField from './OptionalTimeField'
 import PartsEditor from './PartsEditor'
 import { buttonBase } from './ui/styles'
 
 // Dividir (ou rever) as partes de um registo que já existe, dentro do modal
 // de detalhe do Registo. O total é o que saiu/entrou na conta e não muda aqui:
 // as partes têm de somar esse valor.
-export default function PartsPanel({ tx, categories, titleId, onBack, onSaved }) {
+const fieldClass = 'w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent'
+
+export default function PartsPanel({ tx, categories, accounts = [], titleId, onBack, onSaved }) {
   const toast = useToast()
   const [state, setState] = useState({ loading: true, error: '', existing: [], friends: [] })
   const [parts, setParts] = useState([])
   const [title, setTitle] = useState('')
+  const [accountId, setAccountId] = useState(tx.account_id)
+  const [occurredOn, setOccurredOn] = useState(tx.occurred_on)
+  const [occurredTime, setOccurredTime] = useState(tx.occurred_time ? tx.occurred_time.slice(0, 5) : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -53,7 +59,15 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
   const isGroup = state.existing.length > 1
 
   async function handleSave() {
-    const problem = validateParts(totalCents, parts, { type: tx.type, allowSingle: isGroup })
+    if (!title.trim()) {
+      setError(t('parts.err.name'))
+      return
+    }
+    if (!accountId || !occurredOn) {
+      setError(t('parts.err.accountDate'))
+      return
+    }
+    const problem = validateParts(totalCents, parts, { type: tx.type, allowSingle: isGroup, requireNote: true })
     if (problem) {
       setError(t(problem, { total: eur(fromCents(totalCents)) }))
       return
@@ -69,9 +83,9 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
       await savePartsGroup({
         base: {
           type: tx.type,
-          accountId: tx.account_id,
-          occurredOn: tx.occurred_on,
-          occurredTime: tx.occurred_time ? tx.occurred_time.slice(0, 5) : '',
+          accountId,
+          occurredOn,
+          occurredTime,
         },
         groupId: tx.group_id ?? null,
         groupTitle: title,
@@ -81,6 +95,14 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
         lendingCategoryId,
         friends: state.friends,
       })
+      // As partes que já existiam ficam com a conta, data e hora novas (as novas já nascem com elas).
+      const before = tx.occurred_time ? tx.occurred_time.slice(0, 5) : ''
+      const shared = {}
+      if (accountId !== tx.account_id) shared.account_id = accountId
+      if (occurredOn !== tx.occurred_on) shared.occurred_on = occurredOn
+      if (occurredTime !== before) shared.occurred_time = occurredTime || null
+      const keptIds = parts.filter((p) => p.id).map((p) => p.id)
+      if (keptIds.length > 0 && Object.keys(shared).length > 0) await updateTransactionsBulk(keptIds, shared)
       toast.success(parts.length > 1 ? t('parts.saved', { n: parts.length }) : t('parts.joined'))
       onSaved()
     } catch (err) {
@@ -125,11 +147,33 @@ export default function PartsPanel({ tx, categories, titleId, onBack, onSaved })
               type="text"
               value={title}
               maxLength={80}
+              required
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('parts.namePlaceholder')}
-              className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
+              className={fieldClass}
             />
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <label htmlFor="parts-account" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
+                {t('common.account')}
+              </label>
+              <select id="parts-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={fieldClass}>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="parts-date" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
+                {t('tx.field.date')}
+              </label>
+              <input id="parts-date" type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={fieldClass} />
+            </div>
+          </div>
+          <OptionalTimeField id="parts-time" label={t('time.label')} value={occurredTime} onChange={setOccurredTime} inputClass={fieldClass} />
           <PartsEditor
             totalCents={totalCents}
             type={tx.type}
