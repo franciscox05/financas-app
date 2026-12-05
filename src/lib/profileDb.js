@@ -178,19 +178,27 @@ export async function saveLocalePreferences({ locale, currency }) {
   if (error) throw error
 }
 
-// Hora (0-23, Lisboa) a que o utilizador quer o lembrete diário. 23 por omissão.
-// Se a coluna ainda não existir (migração por aplicar) devolve null e a UI esconde-se.
-export async function getReminderHour() {
-  const userId = await getCurrentUserId()
-  const { data, error } = await supabase.from('profiles').select('reminder_hour').eq('id', userId).maybeSingle()
-  if (error) return null
-  return data?.reminder_hour ?? 23
+// Lembrete diário: hora (0-23, Lisboa; 23 por omissão) e se é escolhida automaticamente.
+// `select('*')` porque as colunas podem ainda não existir (migração por aplicar):
+// sem a da hora devolve null (a UI esconde-se); sem a do automático, `auto` é null.
+function toReminder(row) {
+  if (row && row.reminder_hour === undefined) return null
+  return { hour: row?.reminder_hour ?? 23, auto: row ? (row.reminder_auto ?? null) : null }
 }
 
-export async function saveReminderHour(hour) {
+export async function getReminder() {
   const userId = await getCurrentUserId()
-  const { error } = await supabase.from('profiles').upsert({ id: userId, reminder_hour: hour })
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+  return error ? null : toReminder(data)
+}
+
+// `patch`: { reminder_hour } e/ou { reminder_auto }. Devolve o que ficou gravado, porque
+// ao ligar o automático é a base de dados que calcula a hora.
+export async function saveReminder(patch) {
+  const userId = await getCurrentUserId()
+  const { data, error } = await supabase.from('profiles').upsert({ id: userId, ...patch }).select('*').single()
   if (error) throw error
+  return toReminder(data)
 }
 
 // Cria contas e categorias escolhidas e marca o onboarding como feito (função SQL transacional).

@@ -956,6 +956,8 @@ export default {
   'reminder.title': 'Lembrete diário',
   'reminder.label': 'Hora do lembrete',
   'reminder.help': 'À hora escolhida (hora de Lisboa), avisamos-te se ainda não registaste nada nesse dia.',
+  'reminder.auto': 'Automático',
+  'reminder.autoHelp': 'Agora às {hour} (hora de Lisboa). É a hora a seguir àquela em que costumas registar, entre as 09:00 e as 23:00. Com poucos registos, mantém a anterior.',
   'reminder.needsNotif': 'Ativa as notificações no sino do topo para receber o lembrete.',
   'reminder.saved': 'Hora do lembrete guardada.',
   'reminder.saveFailed': 'Não foi possível guardar a hora. Tenta outra vez.',

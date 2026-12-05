@@ -956,6 +956,8 @@ export default {
   'reminder.title': 'Daily reminder',
   'reminder.label': 'Reminder time',
   'reminder.help': "At the time you pick (Lisbon time), we nudge you if you haven't logged anything that day.",
+  'reminder.auto': 'Automatic',
+  'reminder.autoHelp': 'Currently {hour} (Lisbon time). The hour after the one you usually log at, between 09:00 and 23:00. With few entries, the previous time stays.',
   'reminder.needsNotif': 'Turn on notifications with the bell at the top to get the reminder.',
   'reminder.saved': 'Reminder time saved.',
   'reminder.saveFailed': "Couldn't save the time. Try again.",
