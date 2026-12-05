@@ -81,7 +81,7 @@ test('friendStateLabel', () => {
   assert.equal(friendStateLabel({ status: 'local' }, null), 'Local')
   assert.equal(friendStateLabel({ status: 'invited' }, { status: 'pending' }), 'Pedido enviado')
   assert.equal(friendStateLabel({ status: 'local' }, { status: 'declined' }), 'Recusado')
-  assert.equal(friendStateLabel({ status: 'connected' }, { status: 'accepted' }), 'Ligado')
+  assert.equal(friendStateLabel({ status: 'connected' }, { status: 'accepted' }), 'Com ligação')
   assert.equal(friendStateLabel({ status: 'local' }, { status: 'awaiting_confirmation' }), 'À espera de confirmação')
 })
 test('entryStatusText usa o nome do amigo', () => {

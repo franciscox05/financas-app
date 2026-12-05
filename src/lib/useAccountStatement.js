@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { accountStatement } from './accountBalance'
 import { today } from './dates'
 import { listAllAccountTransactions, listNetWorthSnapshots, listTransfers } from './db'
+import { errorText } from './errorText.js'
 
 // Extrato de uma conta (ver `accountStatement`): `null` enquanto carrega ou sem
 // conta. `reloadToken` volta a pedir tudo (ex.: depois de editar um movimento).
@@ -19,7 +20,7 @@ export function useAccountStatement(accountId, reloadToken) {
         if (cancelled) return
         setState({ lines: accountStatement(accountId, txs, snaps, today(), trs), error: '' })
       })
-      .catch((err) => !cancelled && setState({ lines: null, error: err.message }))
+      .catch((err) => !cancelled && setState({ lines: null, error: errorText(err) }))
     return () => {
       cancelled = true
     }

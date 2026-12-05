@@ -4,6 +4,7 @@ import { useToast } from '../context/toastContext'
 import { getExistingSubscription, isPushSupported, subscribeToPush, unsubscribeFromPush } from '../lib/push'
 import { t } from '../i18n'
 import Switch from './ui/Switch'
+import { errorText } from '../lib/errorText'
 
 const BLOCKED_MESSAGE =
   'notif.blockedHelp'
@@ -78,7 +79,7 @@ export default function NotificationToggle({ variant = 'icon' }) {
         setBlocked(true)
         toast.info(t(BLOCKED_MESSAGE))
       } else {
-        toast.error(err.message)
+        toast.error(errorText(err))
       }
     } finally {
       setBusy(false)

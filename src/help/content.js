@@ -83,7 +83,7 @@ export const HELP = {
         example: 'Jantar de 30 € a três: escolhes os dois amigos e "Dividir por igual". Ficam 10 € para cada um e só os teus 10 € contam como gasto.',
         notes: [
           'Também dá para registar na ficha da pessoa: Amigos, abre a pessoa, "Novo gasto".',
-          'Se o amigo usar a Stingy e estiverem ligados, ele recebe o pedido para confirmar.',
+          'Se essa pessoa usar a Stingy e tiverem ligação, recebe o pedido para confirmar.',
         ],
       },
       {

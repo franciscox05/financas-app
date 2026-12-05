@@ -9,6 +9,7 @@ import { getAvatarPath, getFullName, updateFullName, uploadAvatar } from '../lib
 import { supabase } from '../lib/supabase'
 import AvatarCropModal from './AvatarCropModal'
 import { focusRing, inputClass, primaryButton, secondaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Cabeçalho do Perfil: foto (ou iniciais) com upload, nome editável (mesmo
 // padrão de edição em linha usado no nome de um amigo) e email (da conta,
@@ -40,7 +41,7 @@ export default function PersonalInfoSection() {
         }
       })
       .catch((err) => {
-        if (mounted.current) setError(err.message || t('pi.loadFailed'))
+        if (mounted.current) setError(errorText(err) || t('pi.loadFailed'))
       })
       .finally(() => {
         if (mounted.current) setLoaded(true)
@@ -63,7 +64,7 @@ export default function PersonalInfoSection() {
         toast.success(t('pi.nameSaved'))
       }
     } catch (err) {
-      if (mounted.current) setError(err.message || t('sheet.saveRetry'))
+      if (mounted.current) setError(errorText(err) || t('sheet.saveRetry'))
     } finally {
       if (mounted.current) setBusy(false)
     }
@@ -90,7 +91,7 @@ export default function PersonalInfoSection() {
         toast.success(t('pi.photoUpdated'))
       }
     } catch (err) {
-      if (mounted.current) setAvatarError(err.message || t('pi.photoFailed'))
+      if (mounted.current) setAvatarError(errorText(err) || t('pi.photoFailed'))
     } finally {
       if (mounted.current) setUploadingAvatar(false)
     }

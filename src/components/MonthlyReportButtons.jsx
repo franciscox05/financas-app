@@ -3,6 +3,7 @@ import { Copy, FileDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { monthlyReportText } from '../lib/monthlyReport'
+import { errorText } from '../lib/errorText'
 
 const base =
   'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control px-4 text-sm font-medium transition duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2'
@@ -33,7 +34,7 @@ export default function MonthlyReportButtons({ report, monthKey }) {
       downloadMonthlyReportPdf(report, monthKey)
       toast.success(t('rep.pdfDone'))
     } catch (err) {
-      toast.error(t('rep.pdfFailed', { msg: err.message }))
+      toast.error(t('rep.pdfFailed', { msg: errorText(err) }))
     } finally {
       setGenerating(false)
     }

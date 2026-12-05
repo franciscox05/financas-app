@@ -7,6 +7,7 @@ import { normalize } from '../lib/categorySuggest'
 import { listTransactionsInRange, updateTransactionsBulk } from '../lib/db'
 import { addMonths, toIsoDate } from '../lib/dates'
 import { eur } from '../lib/format'
+import { errorText } from '../lib/errorText'
 
 // Nomes dos meses no idioma ativo (ex.: "Janeiro" / "January").
 function monthNames() {
@@ -73,7 +74,7 @@ export default function ReclassifySection({ accounts, categories }) {
       const builtGroups = [...byGroup.values()].sort((a, b) => b.ids.length - a.ids.length)
       setGroups(builtGroups)
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     } finally {
       setLoading(false)
     }
@@ -95,7 +96,7 @@ export default function ReclassifySection({ accounts, categories }) {
       toast.success(t('rc.updated'))
       setGroups(null)
     } catch (err) {
-      toast.error(t('common.saveFailed', { msg: err.message }))
+      toast.error(t('common.saveFailed', { msg: errorText(err) }))
     } finally {
       setSaving(false)
     }

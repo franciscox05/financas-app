@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { getMyMbwayPhone, saveMbwayPhone } from '../lib/friendsDb'
 import { focusRing } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // O número que aparece nos lembretes de WhatsApp/SMS para os amigos pagarem por MB Way.
 export default function MbwayPhoneSection() {
@@ -20,7 +21,7 @@ export default function MbwayPhoneSection() {
         if (mounted.current) setValue(phone ?? '')
       })
       .catch((err) => {
-        if (mounted.current) setError(err.message || t('phone.loadFailed'))
+        if (mounted.current) setError(errorText(err) || t('phone.loadFailed'))
       })
       .finally(() => {
         if (mounted.current) setLoaded(true)
@@ -41,7 +42,7 @@ export default function MbwayPhoneSection() {
         toast.success(value.trim() === '' ? t('mbway.removed') : t('mbway.saved'))
       }
     } catch (err) {
-      if (mounted.current) setError(err.message || t('phone.saveFailed'))
+      if (mounted.current) setError(errorText(err) || t('phone.saveFailed'))
     } finally {
       if (mounted.current) setBusy(false)
     }

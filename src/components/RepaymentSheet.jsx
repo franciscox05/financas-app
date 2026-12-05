@@ -13,6 +13,7 @@ import { ptDate } from '../lib/format'
 import { defaultCategoryId, giftCategoryId, repaymentGap } from '../lib/repaymentInput'
 import { currencySymbol, eur } from '../lib/format'
 import { focusRing, inputClass, labelClass } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Última categoria usada para a diferença oferecida, por tipo (só conveniência
 // deste aparelho; se faltar, giftCategoryId escolhe "Outros Ganhos/Gastos").
@@ -175,7 +176,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         if (prefill?.id) {
           await retireDeclinedEntry(prefill.id).catch((err) => {
             toast.error(
-              t('sheet.resentButOld', { msg: err.message }),
+              t('sheet.resentButOld', { msg: errorText(err) }),
             )
           })
         }
@@ -234,7 +235,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
       if (isSharedGuardError(err)) onStale?.()
       setError(
         shared || isSharedGuardError(err) || err.message === t('sheet.pickAccountCategory')
-          ? err.message
+          ? errorText(err)
           : t('sheet.saveRetry'),
       )
       setSaving(false)

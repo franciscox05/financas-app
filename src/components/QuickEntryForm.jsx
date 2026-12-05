@@ -17,6 +17,7 @@ import OptionalTimeField from './OptionalTimeField'
 import PartsEditor from './PartsEditor'
 import Segmented from './ui/Segmented'
 import { inputClass } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Campo comum da app (ui/styles.js): sem borda, fundo de preenchimento, 44 px.
 const selectClass = inputClass
@@ -40,7 +41,7 @@ function FriendPicker({ id, friends, value, onChange, onFriendCreated, disabled 
       setNewMode(false)
       setNewName('')
     } catch (err) {
-      toast.error(err.message || t('qe.addFailed'))
+      toast.error(errorText(err) || t('qe.addFailed'))
     } finally {
       setBusy(false)
     }
@@ -352,7 +353,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       onTransferCreated?.()
       toast.success(t('parts.created', { value: eur(numericAmount), n: parts.length }))
     } catch (err) {
-      toast.error(t('qe.err.save', { msg: err.message }))
+      toast.error(t('qe.err.save', { msg: errorText(err) }))
     } finally {
       setSubmitting(false)
     }
@@ -416,7 +417,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
             : t('qe.ok.transfer', { value: eur(numericAmount) }),
         )
       } catch (err) {
-        toast.error(t('qe.err.save', { msg: err.message }))
+        toast.error(t('qe.err.save', { msg: errorText(err) }))
       } finally {
         setSubmitting(false)
       }
@@ -556,7 +557,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
         toast.success(t(type === 'income' ? 'qe.ok.income' : 'qe.ok.expense', { value: eur(numericAmount) }))
       }
     } catch (err) {
-      toast.error(t('qe.err.save', { msg: err.message }))
+      toast.error(t('qe.err.save', { msg: errorText(err) }))
     } finally {
       setSubmitting(false)
     }

@@ -9,6 +9,7 @@ import { buildCsvRows, detectColumns, parseCsvFile } from '../lib/csvImportParse
 import { createTransactionsBulk, listCategoryRules, listTransactionsInRange } from '../lib/db'
 import { eur } from '../lib/format'
 import { inputClass as sharedInputClass } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Mesmo campo do resto da app (ui/styles.js).
 const selectClass = sharedInputClass
@@ -61,7 +62,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
         await buildPreview(data, detected.columns)
       }
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     } finally {
       setParsing(false)
     }
@@ -102,7 +103,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
       })
       setRows(withDefaults)
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     }
   }
 
@@ -120,7 +121,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
     try {
       await buildPreview(detection.data, cols)
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     } finally {
       setParsing(false)
     }
@@ -197,7 +198,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
       toast.success(t('imp.imported', { n: included.length }))
       resetAll()
     } catch (err) {
-      toast.error(t('imp.failed', { msg: err.message }))
+      toast.error(t('imp.failed', { msg: errorText(err) }))
     } finally {
       setImporting(false)
     }

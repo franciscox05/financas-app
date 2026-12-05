@@ -10,6 +10,7 @@ import DragReorderList from './DragReorderList'
 import Money from './Money'
 import Segmented from './ui/Segmented'
 import { inputClass, primaryButton, secondaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Botão de ícone das linhas: 44 px de alvo de toque (antes eram ~24 px).
 const iconButton = 'pressable flex size-11 shrink-0 items-center justify-center rounded-full'
@@ -351,7 +352,7 @@ export default function EntityManager({
       setNewName('')
       toast.success(t(`em.${kindKey}.created`, { name: result.name }))
     } catch (err) {
-      toast.error(t('em.createFailed', { msg: err.message }))
+      toast.error(t('em.createFailed', { msg: errorText(err) }))
     } finally {
       setSubmitting(false)
     }
@@ -362,7 +363,7 @@ export default function EntityManager({
       await onRename(item, name)
       toast.success(t('em.renamed', { name }))
     } catch (err) {
-      toast.error(t('em.renameFailed', { msg: err.message }))
+      toast.error(t('em.renameFailed', { msg: errorText(err) }))
       throw err
     }
   }
@@ -384,13 +385,13 @@ export default function EntityManager({
               }
               toast.success(`"${item.name}" restaurada.`)
             } catch (err) {
-              toast.error(t('common.undoFailed', { msg: err.message }))
+              toast.error(t('common.undoFailed', { msg: errorText(err) }))
             }
           },
         },
       })
     } catch (err) {
-      toast.error(err.message)
+      toast.error(errorText(err))
     }
   }
 
@@ -399,7 +400,7 @@ export default function EntityManager({
       await onQuickSnapshot(item, value)
       toast.success(t('em.balanceUpdated', { name: item.name }))
     } catch (err) {
-      toast.error(t('em.updateFailed', { msg: err.message }))
+      toast.error(t('em.updateFailed', { msg: errorText(err) }))
       throw err
     }
   }
@@ -410,7 +411,7 @@ export default function EntityManager({
     try {
       await onReorder(newGroupOrder)
     } catch (err) {
-      toast.error(t('em.reorderFailed', { msg: err.message }))
+      toast.error(t('em.reorderFailed', { msg: errorText(err) }))
     }
   }
 
@@ -423,7 +424,7 @@ export default function EntityManager({
           : t('em.lendingUnset', { name: item.name }),
       )
     } catch (err) {
-      toast.error(t('em.updateFailed', { msg: err.message }))
+      toast.error(t('em.updateFailed', { msg: errorText(err) }))
     }
   }
 
@@ -436,7 +437,7 @@ export default function EntityManager({
           : t('em.savingsUnset', { name: item.name }),
       )
     } catch (err) {
-      toast.error(t('em.updateFailed', { msg: err.message }))
+      toast.error(t('em.updateFailed', { msg: errorText(err) }))
     }
   }
 
