@@ -2,7 +2,7 @@
 // legendas por capítulo. Os ecrãs e os toques vêm de capture-demo.mjs (demo-steps.json).
 import { AbsoluteFill, Audio, Img, Loop, Sequence, interpolate, staticFile, useCurrentFrame } from 'remotion'
 import { Mascot } from './Mascot'
-import { StatusBar } from './Phone'
+import { CROP, StatusBar } from './Phone'
 import steps from './demo-steps.json'
 import { BLUE, NAVY, SOFT, clamp, easeOut } from './theme'
 
@@ -64,7 +64,7 @@ const Walkthrough = ({ vertical }: { vertical: boolean }) => {
   const screenW = vertical ? 600 : 428
   const k = screenW / 390
   const bezel = screenW * 0.032
-  const screenH = 928 * k
+  const screenH = (928 - CROP) * k
   const left = vertical ? (1080 - screenW) / 2 - bezel : 1120
   const top = vertical ? 440 : (1080 - screenH) / 2 - bezel
 
@@ -103,8 +103,7 @@ const Walkthrough = ({ vertical }: { vertical: boolean }) => {
         }}
       >
         <div style={{ position: 'relative', width: screenW, height: screenH, borderRadius: screenW * 0.13, overflow: 'hidden', background: '#121214' }}>
-          <StatusBar k={k} color="#121214" ink="#fff" />
-          <div style={{ position: 'absolute', left: 0, right: 0, top: 50 * k, height: 844 * k }}>
+          <div style={{ position: 'absolute', left: 0, right: 0, top: (50 - CROP) * k, height: 844 * k }}>
             {fade < 1 && before && <Img src={staticFile(before.src)} style={full} />}
             <Img key={step.src} src={staticFile(step.src)} style={{ ...full, opacity: fade }} />
             {step.tap && tapT >= 0 && (
@@ -124,6 +123,7 @@ const Walkthrough = ({ vertical }: { vertical: boolean }) => {
               />
             )}
           </div>
+          <StatusBar k={k} color="#121214" ink="#fff" />
           <div style={{ position: 'absolute', bottom: 8 * k, left: '50%', width: 134 * k, height: 5 * k, marginLeft: -67 * k, borderRadius: 99, background: '#fff' }} />
           <div style={{ position: 'absolute', top: screenW * 0.026, left: '50%', width: screenW * 0.3, height: screenW * 0.086, marginLeft: -screenW * 0.15, borderRadius: 99, background: '#000' }} />
         </div>

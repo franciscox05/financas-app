@@ -67,7 +67,7 @@ const union = (...boxes: Box[]): Box => {
 // Toques, em px CSS da captura (posições medidas pela captura, ver marks.json).
 export const TAPS: { at: number; x: number; y: number }[] = [
   { at: s(7), ...center(marks.dividir.equal) },
-  { at: s(12.5), x: 195, y: -4 }, // notificação (por cima da área da captura)
+  { at: s(12.5), x: 195, y: 24 }, // notificação (por cima da área da captura)
   { at: s(14.4), ...center(marks['rita-sofia'].accept) },
   { at: s(18.4), ...center(marks.miguel.repaid) },
   { at: s(31.35), x: 117, y: 823 }, // separador Balanço
