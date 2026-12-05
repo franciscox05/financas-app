@@ -5,7 +5,7 @@ import { countActionableRequests } from './linkedLogic'
 // As funções RPC levantam mensagens em português; mostram-se tal e qual.
 async function rpc(name, params) {
   const { data, error } = await supabase.rpc(name, params)
-  if (error) throw new Error(error.message)
+  if (error) throw Object.assign(new Error(error.message), { code: error.code })
   return data
 }
 
@@ -50,7 +50,7 @@ export async function getOutgoingRequest(friendId) {
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
-  if (error) throw new Error(error.message)
+  if (error) throw Object.assign(new Error(error.message), { code: error.code })
   return data
 }
 
@@ -123,7 +123,7 @@ export async function listPendingForMe() {
       `and(status.eq.pending,created_by.neq.${me}),and(status.eq.cancel_requested,cancel_requested_by.neq.${me})`,
     )
     .order('created_at', { ascending: false })
-  if (error) throw new Error(error.message)
+  if (error) throw Object.assign(new Error(error.message), { code: error.code })
   return data
 }
 

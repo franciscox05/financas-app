@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js'
 import { errorText } from './errorText.js'
 
 test('falha de rede em qualquer browser, com ou sem o prefixo do postgrest', () => {
-  for (const message of ['Failed to fetch', 'TypeError: Load failed', 'NetworkError when attempting to fetch resource.', 'TypeError: fetch failed']) {
+  for (const message of ['Failed to fetch', 'TypeError: Load failed', 'NetworkError when attempting to fetch resource.', 'TypeError: fetch failed', 'TypeError: A server with the specified hostname could not be found.']) {
     assert.equal(errorText({ message, code: '' }), t('err.network'))
   }
 })

@@ -1,8 +1,8 @@
 // Texto de um erro para mostrar no ecrã: nunca o erro técnico em bruto.
 import { t } from '../i18n/index.js'
 
-// Chrome, Safari, Firefox e Node. O postgrest-js antepõe "TypeError: ".
-const NETWORK = /failed to fetch|load failed|networkerror when attempting to fetch|fetch failed/i
+// O postgrest-js entrega falhas do fetch como "TypeError: <texto do browser>"; o auth-js sem prefixo.
+const NETWORK = /^TypeError: |failed to fetch|load failed|networkerror when attempting to fetch|fetch failed|network connection was lost/i
 // Códigos do Postgres e do PostgREST. P0001 é o das nossas funções, já escritas para a pessoa ler.
 const SERVER_CODE = /^([0-9A-Z]{5}|PGRST\d+)$/
 const BUG = /^(TypeError|ReferenceError|SyntaxError|RangeError)$/
