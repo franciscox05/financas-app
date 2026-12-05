@@ -45,6 +45,9 @@ const Card = ({ vertical, children }: { vertical: boolean; children: React.React
   )
 }
 
+// O relógio é o da cena, para o mascote respirar, piscar e saltar.
+const LiveMascot = ({ size }: { size: number }) => <Mascot size={size} frame={useCurrentFrame()} cheerAt={18} />
+
 const Walkthrough = ({ vertical }: { vertical: boolean }) => {
   const frame = useCurrentFrame()
   const index = TIMED.findLastIndex((s) => frame >= s.from)
@@ -129,24 +132,27 @@ const Walkthrough = ({ vertical }: { vertical: boolean }) => {
   )
 }
 
-export const Demo = ({ vertical }: { vertical: boolean }) => (
+export const Demo = ({ vertical }: { vertical: boolean }) => {
+  // A música desvanece no último segundo e meio em vez de cortar.
+  const music = interpolate(useCurrentFrame(), [DEMO_DURATION - 45, DEMO_DURATION - 3], [0.42, 0], clamp)
+  return (
   <AbsoluteFill style={{ background: `radial-gradient(120% 90% at 50% 45%, #14307f, ${NAVY} 55%, #000a38)`, fontFamily: 'Inter', color: '#fff', overflow: 'hidden' }}>
     <Sequence durationInFrames={INTRO}>
       <Card vertical={vertical}>
-        <Mascot size={vertical ? 520 : 360} frame={INTRO} />
+        <LiveMascot size={vertical ? 520 : 360} />
         <Title vertical={vertical} title="Como funciona a Stingy" sub="Um gasto dividido, do início ao fim" />
       </Card>
     </Sequence>
     <Walkthrough vertical={vertical} />
     <Sequence from={at}>
       <Card vertical={vertical}>
-        <Mascot size={vertical ? 560 : 380} frame={20} />
+        <LiveMascot size={vertical ? 560 : 380} />
         <Title vertical={vertical} title="Stingy" sub="Instala pelo browser, sem App Store" size={1.5} />
       </Card>
     </Sequence>
     {/* 32 s da base musical a partir dos 10 s (compassos inteiros a 120 BPM), em ciclo. */}
     <Loop durationInFrames={32 * FPS_}>
-      <Audio src={staticFile('music/groove.wav')} startFrom={10 * FPS_} endAt={42 * FPS_} volume={0.42} />
+      <Audio src={staticFile('music/groove.wav')} startFrom={10 * FPS_} endAt={42 * FPS_} volume={music} />
     </Loop>
     {TIMED.filter((s) => s.tap).map((s) => (
       <Sequence key={s.src} from={s.to - 4} durationInFrames={20}>
@@ -154,4 +160,5 @@ export const Demo = ({ vertical }: { vertical: boolean }) => (
       </Sequence>
     ))}
   </AbsoluteFill>
-)
+  )
+}
