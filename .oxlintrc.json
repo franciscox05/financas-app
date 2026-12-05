@@ -6,5 +6,9 @@
     "no-undef": "error",
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  "overrides": [
+    { "files": ["supabase/functions/**"], "globals": { "Deno": "readonly" } },
+    { "files": ["pitch-video/*.mjs"], "env": { "node": true } }
+  ]
 }
