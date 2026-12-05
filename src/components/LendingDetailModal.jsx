@@ -13,6 +13,7 @@ import Modal from './Modal'
 import Money from './Money'
 import Segmented from './ui/Segmented'
 import { focusRing } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Detalhe do bloco "Empréstimos e devoluções" do Balanço: para quem foi cada
 // valor, quando, de que conta e quanto. Só leitura; tocar na pessoa abre a
@@ -39,7 +40,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
         setFriends(new Map(fs.map((f) => [f.id, f])))
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message)
+        if (!cancelled) setError(errorText(err))
       })
     return () => {
       cancelled = true

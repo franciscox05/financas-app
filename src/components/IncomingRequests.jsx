@@ -4,6 +4,7 @@ import { useToast } from '../context/toastContext'
 import { listIncomingRequests, respondFriendRequest } from '../lib/linkedDb'
 import { notifyPendingChanged, onPendingChanged } from '../lib/pendingEvents'
 import { primaryButton, secondaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Faixa no topo dos Amigos com os pedidos de ligação que recebi.
 // `onChanged` é chamado depois de aceitar/recusar (para recarregar a lista).
@@ -28,7 +29,7 @@ export default function IncomingRequests({ onChanged }) {
       const list = await listIncomingRequests()
       if (mounted.current && seq === loadSeq.current) setRequests(list)
     } catch (err) {
-      if (mounted.current && seq === loadSeq.current) setError(err.message)
+      if (mounted.current && seq === loadSeq.current) setError(errorText(err))
     }
   }, [])
 
@@ -58,7 +59,7 @@ export default function IncomingRequests({ onChanged }) {
       await load()
       onChanged?.()
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) setError(errorText(err))
       // O pedido pode já não existir (cancelado pelo outro lado): refresca.
       await load()
     } finally {

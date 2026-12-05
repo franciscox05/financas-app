@@ -5,6 +5,7 @@ import { useT } from '../i18n'
 import { today } from '../lib/dates'
 import { downloadJson, exportAllData } from '../lib/exportData'
 import { secondaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Perfil → "Os teus dados": descarregar tudo num ficheiro JSON (RGPD).
 export default function DataExportSection() {
@@ -21,7 +22,7 @@ export default function DataExportSection() {
       if (data.errors) toast.error(t('data.partial', { n: Object.keys(data.errors).length }))
       else toast.success(t('data.done', { n: total }))
     } catch (err) {
-      toast.error(t('data.error', { message: err.message }))
+      toast.error(t('data.error', { message: errorText(err) }))
     } finally {
       setBusy(false)
     }

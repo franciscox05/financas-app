@@ -25,7 +25,7 @@ export const LEGAL = {
         {
           heading: 'Amigos',
           items: [
-            'Quando ligas um amigo, ele vê os movimentos que partilhas com ele (empréstimos, devoluções e divisões) e pode confirmá-los ou recusá-los.',
+            'Quando ligas um amigo, essa pessoa vê os movimentos que partilham (empréstimos, devoluções e divisões) e pode confirmá-los ou recusá-los.',
           ],
         },
         {

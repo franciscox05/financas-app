@@ -17,6 +17,7 @@ import Group, { Row } from '../components/ui/Group'
 import IconButton from '../components/ui/IconButton'
 import PageHeader from '../components/ui/PageHeader'
 import { t } from '../i18n'
+import { errorText } from '../lib/errorText'
 
 // Campo de escrita das folhas novas: sem borda, fundo de preenchimento e anel
 // na cor de destaque ao focar (o `border-color` global não se vê sem borda).
@@ -62,7 +63,7 @@ export default function Friends() {
       setFriends(list)
       if (pending) setPendingEntries(pending)
     } catch (err) {
-      if (mounted.current && seq === loadSeq.current) setError(err.message)
+      if (mounted.current && seq === loadSeq.current) setError(errorText(err))
     } finally {
       if (mounted.current && seq === loadSeq.current) setLoading(false)
     }
@@ -115,9 +116,9 @@ export default function Friends() {
         // O amigo existe; só o pedido falhou. Fecha o formulário e mostra o motivo.
         resetForm()
         await load()
-        if (mounted.current) toast.error(err.message)
+        if (mounted.current) toast.error(errorText(err))
       } else {
-        setFormError(err.message)
+        setFormError(errorText(err))
       }
     } finally {
       if (mounted.current) setSubmitting(false)

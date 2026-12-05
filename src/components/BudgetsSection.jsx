@@ -7,6 +7,7 @@ import { parseExpenseAmount } from '../lib/expenseInput'
 import { currencySymbol } from '../lib/format'
 import { ErrorNotice, ListSkeleton } from './Feedback'
 import { inputClass } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Valor guardado → texto do campo ("150" ou "12,5"), no formato com vírgula.
 function toFieldText(amount) {
@@ -32,7 +33,7 @@ export default function BudgetsSection({ categories, cardClass }) {
         setBudgets(rows)
         setDrafts(Object.fromEntries(rows.map((b) => [b.category_id, toFieldText(b.amount)])))
       })
-      .catch((err) => !cancelled && setError(err.message))
+      .catch((err) => !cancelled && setError(errorText(err)))
     return () => {
       cancelled = true
     }
@@ -67,7 +68,7 @@ export default function BudgetsSection({ categories, cardClass }) {
       setDrafts((d) => ({ ...d, [category.id]: toFieldText(saved.amount) }))
       toast.success(t('bud.manage.saved', { name: category.name }))
     } catch (err) {
-      toast.error(t('bud.manage.error', { message: err.message }))
+      toast.error(t('bud.manage.error', { message: errorText(err) }))
     }
   }
 

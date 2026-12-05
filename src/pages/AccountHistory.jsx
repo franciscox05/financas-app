@@ -7,6 +7,7 @@ import Money from '../components/Money'
 import { listAccounts, listNetWorthSnapshots, listTransactionsPage, listTransfers } from '../lib/db'
 import { eur, ptDate } from '../lib/format'
 import Card from '../components/Card'
+import { errorText } from '../lib/errorText'
 
 const PAGE_SIZE = 20
 
@@ -34,7 +35,7 @@ export default function AccountHistory() {
         setSnapshots(snaps.filter((s) => s.account_id === accountId))
         setTransfers(trs.filter((t) => t.from_account_id === accountId || t.to_account_id === accountId))
       })
-      .catch((err) => !cancelled && setError(err.message))
+      .catch((err) => !cancelled && setError(errorText(err)))
     return () => {
       cancelled = true
     }
@@ -50,7 +51,7 @@ export default function AccountHistory() {
         setTotalCount(total ?? pageRows.length)
         setError('')
       })
-      .catch((err) => !cancelled && setError(err.message))
+      .catch((err) => !cancelled && setError(errorText(err)))
       .finally(() => !cancelled && setLoading(false))
     return () => {
       cancelled = true

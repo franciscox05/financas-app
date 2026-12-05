@@ -10,6 +10,7 @@ import DragReorderList from './DragReorderList'
 import { ErrorNotice, ListSkeleton } from './Feedback'
 import Money from './Money'
 import { focusRing } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Modo "Ordenar" do Registo: os movimentos do mês agrupados por dia; os que não
 // têm hora arrastam-se pela pega dentro do seu dia (regras em lib/dayOrder.js).
@@ -27,7 +28,7 @@ export default function DayOrderList({ dateFrom, dateTo, onDone }) {
         if (!cancelled) setRows(r)
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message)
+        if (!cancelled) setError(errorText(err))
       })
     return () => {
       cancelled = true

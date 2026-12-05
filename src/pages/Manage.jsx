@@ -31,6 +31,7 @@ import {
   updateCategorySavingsFlag,
   updateCategoryLendingFlag,
 } from '../lib/db'
+import { errorText } from '../lib/errorText'
 
 const ACCOUNT_GROUPS = [
   { type: 'cash', labelKey: 'mg.cash' },
@@ -74,7 +75,7 @@ export default function Manage() {
       setSnapshots(snaps)
       setTransfers(trs)
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     } finally {
       setLoading(false)
     }

@@ -12,6 +12,7 @@ import Modal from './Modal'
 import Money from './Money'
 import Segmented from './ui/Segmented'
 import { dangerButton, focusRing, inputClass, labelClass, primaryButton, secondaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 const DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
 
@@ -96,7 +97,7 @@ function RecurringSheet({ open, editing, accounts, categories, onClose, onSaved,
       toast.success(alreadyThisMonth ? t('rec.savedAlready') : t('rec.saved'))
       onSaved(saved)
     } catch (err) {
-      toast.error(t('rec.error', { message: err.message }))
+      toast.error(t('rec.error', { message: errorText(err) }))
     } finally {
       setSaving(false)
     }
@@ -113,7 +114,7 @@ function RecurringSheet({ open, editing, accounts, categories, onClose, onSaved,
       toast.success(t('rec.deleted'))
       onDeleted(editing.id)
     } catch (err) {
-      toast.error(t('rec.error', { message: err.message }))
+      toast.error(t('rec.error', { message: errorText(err) }))
     } finally {
       setSaving(false)
     }
@@ -254,7 +255,7 @@ export default function RecurringSection({ accounts, categories, cardClass }) {
     let cancelled = false
     listRecurring()
       .then((rows) => !cancelled && setList(rows))
-      .catch((err) => !cancelled && setError(err.message))
+      .catch((err) => !cancelled && setError(errorText(err)))
     return () => {
       cancelled = true
     }
@@ -268,7 +269,7 @@ export default function RecurringSection({ accounts, categories, cardClass }) {
       const updated = await updateRecurring(rec.id, { active: !rec.active })
       setList((prev) => prev.map((r) => (r.id === rec.id ? updated : r)))
     } catch (err) {
-      toast.error(t('rec.error', { message: err.message }))
+      toast.error(t('rec.error', { message: errorText(err) }))
     }
   }
 

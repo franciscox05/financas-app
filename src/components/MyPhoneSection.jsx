@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { getMyPhone, saveMyPhone } from '../lib/friendsDb'
 import { focusRing } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // O número do perfil: é com ele que os amigos encontram esta conta.
 export default function MyPhoneSection() {
@@ -20,7 +21,7 @@ export default function MyPhoneSection() {
         if (mounted.current) setValue(phone ?? '')
       })
       .catch((err) => {
-        if (mounted.current) setError(err.message || t('phone.loadFailed'))
+        if (mounted.current) setError(errorText(err) || t('phone.loadFailed'))
       })
       .finally(() => {
         if (mounted.current) setLoaded(true)
@@ -41,7 +42,7 @@ export default function MyPhoneSection() {
         toast.success(value.trim() === '' ? t('phone.removed') : t('phone.saved'))
       }
     } catch (err) {
-      if (mounted.current) setError(err.message || t('phone.saveFailed'))
+      if (mounted.current) setError(errorText(err) || t('phone.saveFailed'))
     } finally {
       if (mounted.current) setBusy(false)
     }
