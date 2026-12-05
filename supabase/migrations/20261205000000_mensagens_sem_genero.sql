@@ -20,6 +20,10 @@ begin
       from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname = alvo.nome;
+    -- Correr duas vezes não faz mal: o que já tem o texto novo fica como está.
+    if position(alvo.depois in def) > 0 then
+      continue;
+    end if;
     novo := replace(def, alvo.antes, alvo.depois);
     if novo = def then
       raise exception 'texto não encontrado em %', alvo.nome;
