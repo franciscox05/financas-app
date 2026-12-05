@@ -73,7 +73,7 @@ export default function BudgetsSection({ categories, cardClass }) {
   }
 
   return (
-    <div id="orcamentos" className={`${cardClass} scroll-mt-20`}>
+    <div id="orcamentos" className={`${cardClass} scroll-mt-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)]`}>
       <h2 className="flex items-center gap-2 text-[1.25rem] font-bold tracking-tight text-label">
         <Target size={20} strokeWidth={2.1} aria-hidden="true" className="text-accent" />
         {t('bud.title')}

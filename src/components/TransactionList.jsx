@@ -31,8 +31,9 @@ const LINKED_BADGE_TEXT = {
   cancel_requested: 'linked.cancelRequested',
 }
 
+// As margens negativas deixam o realce passar o texto dos dois lados sem o deslocar.
 const rowButtonClass =
-  'flex w-full min-h-14 items-center justify-between gap-3 rounded-control py-2 text-left transition-colors duration-150 ease-out hover:bg-fill active:bg-fill'
+  '-mx-3 flex w-[calc(100%+1.5rem)] min-h-14 select-none items-center justify-between gap-3 rounded-control px-3 py-2 text-left transition-[background-color,scale] duration-150 ease-out [-webkit-touch-callout:none] hover:bg-fill active:scale-[0.985] active:bg-accent/15 motion-reduce:transition-none motion-reduce:active:scale-100'
 
 // Todas as linhas são só de leitura e clicáveis: abrem o modal de detalhe, que
 // trata de edição/apagar com as regras certas para cada tipo de movimento.
@@ -268,7 +269,7 @@ function TransactionFilters({ filters, onChange, categories, accounts }) {
 
       <Segmented label={t('list.filterType')} options={TYPE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))} value={filters.type} onChange={setType} />
 
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <select
           value={filters.accountId}
           onChange={(e) => onChange({ ...filters, accountId: e.target.value })}

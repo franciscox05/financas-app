@@ -357,7 +357,7 @@ export async function listAllTransactionsForExport() {
   return fetchAllPages(() =>
     supabase
       .from('movements')
-      .select('occurred_on, source, type, amount, note, account_name, category_name, counter_account_name')
+      .select('occurred_on, source, type, amount, note, account_name, category_name, counter_account_name, friend_name')
       .order('occurred_on', { ascending: false })
       .order('id'),
   )
