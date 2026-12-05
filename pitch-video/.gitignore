@@ -2,6 +2,7 @@
 node_modules/
 out/
 public/captures/
+public/demo/
 
 # Gerados por `npm run sfx` (sfx-gen.mjs) — recriados antes de cada render.
 public/music/

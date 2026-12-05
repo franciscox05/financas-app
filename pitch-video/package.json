@@ -7,7 +7,9 @@
     "studio": "remotion studio src/index.ts",
     "render": "npm run sfx && remotion render src/index.ts Pitch out/raw/stingy-16x9.mp4 --codec=h264 --crf=14 --color-space=bt709 --scale=2 --concurrency=4 && node master.mjs stingy-16x9 1920:1080",
     "render:vertical": "npm run sfx && remotion render src/index.ts PitchVertical out/raw/stingy-tiktok-9x16.mp4 --codec=h264 --crf=14 --color-space=bt709 --scale=2 --concurrency=4 && node master.mjs stingy-tiktok-9x16 1080:1920",
-    "sfx": "node sfx-gen.mjs"
+    "sfx": "node sfx-gen.mjs",
+    "capture:demo": "node capture-demo.mjs",
+    "render:demo": "npm run sfx && remotion render src/index.ts DemoVertical out/raw/stingy-demo-9x16.mp4 --codec=h264 --crf=14 --color-space=bt709 --scale=2 --concurrency=4 && node master.mjs stingy-demo-9x16 1080:1920 && remotion render src/index.ts Demo out/raw/stingy-demo-16x9.mp4 --codec=h264 --crf=14 --color-space=bt709 --scale=2 --concurrency=4 && node master.mjs stingy-demo-16x9 1920:1080"
   },
   "devDependencies": {
     "@remotion/cli": "^4.0.535",
