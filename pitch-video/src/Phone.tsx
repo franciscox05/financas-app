@@ -10,7 +10,11 @@ const CAPTURE_W = 390
 const CAPTURE_H = 844
 const STATUS_H = 50
 const HOME_H = 34
-const TOTAL_H = CAPTURE_H + STATUS_H + HOME_H
+// A app deixa no topo uma folga para as horas (safe area); aqui a barra de estado já é desenhada,
+// por isso a captura sobe e essa folga fica escondida por baixo dela.
+export const CROP = 28
+const CAPTURE_TOP = STATUS_H - CROP
+const TOTAL_H = CAPTURE_TOP + CAPTURE_H + HOME_H
 // Cor do cabeçalho de cada captura (medida no PNG) e tinta da barra de estado.
 const chrome = (src = '') =>
   src.endsWith('-claro')
@@ -81,7 +85,7 @@ export const Phone = ({ vertical }: { vertical: boolean }) => {
   const focal = { x: home.x, y: vertical ? 1120 : height / 2 }
   const blend = interpolate(p.zoomKey, [1, 1.35], [0, 1], clamp)
   const dx = (p.focusX - CAPTURE_W / 2) * k
-  const dy = (p.focusY + STATUS_H - TOTAL_H / 2) * k
+  const dy = (p.focusY + CAPTURE_TOP - TOTAL_H / 2) * k
   const tx = (focal.x - home.x - dx * p.zoom) * blend
   const ty = (focal.y - home.y - dy * p.zoom) * blend
 
@@ -152,13 +156,13 @@ export const Phone = ({ vertical }: { vertical: boolean }) => {
             }}
           >
             <div style={{ position: 'relative', width: screenW, height: screenH, borderRadius: screenW * 0.13, overflow: 'hidden', background: bar }}>
-              <div style={{ position: 'absolute', left: 0, right: 0, top: STATUS_H * k, height: CAPTURE_H * k, overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', left: 0, right: 0, top: CAPTURE_TOP * k, height: CAPTURE_H * k, overflow: 'hidden' }}>
                 <Screens />
                 <Highlights k={k} />
               </div>
               <StatusBar k={k} color={bar} ink={ink} />
               <Notification k={k} />
-              <div style={{ position: 'absolute', left: 0, right: 0, top: STATUS_H * k, zIndex: 3 }}>
+              <div style={{ position: 'absolute', left: 0, right: 0, top: CAPTURE_TOP * k, zIndex: 3 }}>
                 <Taps k={k} />
               </div>
               <div style={{ position: 'absolute', bottom: 8 * k, left: '50%', width: 134 * k, height: 5 * k, marginLeft: -67 * k, borderRadius: 99, background: ink }} />
