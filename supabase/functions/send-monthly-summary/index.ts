@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
           keys: { p256dh: sub.p256dh, auth: sub.auth },
         },
         JSON.stringify({
-          title: 'FinancasApp — resumo mensal',
+          title: 'Stingy: resumo mensal',
           body: sub.body,
         }),
       ),

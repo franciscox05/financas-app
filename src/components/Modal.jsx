@@ -24,7 +24,8 @@ export default function Modal({ open, onClose, labelledBy, children }) {
 
   return (
     <div
-      className="modal-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm sm:items-center sm:p-4"
+      // m-0!: dentro de um `space-y-*`, a margem do pai encolhia o overlay e a barra de baixo aparecia.
+      className="modal-overlay fixed inset-0 z-50 m-0! flex items-end justify-center bg-black/40 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}

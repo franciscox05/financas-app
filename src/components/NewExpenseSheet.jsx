@@ -163,13 +163,13 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
 
       <div>
         <label htmlFor="expense-amount" className={labelClass}>
-          Valor ({currencySymbol()})
+          {t('common.amountIn', { symbol: currencySymbol() })}
         </label>
         <input
           id="expense-amount"
           type="text"
           inputMode="decimal"
-          placeholder="Ex: 11,50"
+          placeholder={t('common.amountExample')}
           autoComplete="off"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}

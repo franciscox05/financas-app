@@ -246,7 +246,7 @@ otp_expiry = 3600
 # Recuperar password com código de 6 dígitos (escrito dentro da app, ver ForgotPassword.jsx).
 # Em produção o template é colado em Auth → Emails → Reset password (exige SMTP próprio).
 [auth.email.template.recovery]
-subject = "O teu código da FinancasApp: {{ .Token }}"
+subject = "O teu código da Stingy: {{ .Token }}"
 content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize email template

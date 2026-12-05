@@ -82,9 +82,9 @@ export default function Signup() {
       </PrimaryButton>
 
       <p className="text-center text-sm text-label-2">
-        Já tens conta?{' '}
+        {t('auth.signup.haveAccount')}{' '}
         <Link to="/login" className="font-medium text-accent">
-          Entrar
+          {t('auth.login.button')}
         </Link>
       </p>
     </AuthScreen>

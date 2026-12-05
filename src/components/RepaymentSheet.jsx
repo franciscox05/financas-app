@@ -255,13 +255,13 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
 
       <div>
         <label htmlFor="repayment-amount" className={labelClass}>
-          Valor ({currencySymbol()})
+          {t('common.amountIn', { symbol: currencySymbol() })}
         </label>
         <input
           id="repayment-amount"
           type="text"
           inputMode="decimal"
-          placeholder="Ex: 11,50"
+          placeholder={t('common.amountExample')}
           autoComplete="off"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
@@ -428,7 +428,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
           id="repayment-note"
           type="text"
           autoComplete="off"
-          required
+          aria-required="true"
           placeholder={t('sheet.repaymentPlaceholder')}
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -466,7 +466,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         </button>
         <button
           type="submit"
-          disabled={saving || bankBlocked || giftBlocked || !note.trim()}
+          disabled={saving || bankBlocked || giftBlocked}
           className={`min-h-11 flex-1 rounded-control bg-accent-fill font-medium text-white transition duration-150 ease-out active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 ${focusRing}`}
         >
           {saving ? t('common.saving') : shared ? t('sheet.sendToConfirm') : t('common.save')}
