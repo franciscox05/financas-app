@@ -290,7 +290,7 @@ function TransactionBody({
 
       <div>
         <label htmlFor="modal-amount" className="mb-1 block text-xs font-medium text-label-2">
-          Valor ({currencySymbol()})
+          {t('common.amountIn', { symbol: currencySymbol() })}
         </label>
         <input
           id="modal-amount"

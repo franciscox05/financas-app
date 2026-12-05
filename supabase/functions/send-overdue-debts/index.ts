@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
       return webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         JSON.stringify({
-          title: 'FinancasApp',
+          title: 'Stingy',
           body: `Tens ${count} ${count === 1 ? 'amigo' : 'amigos'} com valores por receber em atraso. Toca para ver.`,
           url: '/dividas',
         }),

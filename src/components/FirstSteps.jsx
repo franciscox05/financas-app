@@ -1,6 +1,5 @@
-import { Bell, Check, ChevronRight, PiggyBank, Wallet, X } from 'lucide-react'
+import { Bell, Check, ChevronRight, Wallet, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useT } from '../i18n'
 import { getExistingSubscription, isPushSupported } from '../lib/push'
 import Card from './Card'
@@ -38,16 +37,14 @@ function useNotificationsOn() {
   return on
 }
 
-// Primeiros passos para quem começa: registar, definir um orçamento e ligar o
-// lembrete diário. Desaparece quando está tudo feito ou quando se fecha.
-export default function FirstSteps({ hasTransactions, hasBudget, onAddFirst }) {
+// Primeiros passos para quem começa: registar e ligar o lembrete diário. Desaparece quando está tudo feito ou quando se fecha.
+export default function FirstSteps({ hasTransactions, onAddFirst }) {
   const t = useT()
   const notificationsOn = useNotificationsOn()
   const [dismissed, setDismissed] = useState(readDismissed)
 
   const steps = [
     { id: 'tx', done: hasTransactions, Icon: Wallet, label: t('steps.tx'), action: onAddFirst },
-    { id: 'budget', done: hasBudget, Icon: PiggyBank, label: t('steps.budget'), to: '/gestao' },
     { id: 'notif', done: notificationsOn === true, Icon: Bell, label: t('steps.notif'), hint: t('steps.notifHint') },
   ]
   const doneCount = steps.filter((s) => s.done).length
@@ -88,7 +85,7 @@ export default function FirstSteps({ hasTransactions, hasBudget, onAddFirst }) {
         />
       </div>
       <ul className="divide-y divide-separator">
-        {steps.map(({ id, done, Icon, label, action, to, hint }) => {
+        {steps.map(({ id, done, Icon, label, action, hint }) => {
           const content = (
             <>
               <span
@@ -100,19 +97,10 @@ export default function FirstSteps({ hasTransactions, hasBudget, onAddFirst }) {
                 <span className={`block text-[0.9375rem] ${done ? 'text-label-3 line-through' : 'text-label'}`}>{label}</span>
                 {!done && hint && <span className="block text-[0.75rem] text-label-3">{hint}</span>}
               </span>
-              {!done && (action || to) && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-label-3" />}
+              {!done && action && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-label-3" />}
             </>
           )
           const rowClass = 'flex min-h-12 w-full items-center gap-3 py-2 text-left'
-          if (!done && to) {
-            return (
-              <li key={id}>
-                <Link to={to} className={`pressable ${rowClass} ${focusRing}`}>
-                  {content}
-                </Link>
-              </li>
-            )
-          }
           if (!done && action) {
             return (
               <li key={id}>

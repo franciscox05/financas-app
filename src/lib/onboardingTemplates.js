@@ -33,7 +33,8 @@ export const TEMPLATE_IDS = Object.keys(TEMPLATES)
 
 // Objetivos que acrescentam categorias com significado próprio:
 //  - investir/poupar: categoria de poupança (is_savings): conta como gasto, mas vem à parte;
-//  - amigos: Empréstimos/Devoluções (is_lending): ficam fora dos ganhos e gastos do mês.
+// Empréstimos/Devoluções (is_lending, fora dos ganhos e gastos do mês) criam-se sempre:
+// qualquer pessoa pode ligar-se a um amigo mais tarde e, sem elas, uma devolução contava como gasto.
 export function buildCategories(templateId, goals, translate) {
   const tpl = TEMPLATES[templateId] ?? TEMPLATES.basic
   const out = [
@@ -42,10 +43,8 @@ export function buildCategories(templateId, goals, translate) {
   ]
   if (goals.includes('invest')) out.push({ name: translate('cat.investments'), type: 'expense', is_savings: true })
   if (goals.includes('save')) out.push({ name: translate('cat.savings'), type: 'expense', is_savings: true })
-  if (goals.includes('friends')) {
-    out.push({ name: translate('cat.loans'), type: 'expense', is_lending: true })
-    out.push({ name: translate('cat.repayments'), type: 'income', is_lending: true })
-  }
+  out.push({ name: translate('cat.loans'), type: 'expense', is_lending: true })
+  out.push({ name: translate('cat.repayments'), type: 'income', is_lending: true })
   // Sem repetidos (por tipo e nome), caso um objetivo repita uma categoria do modelo.
   const seen = new Set()
   return out.filter((c) => {
