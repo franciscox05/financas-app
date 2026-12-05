@@ -73,6 +73,9 @@ begin
   -- Sem isto a app abria o questionário de boas-vindas em vez do Registo.
   update public.profiles set onboarded_at = now(), locale = 'pt', currency = 'EUR' where id in (uid, rid);
 
+  -- Sem isto o Balanço não separa o dinheiro emprestado e devolvido.
+  update public.categories set is_lending = true where user_id in (uid, rid) and name in ('Devoluções', 'Empréstimos');
+
   -- --- Sofia: contas e categorias ---------------------------------------------
   select id into acc_ordem from public.accounts where user_id = uid and name = 'Conta à Ordem';
   select id into acc_xtb from public.accounts where user_id = uid and name = 'XTB';

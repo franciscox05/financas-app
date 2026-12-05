@@ -44,6 +44,17 @@ export async function uploadAvatar(file) {
   return path
 }
 
+// O ficheiro primeiro: o bucket é público, por isso "remover" tem de o apagar mesmo.
+export async function removeAvatar() {
+  const userId = await getCurrentUserId()
+  const path = await getAvatarPath()
+  if (!path) return
+  const { error: removeError } = await supabase.storage.from('avatars').remove([path])
+  if (removeError) throw removeError
+  const { error } = await supabase.from('profiles').upsert({ id: userId, avatar_path: null })
+  if (error) throw error
+}
+
 // Upsert: garante que funciona mesmo que a linha de perfil ainda não exista.
 export async function updateFullName(fullName) {
   const userId = await getCurrentUserId()

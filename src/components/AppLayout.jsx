@@ -135,7 +135,7 @@ export default function AppLayout() {
           ao centro (aparece quando o título grande sai de vista) e as ações
           com alvos de 44 px. A linha de baixo só se vê depois de haver scroll. */}
       <header
-        className={`material-bar sticky top-0 z-20 flex items-center justify-between gap-2 border-b-[0.5px] px-4 pb-1 pt-[calc(max(1rem,env(safe-area-inset-top))+1.1rem)] transition-[border-color] duration-200 ${
+        className={`material-bar sticky top-0 z-20 flex items-center justify-between gap-2 border-b-[0.5px] px-4 pb-3 pt-[calc(max(1rem,env(safe-area-inset-top))+1.1rem)] transition-[border-color] duration-200 ${
           scrolled ? 'border-separator' : 'border-transparent'
         }`}
       >
