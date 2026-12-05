@@ -6,6 +6,11 @@ História: "Forreta? Com orgulho" → sushi dividido por igual → a Rita recebe
 
 Visual: azul-marinho `#001260` e azul da moeda `#2f6bff` (ícone da app); o mascote usa os traços de `../src/components/mascotPaths.js`, animados por camadas.
 
+## Demonstração passo a passo
+
+`npm run capture:demo` (com o servidor da app a correr; escreve nas contas demo) e depois
+`npm run render:demo`. Saem `out/stingy-demo-9x16.mp4` e `out/stingy-demo-16x9.mp4`.
+
 ## Gerar o vídeo
 
 ```bash

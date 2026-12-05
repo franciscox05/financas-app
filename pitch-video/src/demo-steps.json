@@ -1,0 +1,411 @@
+[
+ {
+  "src": "demo/000.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 2.4,
+  "fade": true
+ },
+ {
+  "src": "demo/001.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 1,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 362
+  }
+ },
+ {
+  "src": "demo/002.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.35,
+  "fade": false
+ },
+ {
+  "src": "demo/003.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/004.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/005.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.7,
+  "fade": false,
+  "tap": {
+   "x": 195,
+   "y": 616
+  }
+ },
+ {
+  "src": "demo/006.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.35,
+  "fade": false
+ },
+ {
+  "src": "demo/007.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/008.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/009.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/010.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/011.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/012.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/013.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/014.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/015.png",
+  "who": "Sofia",
+  "chapter": "registar",
+  "hold": 0.7,
+  "fade": false,
+  "tap": {
+   "x": 111,
+   "y": 710
+  }
+ },
+ {
+  "src": "demo/016.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 1.6,
+  "fade": true,
+  "tap": {
+   "x": 117,
+   "y": 591
+  }
+ },
+ {
+  "src": "demo/017.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 0.9,
+  "fade": true,
+  "tap": {
+   "x": 117,
+   "y": 647
+  }
+ },
+ {
+  "src": "demo/018.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 0.5,
+  "fade": true,
+  "tap": {
+   "x": 117,
+   "y": 643
+  }
+ },
+ {
+  "src": "demo/019.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 0.9,
+  "fade": true,
+  "tap": {
+   "x": 117,
+   "y": 699
+  }
+ },
+ {
+  "src": "demo/020.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 0.5,
+  "fade": true,
+  "tap": {
+   "x": 117,
+   "y": 695
+  }
+ },
+ {
+  "src": "demo/021.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 0.9,
+  "fade": true,
+  "tap": {
+   "x": 111,
+   "y": 273
+  }
+ },
+ {
+  "src": "demo/022.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 1,
+  "fade": true,
+  "tap": {
+   "x": 257,
+   "y": 713
+  }
+ },
+ {
+  "src": "demo/023.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 2.8,
+  "fade": true
+ },
+ {
+  "src": "demo/024.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 1.2,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 585
+  }
+ },
+ {
+  "src": "demo/025.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 2.2,
+  "fade": true
+ },
+ {
+  "src": "demo/026.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 2.8,
+  "fade": true
+ },
+ {
+  "src": "demo/027.png",
+  "who": "Rita",
+  "chapter": "confirmar",
+  "hold": 3,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 449
+  }
+ },
+ {
+  "src": "demo/028.png",
+  "who": "Rita",
+  "chapter": "confirmar",
+  "hold": 3,
+  "fade": true,
+  "tap": {
+   "x": 72,
+   "y": 444
+  }
+ },
+ {
+  "src": "demo/029.png",
+  "who": "Rita",
+  "chapter": "confirmar",
+  "hold": 1.6,
+  "fade": true
+ },
+ {
+  "src": "demo/030.png",
+  "who": "Rita",
+  "chapter": "confirmar",
+  "hold": 2.6,
+  "fade": true
+ },
+ {
+  "src": "demo/031.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 3,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 448
+  }
+ },
+ {
+  "src": "demo/032.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 2.4,
+  "fade": true,
+  "tap": {
+   "x": 277,
+   "y": 563
+  }
+ },
+ {
+  "src": "demo/033.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 3.6,
+  "fade": true
+ },
+ {
+  "src": "demo/034.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 1,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 624
+  }
+ },
+ {
+  "src": "demo/035.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 0.35,
+  "fade": false
+ },
+ {
+  "src": "demo/036.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/037.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/038.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/039.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 0.7,
+  "fade": false
+ },
+ {
+  "src": "demo/040.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 1.2,
+  "fade": true,
+  "tap": {
+   "x": 286,
+   "y": 770
+  }
+ },
+ {
+  "src": "demo/041.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 1.4,
+  "fade": true
+ },
+ {
+  "src": "demo/042.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 2.4,
+  "fade": true,
+  "tap": {
+   "x": 117,
+   "y": 820
+  }
+ },
+ {
+  "src": "demo/043.png",
+  "who": "Sofia",
+  "chapter": "balanco",
+  "hold": 3.6,
+  "fade": true
+ },
+ {
+  "src": "demo/044.png",
+  "who": "Sofia",
+  "chapter": "balanco",
+  "hold": 3.2,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 820
+  }
+ },
+ {
+  "src": "demo/045.png",
+  "who": "Sofia",
+  "chapter": "patrimonio",
+  "hold": 3.4,
+  "fade": true,
+  "tap": {
+   "x": 260,
+   "y": 56
+  }
+ },
+ {
+  "src": "demo/046.png",
+  "who": "Sofia",
+  "chapter": "patrimonio",
+  "hold": 3,
+  "fade": true
+ }
+]

@@ -183,7 +183,7 @@ export const Phone = ({ vertical }: { vertical: boolean }) => {
   )
 }
 
-const StatusBar = ({ k, color, ink }: { k: number; color: string; ink: string }) => (
+export const StatusBar = ({ k, color, ink }: { k: number; color: string; ink: string }) => (
   <div
     style={{
       position: 'absolute',
