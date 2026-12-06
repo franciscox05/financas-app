@@ -416,12 +416,17 @@ export default function Balance() {
               </span>
             </li>
           )}
-          <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
-            <span className="text-label-2">{lentNet >= 0 ? t('bal.toReceive') : t('bal.overReceived')}</span>
-            <span className="amount font-semibold text-label">
-              <Money value={Math.abs(lentNet)} />
-            </span>
-          </li>
+          {/* Só quando ficou algo por receber neste mês. Quando se recebe mais do que
+              se emprestou no mês, são dívidas de meses anteriores a serem pagas, não um
+              excedente (um excedente a sério já entra nos ganhos): não se mostra nada. */}
+          {lentNet > 0 && (
+            <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
+              <span className="text-label-2">{t('bal.toReceive')}</span>
+              <span className="amount font-semibold text-label">
+                <Money value={lentNet} />
+              </span>
+            </li>
+          )}
         </Group>
       )}
 
