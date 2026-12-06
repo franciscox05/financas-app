@@ -174,7 +174,7 @@ export default function FriendLedger() {
   }
 
   // Perdoar tudo o que falta: zera a ficha sem mexer em contas. Perdoar o que
-  // te devem conta como gasto teu na data da dívida; ser perdoado, como ganho.
+  // te devem conta como gasto teu na data da dívida; ser perdoado não conta nada.
   async function handleForgive() {
     const suggestion = suggestedRepayment(balanceOf(entries))
     setConfirmForgive(false)
@@ -184,7 +184,7 @@ export default function FriendLedger() {
         friendId: friend.id,
         kind: suggestion.kind,
         amount: suggestion.amount,
-        note: t('forgive.button'),
+        note: t(balance > 0 ? 'forgive.button' : 'forgive.buttonOwed'),
         occurredOn: today(),
         settlement: 'offset',
         accountId: null,
@@ -411,7 +411,7 @@ export default function FriendLedger() {
 
       {repayment && !connected && (
         <button type="button" onClick={() => setConfirmForgive(true)} className={`${textButton} w-full`}>
-          {t('forgive.button')}
+          {t(balance > 0 ? 'forgive.button' : 'forgive.buttonOwed')}
         </button>
       )}
 
@@ -553,7 +553,7 @@ export default function FriendLedger() {
       />
       <ConfirmDialog
         open={confirmForgive}
-        title={t('forgive.confirmTitle', { value: eur(Math.abs(balance)) })}
+        title={t(balance > 0 ? 'forgive.confirmTitle' : 'forgive.confirmTitleOwed', { value: eur(Math.abs(balance)) })}
         message={t(balance > 0 ? 'forgive.confirmLose' : 'forgive.confirmGain', { name: friend.name, value: eur(Math.abs(balance)) })}
         confirmLabel={t('forgive.confirmOk')}
         onCancel={() => setConfirmForgive(false)}

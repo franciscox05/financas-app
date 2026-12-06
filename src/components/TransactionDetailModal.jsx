@@ -127,6 +127,9 @@ function TransactionBody({
   // Categorias de empréstimo só aparecem se o registo já estiver numa: um empréstimo
   // cria-se ligando uma pessoa (partes ou ficha), não escolhendo a categoria.
   const categoriesForType = categories.filter((c) => c.type === tx.type && (!c.is_lending || c.id === tx.category_id))
+  // Uma devolução de um amigo fica sempre em empréstimos/devoluções (a base de dados também o
+  // exige): noutra categoria contava como ganho/gasto e a ficha deixava de bater com o Balanço.
+  const categoryLocked = Boolean(linkedEntry && (linkedEntry.kind === 'repaid_to_me' || linkedEntry.kind === 'repaid_to_them'))
   const blocked = linkedEntry && blocksTransactionEdit(linkedEntry)
 
   async function handleSave(e) {
@@ -316,13 +319,16 @@ function TransactionBody({
           <label htmlFor="modal-category" className="mb-1 block text-xs font-medium text-label-2">
             {t('common.category')}
           </label>
-          <select id="modal-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
+          <select id="modal-category" value={categoryId} disabled={categoryLocked} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
             {categoriesForType.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
+          {categoryLocked && (
+            <p className="mt-1 text-xs text-label-2">{t('tx.categoryLocked', { name: linkedEntry.friendName })}</p>
+          )}
         </div>
         <div>
           <label htmlFor="modal-account" className="mb-1 block text-xs font-medium text-label-2">

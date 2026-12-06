@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { errorText } from '../lib/errorText'
 import { listEntries, listFriendsWithBalance } from '../lib/friendsDb'
 import { eur } from '../lib/format'
+import { balanceOf } from '../lib/ledgerMath'
 import { ErrorNotice, ListSkeleton } from './Feedback'
 import RepaymentSheet from './RepaymentSheet'
 import { inputClass, labelClass } from './ui/styles'
@@ -85,7 +86,7 @@ export default function FriendPaymentSheet({ direction, onDone, onCancel }) {
         <RepaymentSheet
           key={friend.id}
           friend={friend}
-          balance={friend.balance}
+          balance={balanceOf(entries)}
           entries={entries}
           onStale={() => listEntries(friend.id).then(setEntries).catch(() => {})}
           onDone={onDone}

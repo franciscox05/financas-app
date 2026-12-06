@@ -239,6 +239,19 @@ async function listAllEntriesOf(friendIds, columns) {
   }
 }
 
+// Todas as linhas de uma consulta, página a página (o servidor devolve no máximo 1000 por
+// pedido): `build(from, to)` devolve a consulta já com ordem estável, p. ex.
+// (a, b) => supabase.from('t').select('x').order('id').range(a, b).
+async function fetchAllRows(build) {
+  const out = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build(from, from + 999)
+    if (error) throw error
+    out.push(...data)
+    if (data.length < 1000) return out
+  }
+}
+
 // Diz que dívida um pagamento paga primeiro (null = as mais antigas). Função do servidor
 // porque, com um amigo ligado, o movimento é partilhado e não se edita direto.
 export async function setEntryTarget(entryId, targetId) {
@@ -255,17 +268,14 @@ export async function setEntryCategory(entryId, categoryId) {
 
 // O que pagaste a amigos por dívidas "ele pagou por mim", com o pagamento em [from, to)
 // (datas ISO): é o consumo teu que conta nos Gastos desse mês (lib/owedExpenses.js).
-// Falhar devolve vazio, para o Balanço nunca depender disto.
+// Se falhar, lança o erro: o Balanço avisa que os valores podem estar incompletos.
 export async function listOwedExpensesInRange({ from, to }) {
-  const { data: owed, error } = await supabase.from('ledger_entries').select('friend_id').eq('kind', 'paid_for_me')
-  if (error || !owed?.length) return []
+  const owed = await fetchAllRows((a, b) =>
+    supabase.from('ledger_entries').select('id, friend_id').eq('kind', 'paid_for_me').order('id').range(a, b),
+  )
+  if (!owed.length) return []
   const friendIds = [...new Set(owed.map((e) => e.friend_id))]
-  let data
-  try {
-    data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, category_id, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
-  } catch {
-    return []
-  }
+  const data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, category_id, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
   const out = []
   for (const id of friendIds) {
     out.push(...owedPaymentSlices(data.filter((e) => e.friend_id === id && entryCounts(e))))
@@ -275,22 +285,21 @@ export async function listOwedExpensesInRange({ from, to }) {
 
 // Dívidas perdoadas cujo registo da dívida cai em [from, to) (datas ISO): contam
 // nos totais desse mês como gasto (perdoaste) ou ganho (perdoaram-te), no dia
-// da dívida (lib/forgiveness.js). Falhar (ex.: sem a coluna) devolve vazio,
-// para o Balanço nunca depender disto.
+// da dívida (lib/forgiveness.js). Se falhar, lança o erro: o Balanço avisa que os valores
+// podem estar incompletos.
 export async function listForgivenessInRange({ from, to }) {
-  const { data: forgiven, error } = await supabase
-    .from('ledger_entries')
-    .select('friend_id, status, user_id, created_by, cancel_requested_by')
-    .eq('is_forgiveness', true)
-  if (error || !forgiven?.length) return []
+  const forgiven = await fetchAllRows((a, b) =>
+    supabase
+      .from('ledger_entries')
+      .select('id, friend_id, status, user_id, created_by, cancel_requested_by')
+      .eq('is_forgiveness', true)
+      .order('id')
+      .range(a, b),
+  )
+  if (!forgiven.length) return []
   const friendIds = [...new Set(forgiven.filter(entryCounts).map((e) => e.friend_id))]
   if (friendIds.length === 0) return []
-  let data
-  try {
-    data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
-  } catch {
-    return []
-  }
+  const data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
   const out = []
   for (const id of friendIds) {
     out.push(...forgivenessByDebtDate(data.filter((e) => e.friend_id === id && entryCounts(e))))

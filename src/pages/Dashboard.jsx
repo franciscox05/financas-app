@@ -72,8 +72,8 @@ export default function Dashboard() {
       const shares = await sharesFor(monthTxs)
       // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
       const monthRange = { from: currentMonthIso, to: toIsoDate(addMonths(monthStart(new Date()), 1)) }
-      const monthForgiven = await listForgivenessInRange(monthRange)
-      const monthOwed = await listOwedExpensesInRange(monthRange)
+      const monthForgiven = await listForgivenessInRange(monthRange).catch(() => [])
+      const monthOwed = await listOwedExpensesInRange(monthRange).catch(() => [])
       setMonthSummary(
         monthTotals([...applyFriendShares(monthTxs, shares, totalsCats), ...(splitFriendShares() ? [...forgivenessAsTransactions(monthForgiven), ...owedExpensesAsTransactions(monthOwed, cats)] : [])], totalsCats),
       )
@@ -88,8 +88,8 @@ export default function Dashboard() {
           const prevStart = addMonths(monthStart(now), -1)
           const prevTxs = await listTransactionsInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
           const prevShares = await sharesFor(prevTxs)
-          const prevForgiven = await listForgivenessInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
-          const prevOwed = await listOwedExpensesInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
+          const prevForgiven = await listForgivenessInRange({ from: toIsoDate(prevStart), to: currentMonthIso }).catch(() => [])
+          const prevOwed = await listOwedExpensesInRange({ from: toIsoDate(prevStart), to: currentMonthIso }).catch(() => [])
           const prevAdjusted = [...applyFriendShares(prevTxs, prevShares, totalsCats), ...(splitFriendShares() ? [...forgivenessAsTransactions(prevForgiven), ...owedExpensesAsTransactions(prevOwed, cats)] : [])]
           const totals = monthTotals(prevAdjusted, totalsCats)
           setRecap(

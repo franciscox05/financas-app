@@ -7,22 +7,44 @@ import { replayLedger } from './ledgerReplay.js'
 // teu e por isso não conta nada. Um pagamento parcial conta só o que pagou.
 // O pagamento em si (categoria de empréstimos) não conta outra vez: só esta linha.
 
-// Fatias de pagamento a dívidas "ele pagou por mim", de UM amigo. `entries` = só os
-// movimentos dessa pessoa que contam para o saldo. Cada fatia: { id, amount, paidOn,
-// debtOn, categoryId, note } (amount em euros; paidOn = dia do pagamento).
+// Fatias de gasto das dívidas "ele pagou por mim" (paid_for_me), de UM amigo. `entries` =
+// só os movimentos dessa pessoa que contam para o saldo. O consumo conta quando a dívida
+// fica coberta por qualquer coisa que NÃO seja perdão:
+//  - um pagamento meu depois (repaid_to_them): conta no dia do pagamento;
+//  - um pagamento meu ANTES da dívida (adiantamento): conta no dia do pagamento;
+//  - uma compensação com dinheiro que lhe emprestei (paid_for_them): conta no dia em que
+//    as duas coisas se encontram (a mais recente).
+// Cada fatia: { id, amount, paidOn, debtOn, categoryId, note } (amount em euros).
 export function owedPaymentSlices(entries) {
   const out = []
   replayLedger(entries, {
     onConsume: (e, item, used) => {
-      if (e.kind !== 'repaid_to_them' || e.is_forgiveness) return
-      if (item.entry.kind !== 'paid_for_me') return
+      const other = item.entry
+      if (e.is_forgiveness || other.is_forgiveness) return
+      let debt
+      let paidOn
+      if (e.kind === 'repaid_to_them' && other.kind === 'paid_for_me') {
+        debt = other
+        paidOn = e.occurred_on
+      } else if (e.kind === 'paid_for_me' && other.kind === 'repaid_to_them') {
+        debt = e
+        paidOn = other.occurred_on
+      } else if (e.kind === 'paid_for_them' && other.kind === 'paid_for_me') {
+        debt = other
+        paidOn = e.occurred_on
+      } else if (e.kind === 'paid_for_me' && other.kind === 'paid_for_them') {
+        debt = e
+        paidOn = e.occurred_on
+      } else {
+        return
+      }
       out.push({
-        id: `${e.id}:${item.entry.id}`,
+        id: `${e.id}:${other.id}`,
         amount: used / 100,
-        paidOn: e.occurred_on,
-        debtOn: item.entry.occurred_on,
-        categoryId: item.entry.category_id ?? null,
-        note: item.entry.note ?? null,
+        paidOn,
+        debtOn: debt.occurred_on,
+        categoryId: debt.category_id ?? null,
+        note: debt.note ?? null,
       })
     },
   })

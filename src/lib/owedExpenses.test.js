@@ -48,3 +48,58 @@ test('categoria que já não existe cai em "Pago por amigos"', () => {
   const [tx] = owedExpensesAsTransactions([{ id: 'x', amount: 1, paidOn: '2026-12-01', debtOn: '2026-11-01', categoryId: 'apagada' }], [])
   assert.equal(tx.category_id, null)
 })
+
+test('compensação: emprestei 10, ele pagou 15 por mim, pago-lhe 5 → consumo de 15', () => {
+  const entries = [
+    { id: 'l', kind: 'paid_for_them', amount: 10, occurred_on: '2026-01-10', created_at: '1' },
+    { id: 'd', kind: 'paid_for_me', amount: 15, note: 'comida', occurred_on: '2026-02-10', created_at: '2' },
+    { id: 'p', kind: 'repaid_to_them', amount: 5, occurred_on: '2026-03-10', created_at: '3' },
+  ]
+  const s = owedPaymentSlices(entries)
+  assert.equal(s.reduce((sum, x) => sum + x.amount, 0), 15)
+  assert.deepEqual(s.map((x) => [x.paidOn, x.amount]), [['2026-02-10', 10], ['2026-03-10', 5]])
+})
+
+test('pagamento adiantado antes da dívida: o gasto conta no dia do pagamento', () => {
+  const entries = [
+    { id: 'p', kind: 'repaid_to_them', amount: 20, occurred_on: '2026-01-05', created_at: '1' },
+    { id: 'd', kind: 'paid_for_me', amount: 20, note: 'bilhete', occurred_on: '2026-01-10', created_at: '2' },
+  ]
+  const s = owedPaymentSlices(entries)
+  assert.deepEqual(s.map((x) => [x.paidOn, x.amount, x.note]), [['2026-01-05', 20, 'bilhete']])
+})
+
+test('pagamento adiantado criado antes da dívida no mesmo dia também conta', () => {
+  const entries = [
+    { id: 'p', kind: 'repaid_to_them', amount: 8, occurred_on: '2026-01-10', created_at: '1' },
+    { id: 'd', kind: 'paid_for_me', amount: 8, occurred_on: '2026-01-10', created_at: '2' },
+  ]
+  assert.equal(owedPaymentSlices(entries).length, 1)
+})
+
+test('perdão nunca gera gasto de consumo, de nenhum dos lados', () => {
+  const entries = [
+    { id: 'd', kind: 'paid_for_me', amount: 10, occurred_on: '2026-01-10', created_at: '1' },
+    { id: 'f', kind: 'repaid_to_them', amount: 10, is_forgiveness: true, occurred_on: '2026-02-10', created_at: '2' },
+  ]
+  assert.deepEqual(owedPaymentSlices(entries), [])
+})
+
+test('invariante: a soma das fatias nunca passa do que ele pagou por mim (2000 histórias)', () => {
+  let seed = 7
+  const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296)
+  const KINDS = ['paid_for_them', 'paid_for_me', 'repaid_to_me', 'repaid_to_them']
+  for (let run = 0; run < 2000; run++) {
+    const h = Array.from({ length: 1 + Math.floor(rand() * 8) }, (_, i) => ({
+      id: `e${i}`,
+      kind: KINDS[Math.floor(rand() * 4)],
+      amount: (1 + Math.floor(rand() * 3000)) / 100,
+      occurred_on: `2026-${String(1 + Math.floor(rand() * 12)).padStart(2, '0')}-10`,
+      created_at: String(i).padStart(3, '0'),
+      is_forgiveness: rand() < 0.2,
+    }))
+    const consumed = h.filter((e) => e.kind === 'paid_for_me').reduce((s, e) => s + Math.round(e.amount * 100), 0)
+    const counted = owedPaymentSlices(h).reduce((s, x) => s + Math.round(x.amount * 100), 0)
+    assert.ok(counted <= consumed, `contou mais (${counted}) do que o consumido (${consumed}) na história ${run}`)
+  }
+})

@@ -2,7 +2,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { t } from '../i18n'
-import { listGroupTransactions, updateTransactionsBulk } from '../lib/db'
+import { listGroupTransactions, updateLinkedTransaction, updateTransactionsBulk } from '../lib/db'
 import { eur } from '../lib/format'
 import { listFriendsWithBalance, listLedgerLinksForTransactions } from '../lib/friendsDb'
 import { fromCents, partsFromTransactions, toCents, validateParts } from '../lib/parts'
@@ -78,6 +78,13 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
       setError(t('parts.err.noLending'))
       return
     }
+    // Mudar a data de partes de pessoas ligadas a uma conta Stingy: a data é partilhada com
+    // essa pessoa e muda-se na ficha dela, não aqui.
+    const friendStatus = new Map(state.friends.map((f) => [f.id, f.status]))
+    if (occurredOn !== tx.occurred_on && parts.some((p) => p.locked && friendStatus.get(p.friendId) === 'connected')) {
+      setError(t('parts.err.dateConnected'))
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -104,8 +111,26 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
       if (occurredTime !== before) shared.occurred_time = occurredTime || null
       // Só as partes que ficaram no mesmo sítio (as trocadas por uma de pessoa foram apagadas).
       const removed = new Set(parts.filter((p) => p.id && p.friendId && !p.locked).map((p) => p.id))
-      const keptIds = parts.filter((p) => p.id && !removed.has(p.id)).map((p) => p.id)
-      if (keptIds.length > 0 && Object.keys(shared).length > 0) await updateTransactionsBulk(keptIds, shared)
+      const kept = parts.filter((p) => p.id && !removed.has(p.id))
+      if (kept.length > 0 && Object.keys(shared).length > 0) {
+        // Partes de pessoa: mudam a transação E o movimento na ficha da pessoa (mesma data),
+        // pela função do servidor; as outras mudam só a transação.
+        const personIds = new Set(kept.filter((p) => p.locked).map((p) => p.id))
+        for (const p of kept.filter((x) => personIds.has(x.id))) {
+          const orig = state.existing.find((x) => x.id === p.id)
+          await updateLinkedTransaction(p.id, {
+            amount: Number(orig?.amount ?? p.amount),
+            categoryId: orig?.category_id,
+            accountId,
+            occurredOn,
+            note: orig?.note ?? null,
+            occurredTime,
+            changeTime: occurredTime !== before,
+          })
+        }
+        const plainIds = kept.filter((p) => !personIds.has(p.id)).map((p) => p.id)
+        if (plainIds.length > 0) await updateTransactionsBulk(plainIds, shared)
+      }
       toast.success(parts.length > 1 ? t('parts.saved', { n: parts.length }) : t('parts.joined'))
       onSaved()
     } catch (err) {

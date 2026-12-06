@@ -51,21 +51,38 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
     else update(key, { categoryId: value, friendId: '' })
   }
 
-  // Valor igual para todas as partes que se podem mexer; os cêntimos que
-  // sobram ficam na primeira (que costuma ser a tua).
+  // Valor igual para todas as partes que se podem mexer; os cêntimos que sobram ficam na
+  // primeira. Uma parte que já tem mais preso a amigos do que a quota fica a 0 e o resto
+  // reparte-se pelas outras (para a soma bater sempre com o total).
   function splitEqually() {
-    const free = parts.filter((p) => !p.locked)
-    // Só as partes presas ficam fora; o que está preso a amigos dentro de uma parte
-    // livre faz parte do valor dela (e desconta-se uma vez, mais abaixo).
     const lockedTotal = parts.reduce((sum, p) => sum + (p.locked ? toCents(p.amount) : 0), 0)
-    const pool = totalCents - lockedTotal
-    if (free.length === 0 || pool <= 0) return
-    const each = Math.floor(pool / free.length)
-    const extra = pool - each * free.length
+    let pool = totalCents - lockedTotal
+    let active = parts.filter((p) => !p.locked)
+    if (active.length === 0 || pool <= 0) return
+    const fixed = new Map() // key -> cêntimos já decididos (partes cuja parte presa passa a quota)
+    for (;;) {
+      const share = Math.floor(pool / active.length)
+      const over = active.filter((p) => (p.lockedCents || 0) >= share)
+      if (over.length === 0 || over.length === active.length) {
+        if (over.length === active.length) {
+          // Todas já passam a quota: nada a repartir de forma igual.
+          return
+        }
+        break
+      }
+      for (const p of over) {
+        fixed.set(p.key, 0)
+        pool -= p.lockedCents || 0
+      }
+      active = active.filter((p) => !over.includes(p))
+    }
+    const each = Math.floor(pool / active.length)
+    const extra = pool - each * active.length
     let first = true
     onChange(
       parts.map((p) => {
         if (p.locked) return p
+        if (fixed.has(p.key)) return { ...p, amount: '0.00' }
         const cents = each + (first ? extra : 0) - (p.lockedCents || 0)
         first = false
         return { ...p, amount: fromCents(Math.max(0, cents)).toFixed(2) }

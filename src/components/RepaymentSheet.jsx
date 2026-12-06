@@ -4,11 +4,11 @@ import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
 import { createTransaction, listAccounts, listCategories } from '../lib/db'
 import { parseExpenseAmount } from '../lib/expenseInput'
-import { createRepayment, setEntryTarget } from '../lib/friendsDb'
+import { createRepayment, listEntries, setEntryTarget } from '../lib/friendsDb'
 import { createSharedEntry, retireDeclinedEntry } from '../lib/linkedDb'
 import { isSharedGuardError } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
-import { coveredBy, forgivenessEntry, openItems, suggestedRepayment } from '../lib/ledgerMath'
+import { balanceOf, coveredBy, forgivenessEntry, openItems, suggestedRepayment } from '../lib/ledgerMath'
 import { ptDate } from '../lib/format'
 import { defaultCategoryId, giftCategoryId, repaymentGap } from '../lib/repaymentInput'
 import { currencySymbol, eur } from '../lib/format'
@@ -107,9 +107,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
   // por isso só se oferece a categoria de empréstimos (se existir); com uma categoria normal
   // contava como ganho ou gasto e a ficha e o Balanço deixavam de bater.
   const categoryOptions = useMemo(() => {
-    const ofType = categories.filter((c) => c.type === type)
-    const lending = ofType.filter((c) => c.is_lending)
-    return lending.length > 0 ? lending : ofType
+    return categories.filter((c) => c.type === type && c.is_lending)
   }, [categories, type])
   const giftOptions = useMemo(
     () => categories.filter((c) => c.type === type && !c.is_lending),
@@ -154,7 +152,9 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
     if (listsFailed) bankProblem = t('sheet.accountsFailed')
     else if (accounts.length === 0) bankProblem = t('sheet.noAccounts')
     else if (categoryOptions.length === 0) {
-      bankProblem = t(type === 'income' ? 'sheet.noIncomeCategory' : 'sheet.noExpenseCategory')
+      // Sem categoria de empréstimos/devoluções, a devolução ia para uma categoria normal e
+      // contava como ganho/gasto (e duas vezes no caso de pagares a um amigo).
+      bankProblem = t('sheet.noLendingCategory')
     }
   }
   const bankBlocked = settlement === 'bank' && (loadingLists || bankProblem !== '')
@@ -181,6 +181,15 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
     setSaving(true)
     setError('')
     try {
+      // O saldo pode ter mudado noutro ecrã ou separador desde que abriste esta folha: com o
+      // valor antigo a oferta e o que sobra ficavam errados. Se mudou, recarrega e pede de novo.
+      const fresh = await listEntries(friend.id).catch(() => null)
+      if (fresh && Math.round(balanceOf(fresh) * 100) !== Math.round(balance * 100)) {
+        onStale?.()
+        setError(t('pay.stale'))
+        setSaving(false)
+        return
+      }
       // Com oferta, a devolução fica pelo que faltava e o resto é registado à parte
       // como ganho/gasto normal (ex.: a avó deu 25 € por 22,97 €: 22,97 € são
       // devolução, 2,03 € são um ganho teu na categoria escolhida).
@@ -397,7 +406,9 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
             onChange={(v) => setGapChoice((g) => ({ ...g, short: v }))}
             options={[
               { value: 'owe', title: t('gap.shortOwe', { value: eur(short) }), hint: t('gap.oweHint') },
-              { value: 'forgive', title: t('sheet.forgive'), hint: t(shared ? 'gap.forgiveHintShared' : 'gap.forgiveHint') },
+              // Com um amigo ligado o perdão não se consegue registar dos dois lados (o servidor
+              // não leva a marca de perdão), por isso só se oferece com amigos locais.
+              ...(shared ? [] : [{ value: 'forgive', title: t('sheet.forgive'), hint: t('gap.forgiveHint') }]),
             ]}
           />
         )}

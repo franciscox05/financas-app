@@ -128,18 +128,24 @@ export default function Balance() {
       try {
         const rangeStart = addMonths(selectedMonth, -5)
         const rangeEnd = addMonths(selectedMonth, 1)
+        let partial = false
         const [txs, rawCats, forgiven, owed] = await Promise.all([
           listTransactionsInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
           listCategories(),
-          listForgivenessInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
-          listOwedExpensesInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
+          listForgivenessInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }).catch(() => {
+            partial = true
+            return []
+          }),
+          listOwedExpensesInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }).catch(() => {
+            partial = true
+            return []
+          }),
         ])
         // Definições > Empréstimos: com "conta tudo", empréstimos e devoluções
         // entram nos ganhos e gastos como os outros movimentos (appSettings.js).
         const cats = categoriesForTotals(rawCats)
         // Divisões com amigos: só a tua parte conta como gasto (ver monthTotals.js).
         // Se falhar, o Balanço continua com os valores inteiros.
-        let partial = false
         const lendingIds = new Set(cats.filter((c) => c.is_lending).map((c) => c.id))
         const shares = splitFriendShares()
           ? await listFriendSharesByTransaction(txs.map((t) => t.id)).catch(() => {
