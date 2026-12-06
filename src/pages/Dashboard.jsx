@@ -25,7 +25,8 @@ import { RECAP_DAYS, shouldShowRecap, topExpenseCategory } from '../lib/monthRec
 import PageHeader from '../components/ui/PageHeader'
 import { eurSigned } from '../lib/format'
 import { applyFriendShares, monthTotals } from '../lib/monthTotals'
-import { listForgivenessInRange, listFriendSharesByTransaction } from '../lib/friendsDb'
+import { listForgivenessInRange, listFriendSharesByTransaction, listOwedExpensesInRange } from '../lib/friendsDb'
+import { owedExpensesAsTransactions } from '../lib/owedExpenses'
 import { forgivenessAsTransactions } from '../lib/forgiveness'
 import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
 import { t } from '../i18n'
@@ -70,12 +71,11 @@ export default function Dashboard() {
           : Promise.resolve(new Map())
       const shares = await sharesFor(monthTxs)
       // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
-      const monthForgiven = await listForgivenessInRange({
-        from: currentMonthIso,
-        to: toIsoDate(addMonths(monthStart(new Date()), 1)),
-      })
+      const monthRange = { from: currentMonthIso, to: toIsoDate(addMonths(monthStart(new Date()), 1)) }
+      const monthForgiven = await listForgivenessInRange(monthRange)
+      const monthOwed = await listOwedExpensesInRange(monthRange)
       setMonthSummary(
-        monthTotals([...applyFriendShares(monthTxs, shares, totalsCats), ...(splitFriendShares() ? forgivenessAsTransactions(monthForgiven) : [])], totalsCats),
+        monthTotals([...applyFriendShares(monthTxs, shares, totalsCats), ...(splitFriendShares() ? [...forgivenessAsTransactions(monthForgiven), ...owedExpensesAsTransactions(monthOwed, cats)] : [])], totalsCats),
       )
       // Primeiros passos: só precisa de saber se já há orçamento (falha = não mostra o passo).
       const budgets = await listBudgets().catch(() => null)
@@ -89,7 +89,8 @@ export default function Dashboard() {
           const prevTxs = await listTransactionsInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
           const prevShares = await sharesFor(prevTxs)
           const prevForgiven = await listForgivenessInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
-          const prevAdjusted = [...applyFriendShares(prevTxs, prevShares, totalsCats), ...(splitFriendShares() ? forgivenessAsTransactions(prevForgiven) : [])]
+          const prevOwed = await listOwedExpensesInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
+          const prevAdjusted = [...applyFriendShares(prevTxs, prevShares, totalsCats), ...(splitFriendShares() ? [...forgivenessAsTransactions(prevForgiven), ...owedExpensesAsTransactions(prevOwed, cats)] : [])]
           const totals = monthTotals(prevAdjusted, totalsCats)
           setRecap(
             shouldShowRecap({ day: now.getDate(), income: totals.income, expense: totals.expense })

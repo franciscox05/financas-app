@@ -16,8 +16,8 @@ import ReminderButtons from '../components/ReminderButtons'
 import RepaymentSheet from '../components/RepaymentSheet'
 import ShareSummaryButtons from '../components/ShareSummaryButtons'
 import { useToast } from '../context/toastContext'
-import { getCurrentUserId } from '../lib/db'
-import { countGroupParts, createRepayment, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
+import { getCurrentUserId, listCategories } from '../lib/db'
+import { countGroupParts, createRepayment, setEntryCategory, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
 import { today } from '../lib/dates'
 import { eur } from '../lib/format'
 import { formatPhoneDisplay } from '../lib/contactMessage'
@@ -65,6 +65,7 @@ export default function FriendLedger() {
   const [savingName, setSavingName] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [confirmForgive, setConfirmForgive] = useState(false)
+  const [spendCategories, setSpendCategories] = useState([])
   const [deleteGroupParts, setDeleteGroupParts] = useState(0)
   const deleteAskRef = useRef(null)
   const [confirmFriendDelete, setConfirmFriendDelete] = useState(false)
@@ -153,6 +154,22 @@ export default function FriendLedger() {
       setNameError(errorText(err) || t('fl.saveFailed'))
     } finally {
       setSavingName(false)
+    }
+  }
+
+  // Categorias de gasto para os "ele pagou por mim" (o consumo é teu).
+  useEffect(() => {
+    listCategories()
+      .then((cats) => setSpendCategories(cats.filter((c) => c.type === 'expense' && !c.is_lending)))
+      .catch(() => {})
+  }, [])
+
+  async function handleSetCategory(entry, categoryId) {
+    try {
+      await setEntryCategory(entry.id, categoryId)
+      setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, category_id: categoryId } : e)))
+    } catch (err) {
+      toast.error(t('owed.saveFailed', { msg: errorText(err) }))
     }
   }
 
@@ -493,6 +510,8 @@ export default function FriendLedger() {
                 friend={friend}
                 viewerId={viewerId}
                 state={states.get(entry.id)}
+                categories={spendCategories}
+                onSetCategory={handleSetCategory}
                 onDelete={askDeleteEntry}
                 onChanged={() => load({ silent: true })}
                 onResend={handleResend}
@@ -543,7 +562,7 @@ export default function FriendLedger() {
       <ConfirmDialog
         open={confirmFriendDelete}
         title={t('fl.deleteFriendQ', { name: friend.name })}
-        message={entries.some((e) => e.is_forgiveness) ? t('fl.deleteFriendForgivenMsg') : t('fl.deleteFriendMsg')}
+        message={entries.some((e) => e.is_forgiveness || e.kind === 'paid_for_me') ? t('fl.deleteFriendForgivenMsg') : t('fl.deleteFriendMsg')}
         confirmLabel={t('fl.deleteFriend')}
         onCancel={() => setConfirmFriendDelete(false)}
         onConfirm={handleDeleteFriend}

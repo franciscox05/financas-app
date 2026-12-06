@@ -9,6 +9,7 @@ import { t } from '../i18n/index.js'
 export function forgivenessAsTransactions(entries) {
   return (entries ?? []).map((e) => ({
     id: `forgive-${e.id}`,
+    synthetic: true,
     is_forgiveness: true,
     type: e.kind === 'repaid_to_me' ? 'expense' : 'income',
     amount: Number(e.amount),

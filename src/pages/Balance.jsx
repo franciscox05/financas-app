@@ -27,7 +27,8 @@ import { usePrivacy } from '../context/privacyContext'
 import HiddenChartNotice from '../components/HiddenChartNotice'
 import { eur, eurSigned } from '../lib/format'
 import { applyFriendShares, applyLendingKinds, monthTotals } from '../lib/monthTotals'
-import { listForgivenessInRange, listFriendSharesByTransaction, listLendingKinds } from '../lib/friendsDb'
+import { listForgivenessInRange, listFriendSharesByTransaction, listLendingKinds, listOwedExpensesInRange } from '../lib/friendsDb'
+import { owedExpensesAsTransactions } from '../lib/owedExpenses'
 import { forgivenessAsTransactions } from '../lib/forgiveness'
 import { categoryInsights } from '../lib/insights'
 import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
@@ -127,10 +128,11 @@ export default function Balance() {
       try {
         const rangeStart = addMonths(selectedMonth, -5)
         const rangeEnd = addMonths(selectedMonth, 1)
-        const [txs, rawCats, forgiven] = await Promise.all([
+        const [txs, rawCats, forgiven, owed] = await Promise.all([
           listTransactionsInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
           listCategories(),
           listForgivenessInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
+          listOwedExpensesInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
         ])
         // Definições > Empréstimos: com "conta tudo", empréstimos e devoluções
         // entram nos ganhos e gastos como os outros movimentos (appSettings.js).
@@ -163,7 +165,7 @@ export default function Balance() {
           byMonth.set(monthKey(d), { date: d, txs: [] })
         }
         // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
-        for (const tx of [...applyFriendShares(applyLendingKinds(txs, kinds), shares, cats), ...(splitFriendShares() ? forgivenessAsTransactions(forgiven) : [])]) {
+        for (const tx of [...applyFriendShares(applyLendingKinds(txs, kinds), shares, cats), ...(splitFriendShares() ? [...forgivenessAsTransactions(forgiven), ...owedExpensesAsTransactions(owed, rawCats)] : [])]) {
           const d = new Date(`${tx.occurred_on}T00:00:00`)
           const bucket = byMonth.get(monthKey(d))
           if (!bucket) continue

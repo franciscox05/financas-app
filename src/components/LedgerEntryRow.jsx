@@ -31,7 +31,7 @@ const TONE_CLASS = {
 // sinal (verde = ele deve-me mais; vermelho = eu devo-lhe mais) e apagar.
 // Movimentos partilhados (mirror_id) e arquivados não se apagam: têm ações
 // próprias (PendingEntryActions) quando `friend` e `viewerId` são dados.
-export default function LedgerEntryRow({ entry, friend, viewerId, state, onDelete, onChanged, onResend }) {
+export default function LedgerEntryRow({ entry, friend, viewerId, state, categories, onSetCategory, onDelete, onChanged, onResend }) {
   // Sinal e cor pelo que se passa com o TEU dinheiro, como no extrato do banco:
   // o que te entra é verde (+), o que sai de ti é vermelho (−). O saldo no topo
   // da ficha é que diz quem deve a quem. "Ele pagou por mim" não mexe no teu
@@ -94,6 +94,24 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, onDelet
           )}
         </div>
       </div>
+      {entry.kind === 'paid_for_me' && !dimmed && categories && onSetCategory && (
+        <label className="flex items-center gap-2 text-xs text-label-2">
+          <span className="shrink-0">{t('owed.categoryLabel')}</span>
+          <select
+            value={entry.category_id ?? ''}
+            onChange={(e) => onSetCategory(entry, e.target.value || null)}
+            aria-label={t('owed.categoryLabel')}
+            className={`min-h-9 min-w-0 flex-1 rounded-control border-0 bg-fill px-2 text-xs focus:ring-2 focus:ring-accent ${entry.category_id ? 'text-label' : 'text-warning'}`}
+          >
+            <option value="">{t('owed.noCategoryRow')}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {friend?.status === 'connected' && viewerId && (
         <PendingEntryActions
           entry={entry}

@@ -149,8 +149,10 @@ async function insertEntry(fields) {
   return data
 }
 
-export async function createExpense({ friendId, kind, amount, note, occurredOn, dueOn, transactionId }) {
+export async function createExpense({ friendId, kind, amount, note, occurredOn, dueOn, transactionId, categoryId }) {
   return insertEntry({
+    // Categoria só nos "ele pagou por mim" (é o teu gasto); nos outros não existe.
+    ...(categoryId && kind === 'paid_for_me' ? { category_id: categoryId } : {}),
     friend_id: friendId,
     kind,
     amount,
@@ -231,6 +233,26 @@ async function listAllEntriesOf(friendIds, columns) {
     out.push(...data)
     if (data.length < 1000) return out
   }
+}
+
+// Escolhe (ou limpa, com null) a categoria de um "ele pagou por mim". É uma função do
+// servidor porque, com um amigo ligado, o movimento é partilhado e não se edita direto.
+export async function setEntryCategory(entryId, categoryId) {
+  const { error } = await supabase.rpc('set_ledger_entry_category', { p_entry_id: entryId, p_category_id: categoryId || null })
+  if (error) throw error
+}
+
+// O que os amigos pagaram por ti em [from, to) (datas ISO): consumo teu, conta nos Gastos
+// do mês (lib/owedExpenses.js). Falhar devolve vazio, para o Balanço nunca depender disto.
+export async function listOwedExpensesInRange({ from, to }) {
+  const { data, error } = await supabase
+    .from('ledger_entries')
+    .select('id, amount, note, occurred_on, category_id, status, user_id, created_by, cancel_requested_by')
+    .eq('kind', 'paid_for_me')
+    .gte('occurred_on', from)
+    .lt('occurred_on', to)
+  if (error) return []
+  return data.filter(entryCounts)
 }
 
 // Dívidas perdoadas cujo registo da dívida cai em [from, to) (datas ISO): contam

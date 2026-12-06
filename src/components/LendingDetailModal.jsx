@@ -31,7 +31,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
     setLinks(null)
     setError('')
     Promise.all([
-      listLedgerLinksForTransactions((txs ?? []).filter((tx) => !tx.is_forgiveness).map((tx) => tx.id)),
+      listLedgerLinksForTransactions((txs ?? []).filter((tx) => !tx.synthetic).map((tx) => tx.id)),
       listFriendsWithBalance().catch(() => []),
     ])
       .then(([l, fs]) => {

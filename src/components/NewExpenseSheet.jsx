@@ -4,7 +4,7 @@ import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
 import { createTransaction, deleteTransaction, listAccounts, listCategories } from '../lib/db'
 import { parseExpenseAmount } from '../lib/expenseInput'
-import { createExpense } from '../lib/friendsDb'
+import { createExpense, setEntryCategory } from '../lib/friendsDb'
 import { createSharedEntry, retireDeclinedEntry } from '../lib/linkedDb'
 import { isSharedGuardError } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
@@ -38,6 +38,8 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
   const [loadingLists, setLoadingLists] = useState(true)
   const [listsFailed, setListsFailed] = useState(false)
   const [accountId, setAccountId] = useState('')
+  // "Ele pagou por mim" é um gasto teu: tem categoria e conta nos Gastos do mês.
+  const [spendCategoryId, setSpendCategoryId] = useState(prefill?.categoryId ?? '')
 
   useEffect(() => {
     let cancelled = false
@@ -60,6 +62,8 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
   }, [])
 
   const wantsAccount = kind === 'paid_for_them'
+  const wantsCategory = kind === 'paid_for_me'
+  const spendCategories = categories.filter((c) => c.type === 'expense' && !c.is_lending)
   const lendingCategoryId = categories.find((c) => c.type === 'expense' && c.is_lending)?.id ?? ''
   const accountBlocked = wantsAccount && (loadingLists || listsFailed || accounts.length === 0 || !lendingCategoryId)
 
@@ -73,6 +77,10 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
     }
     if (wantsAccount && (accountBlocked || !accountId)) {
       setError(listsFailed ? t('sheet.accountsFailed') : !loadingLists && !lendingCategoryId ? t('parts.err.noLending') : t('sheet.pickAccount'))
+      return
+    }
+    if (wantsCategory && !spendCategoryId) {
+      setError(t('owed.needCategory'))
       return
     }
     setSaving(true)
@@ -102,8 +110,12 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         transactionId,
       }
       if (friend.status === 'connected') {
-        await createSharedEntry(fields)
+        const entryId = await createSharedEntry(fields)
         notifyPendingChanged()
+        // A categoria do gasto é só tua: guarda-se à parte, no teu lado do movimento.
+        if (wantsCategory && entryId) {
+          await setEntryCategory(entryId, spendCategoryId).catch((err) => toast.error(t('owed.saveFailed', { msg: errorText(err) })))
+        }
         if (prefill?.id) {
           // O antigo (contestado) deixa de contar — senão o corrigido contava a dobrar.
           await retireDeclinedEntry(prefill.id).catch((err) => {
@@ -114,7 +126,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         }
         toast.success(t('sheet.sentToConfirm', { name: friend.name }))
       } else {
-        await createExpense(fields)
+        await createExpense({ ...fields, categoryId: wantsCategory ? spendCategoryId : undefined })
         toast.success(t('sheet.expenseSaved'))
       }
       onDone()
@@ -191,6 +203,29 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
           className={inputClass}
         />
       </div>
+
+      {wantsCategory && (
+        <div>
+          <label htmlFor="expense-spend-category" className={labelClass}>
+            {t('owed.pick')}
+          </label>
+          <select
+            id="expense-spend-category"
+            value={spendCategoryId}
+            disabled={loadingLists}
+            onChange={(e) => setSpendCategoryId(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">{t('owed.pickPlaceholder')}</option>
+            {spendCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-[0.8125rem] leading-snug text-label-2">{t('owed.hint')}</p>
+        </div>
+      )}
 
       {wantsAccount && (
         <div>
