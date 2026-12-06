@@ -1,7 +1,7 @@
 import { t } from '../i18n/index.js'
 import { supabase } from './supabase'
 import { createTransaction, getCurrentUserId } from './db'
-import { entryCounts, entryStates } from './ledgerMath'
+import { entryCounts, entryStates, paymentCoverage } from './ledgerMath'
 import { forgivenessByDebtDate } from './forgiveness'
 import { validateName } from './names'
 import { listFriendAvatars, sendFriendRequestByPhone } from './linkedDb'
@@ -253,6 +253,19 @@ export async function listForgivenessInRange({ from, to }) {
   return out.filter((e) => e.occurred_on >= from && e.occurred_on < to)
 }
 
+// Quantas partes tem o registo dividido a que a transação pertence (0 se não
+// for parte de nenhum), para avisar antes de apagar uma dívida na ficha do amigo.
+export async function countGroupParts(transactionId) {
+  if (!transactionId) return 0
+  const { data: tx, error } = await supabase.from('transactions').select('group_id').eq('id', transactionId).maybeSingle()
+  if (error || !tx?.group_id) return 0
+  const { count, error: countError } = await supabase
+    .from('transactions')
+    .select('id', { count: 'exact', head: true })
+    .eq('group_id', tx.group_id)
+  return countError ? 0 : (count ?? 0)
+}
+
 // Apaga primeiro a transação (se existir) e só depois o movimento, para que uma falha a meio
 // nunca deixe o movimento desaparecido com a transação ainda na conta (o inverso do que fazia
 // antes: apagar o movimento primeiro arriscava perder a única referência à transação a apagar
@@ -352,7 +365,7 @@ export async function getDebtStatesForTransactions(transactionIds) {
       .select('id, transaction_id, friend_id, kind, amount, status, user_id, created_by, cancel_requested_by')
       .in('transaction_id', ids.slice(i, i + 100))
     if (error) throw error
-    links.push(...data.filter((e) => entryCounts(e) && (e.kind === 'paid_for_them' || e.kind === 'paid_for_me')))
+    links.push(...data.filter(entryCounts))
   }
   if (links.length === 0) return new Map()
 
@@ -360,7 +373,7 @@ export async function getDebtStatesForTransactions(transactionIds) {
   const [{ data: all, error: allError }, { data: friends, error: friendsError }] = await Promise.all([
     supabase
       .from('ledger_entries')
-      .select('id, friend_id, kind, amount, status, occurred_on, created_at, user_id, created_by, cancel_requested_by')
+      .select('id, friend_id, kind, amount, note, transaction_id, status, occurred_on, created_at, user_id, created_by, cancel_requested_by')
       .in('friend_id', friendIds),
     supabase.from('friends').select('id, name').in('id', friendIds),
   ])
@@ -370,20 +383,24 @@ export async function getDebtStatesForTransactions(transactionIds) {
   const statesByFriend = new Map(
     friendIds.map((id) => [id, entryStates(all.filter((e) => e.friend_id === id))]),
   )
+  const coverageByFriend = new Map(
+    friendIds.map((id) => [id, paymentCoverage(all.filter((e) => e.friend_id === id))]),
+  )
 
   const out = new Map()
   for (const l of links) {
-    const state = statesByFriend.get(l.friend_id)?.get(l.id)
-    if (!state) continue
     const list = out.get(l.transaction_id) ?? []
-    list.push({
-      friendId: l.friend_id,
-      friendName: names.get(l.friend_id) ?? t('fl.aFriend'),
-      kind: l.kind,
-      amount: state.total,
-      left: state.left,
-      settled: state.settled,
-    })
+    const friendName = names.get(l.friend_id) ?? t('fl.aFriend')
+    if (l.kind === 'repaid_to_me' || l.kind === 'repaid_to_them') {
+      // Pagamento: diz que dívidas cobriu (nada, se só perdoou ou ficou a mais).
+      const covers = coverageByFriend.get(l.friend_id)?.get(l.id) ?? []
+      if (covers.length === 0) continue
+      list.push({ friendId: l.friend_id, friendName, kind: l.kind, amount: Number(l.amount), covers })
+    } else {
+      const state = statesByFriend.get(l.friend_id)?.get(l.id)
+      if (!state) continue
+      list.push({ friendId: l.friend_id, friendName, kind: l.kind, amount: state.total, left: state.left, settled: state.settled })
+    }
     out.set(l.transaction_id, list)
   }
   return out

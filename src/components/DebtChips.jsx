@@ -10,6 +10,16 @@ export default function DebtChips({ debts, className = '' }) {
   return (
     <div className={`space-y-0.5 ${className}`}>
       {debts.map((d) => {
+        if (d.covers) {
+          // Pagamento: "Avó pagou: Pia do cão (6,20 €), Resto (0,70 €)".
+          const what = d.covers.map((c) => `${c.note || t('debt.aDebt')} (${eur(c.amount)})`).join(', ')
+          return (
+            <p key={`${d.friendId}-${d.kind}-pay`} className="flex items-center gap-1 text-xs font-medium text-positive">
+              <Check size={11} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">{t(d.kind === 'repaid_to_me' ? 'debt.paysIn' : 'debt.paysOut', { name: d.friendName, what })}</span>
+            </p>
+          )
+        }
         const mine = d.kind === 'paid_for_them'
         const name = d.friendName
         let text

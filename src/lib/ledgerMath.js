@@ -156,6 +156,45 @@ export function entryStates(entries) {
   return out
 }
 
+// Que dívidas cobriu cada pagamento (devolução), pela mesma regra de `openItems`
+// (os mais antigos primeiro). Devolve Map(id do pagamento -> [{ note, amount,
+// occurredOn }]) em euros, uma linha por dívida coberta (total ou em parte).
+// Serve para a linha do Registo dizer "Paga: Gelado da Ana".
+export function paymentCoverage(entries) {
+  const counting = entries
+    .filter(entryCounts)
+    .slice()
+    .sort((a, b) =>
+      a.occurred_on !== b.occurred_on
+        ? (a.occurred_on < b.occurred_on ? -1 : 1)
+        : (a.created_at ?? '') < (b.created_at ?? '') ? -1 : (a.created_at ?? '') > (b.created_at ?? '') ? 1 : 0,
+    )
+  const queues = { 1: [], [-1]: [] }
+  const out = new Map()
+  for (const e of counting) {
+    const s = signedCents(e.kind, e.amount)
+    if (s === 0) continue
+    const sign = s > 0 ? 1 : -1
+    let rest = Math.abs(s)
+    const other = queues[-sign]
+    const isPayment = e.kind === 'repaid_to_me' || e.kind === 'repaid_to_them'
+    while (rest > 0 && other.length > 0) {
+      const used = Math.min(rest, other[0].left)
+      const debt = other[0].entry
+      if (isPayment && (debt.kind === 'paid_for_them' || debt.kind === 'paid_for_me')) {
+        const list = out.get(e.id) ?? []
+        list.push({ note: debt.note ?? null, amount: used / 100, occurredOn: debt.occurred_on })
+        out.set(e.id, list)
+      }
+      other[0].left -= used
+      rest -= used
+      if (other[0].left === 0) other.shift()
+    }
+    if (rest > 0) queues[sign].push({ entry: e, left: rest })
+  }
+  return out
+}
+
 // Que movimentos um pagamento de `amount` cobre (dos mais antigos), e quanto
 // sobra. items vem de openItems. Cada linha: { entry, paid, left } em euros.
 export function coveredBy(items, amount) {

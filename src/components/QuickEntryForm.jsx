@@ -1,115 +1,18 @@
 import { t } from '../i18n'
-import { Plus, Split } from 'lucide-react'
+import { Split, Users } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
 import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
-import { createTransaction, createTransfer, deleteTransaction, supportsTransactionGroups } from '../lib/db'
+import { createTransaction, createTransfer, supportsTransactionGroups } from '../lib/db'
 import { eur } from '../lib/format'
-import { createFriend, createLinkedEntry, listFriendsWithBalance } from '../lib/friendsDb'
-import { createSharedEntry } from '../lib/linkedDb'
-import { notifyPendingChanged } from '../lib/pendingEvents'
-import { friendEntryKind, friendEntryMode } from '../lib/quickEntryFriend'
-import { defaultCategoryId, overshootNote } from '../lib/repaymentInput'
+import { createFriend, listFriendsWithBalance } from '../lib/friendsDb'
 import { emptyPart, toCents, validateParts } from '../lib/parts'
 import { savePartsGroup } from '../lib/partsDb'
 import OptionalTimeField from './OptionalTimeField'
 import PartsEditor from './PartsEditor'
 import Segmented from './ui/Segmented'
-import { inputClass } from './ui/styles'
-
-// Campo comum da app (ui/styles.js): sem borda, fundo de preenchimento, 44 px.
-const selectClass = inputClass
-
-// Seletor de amigo partilhado pelos dois fluxos (devolução única / divisão por
-// vários) — select normal + "+ Novo amigo..." inline, sem sair do formulário.
-function FriendPicker({ id, friends, value, onChange, onFriendCreated, disabled }) {
-  const toast = useToast()
-  const [newMode, setNewMode] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function handleCreate(e) {
-    e.preventDefault()
-    if (busy || !newName.trim()) return
-    setBusy(true)
-    try {
-      const created = await createFriend({ name: newName, phone: '', requestLink: false })
-      onFriendCreated(created)
-      onChange(created.id)
-      setNewMode(false)
-      setNewName('')
-    } catch (err) {
-      toast.error(err.message || t('qe.addFailed'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (newMode) {
-    return (
-      // Wrap: o nome ocupa a linha toda e os botões descem — numa coluna estreita (linha
-      // da divisão) tudo na mesma linha sobrepunha-se ao campo do valor.
-      <div className="flex flex-wrap gap-2">
-        <input
-          type="text"
-          autoFocus
-          placeholder={t('qe.friendName')}
-          value={newName}
-          disabled={busy}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleCreate(e)
-          }}
-          className={`${selectClass} basis-full`}
-        />
-        <button
-          type="button"
-          disabled={busy || !newName.trim()}
-          onClick={handleCreate}
-          className="min-h-11 shrink-0 rounded-control bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-50"
-        >
-          {busy ? '...' : t('common.add')}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setNewMode(false)
-            setNewName('')
-          }}
-          className="min-h-11 shrink-0 rounded-control bg-fill px-4 text-[0.9375rem] font-semibold text-label"
-        >
-          {t('common.cancel')}
-        </button>
-      </div>
-    )
-  }
-
-  return (
-    <select
-      id={id}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => {
-        if (e.target.value === '__new__') {
-          setNewMode(true)
-          return
-        }
-        onChange(e.target.value)
-      }}
-      className={selectClass}
-    >
-      <option value="">{t('qe.pickFriend')}</option>
-      {friends.map((f) => (
-        <option key={f.id} value={f.id}>
-          {f.name}
-        </option>
-      ))}
-      <option value="__new__">{t('qe.newFriend')}</option>
-    </select>
-  )
-}
 
 export default function QuickEntryForm({ accounts, categories, transactions, onCreated, onTransferCreated }) {
   const toast = useToast()
@@ -135,11 +38,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   const [transferToId, setTransferToId] = useState('')
   const [transferCountsAsExpense, setTransferCountsAsExpense] = useState(false)
 
-  const [showFriend, setShowFriend] = useState(false)
   const [friends, setFriends] = useState([])
-  const [friendsFailed, setFriendsFailed] = useState(false)
-  // Ganho: um só amigo devolveu-te o valor todo.
-  const [friendId, setFriendId] = useState('')
 
   // "Dividir em partes": o valor de cima é o total que saiu/entrou da conta e
   // cada parte tem valor, categoria (ou pessoa) e descrição (lib/parts.js).
@@ -159,27 +58,31 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     }
   }, [])
 
-  // Só carrega a lista quando o utilizador abre a secção.
+  // Só carrega a lista quando o utilizador abre "Dividir em partes".
   useEffect(() => {
-    if (!showFriend && !partsOn) return
+    if (!partsOn) return
     let cancelled = false
-    setFriendsFailed(false)
     listFriendsWithBalance()
       .then((list) => {
         if (!cancelled) setFriends(list)
       })
-      .catch(() => {
-        if (!cancelled) setFriendsFailed(true)
-      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [showFriend, partsOn])
+  }, [partsOn])
+
+  // "+ Novo amigo" dentro de uma parte: cria a pessoa sem sair do formulário.
+  async function createFriendInline(name) {
+    const created = await createFriend({ name, phone: '', requestLink: false })
+    setFriends((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt')))
+    return created
+  }
 
   // Transferência não tem categorias próprias — quando marcada como "conta
   // como gasto", usa as categorias de Gasto normais.
   const categoriesForType = useMemo(
-    () => categories.filter((c) => c.type === (type === 'transfer' ? 'expense' : type)),
+    () => categories.filter((c) => !c.is_lending && c.type === (type === 'transfer' ? 'expense' : type)),
     [categories, type],
   )
 
@@ -187,14 +90,10 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     ? categoryId
     : categoriesForType[0]?.id ?? ''
 
-  const hasAnyFriend = type === 'income' && Boolean(friendId)
-
   // Sugere categoria a partir do histórico quando o utilizador escreve uma nota,
-  // desde que não tenha escolhido a categoria manualmente para esta transação,
-  // nem tenha um amigo associado (nesse caso "Empréstimos"/"Devoluções" manda —
-  // senão escrever a nota depois de escolher o amigo trocava a categoria de volta).
+  // desde que não tenha escolhido a categoria manualmente para esta transação.
   useEffect(() => {
-    if (type === 'transfer' || categoryTouchedRef.current || hasAnyFriend) return
+    if (type === 'transfer' || categoryTouchedRef.current) return
     const id = suggestCategoryId(note, type, transactions ?? [])
     if (id && categoriesForType.some((c) => c.id === id)) {
       setCategoryId(id)
@@ -222,8 +121,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
 
   // Gasto e ganho têm textos e campos diferentes: ao trocar, fecha a secção.
   useEffect(() => {
-    setShowFriend(false)
-    setFriendId('')
     setTransferToId('')
     setTransferCountsAsExpense(false)
     setPartsOn(false)
@@ -232,34 +129,12 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
 
   const numericAmount = Number(amount)
 
-  // Ao escolher um amigo (devolução, ou qualquer linha da divisão), salta para
-  // "Empréstimos"/"Devoluções" (se existirem e a categoria ainda não tiver sido
-  // escolhida à mão para esta transação).
-  useEffect(() => {
-    if (!hasAnyFriend || categoryTouchedRef.current) return
-    const id = defaultCategoryId(categories, friendEntryKind(type))
-    if (id && categoriesForType.some((c) => c.id === id)) {
-      setCategoryId(id)
-      setSuggested(true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [friendId])
-
-  // Ganho: o amigo (um só) que devolveu o valor todo. Tem de existir aqui, no
-  // corpo do componente, porque o JSX também o usa (aviso de "ligado" e de
-  // devolução a mais) — estava declarado só dentro do handleSubmit, e abrir
-  // "Foi um amigo que te devolveu?" rebentava com "repaymentFriend is not defined".
-  const repaymentFriend = type === 'income' && showFriend ? (friends.find((f) => f.id === friendId) ?? null) : null
-
   function togglePartsOn() {
     if (partsOn) {
       setPartsOn(false)
       setParts([])
       return
     }
-    setShowFriend(false)
-    // Começa com uma parte com o valor todo: baixas o valor dela e "Adicionar
-    // parte" já vem com o resto.
     // Duas partes à partida: a tua (com o valor todo, para baixares) e uma em
     // branco para escolheres a pessoa ou outra categoria.
     setParts([emptyPart({ amount: numericAmount > 0 ? numericAmount.toFixed(2) : '', categoryId: effectiveCategoryId }), emptyPart()])
@@ -388,57 +263,18 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       return
     }
 
-    // Ganho: amigo único, devolveu o valor todo (`repaymentFriend`, acima).
-    if (type === 'income' && showFriend && !repaymentFriend) {
-      setError(t('qe.err.friendOrClose'))
-      return
-    }
-
     setSubmitting(true)
     setError('')
     try {
-      let created = null
-      if (repaymentFriend) {
-        const mode = friendEntryMode('income', repaymentFriend.status)
-        const fields = {
-          friendId: repaymentFriend.id,
-          kind: friendEntryKind('income'),
-          amount: numericAmount,
-          note: note.trim(),
-          occurredOn,
-        }
-        if (mode === 'shared-repayment') {
-          // Sem transação própria: é criada quando o amigo confirmar a devolução.
-          await createSharedEntry({ ...fields, settlement: 'bank', accountId, categoryId: effectiveCategoryId })
-          notifyPendingChanged()
-        } else {
-          created = await createTransaction({
-            amount: numericAmount,
-            type,
-            accountId,
-            categoryId: effectiveCategoryId,
-            occurredOn,
-            occurredTime,
-            note: note.trim(),
-          })
-          try {
-            await createLinkedEntry({ ...fields, settlement: 'bank', transactionId: created.id })
-          } catch (err) {
-            await deleteTransaction(created.id).catch(() => {})
-            throw err
-          }
-        }
-      } else {
-        created = await createTransaction({
-          amount: numericAmount,
-          type,
-          accountId,
-          categoryId: effectiveCategoryId,
-          occurredOn,
-          occurredTime,
-          note: note.trim(),
-        })
-      }
+      const created = await createTransaction({
+        amount: numericAmount,
+        type,
+        accountId,
+        categoryId: effectiveCategoryId,
+        occurredOn,
+        occurredTime,
+        note: note.trim(),
+      })
 
       setAmount('')
       setNote('')
@@ -449,15 +285,8 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       setAmountSuggested(false)
       categoryTouchedRef.current = false
       amountTouchedRef.current = false
-      setShowFriend(false)
-      setFriendId('')
-      if (created) onCreated(created)
-
-      if (repaymentFriend) {
-        toast.success(t('qe.ok.repaid', { name: repaymentFriend.name }))
-      } else {
-        toast.success(t(type === 'income' ? 'qe.ok.income' : 'qe.ok.expense', { value: eur(numericAmount) }))
-      }
+      onCreated(created)
+      toast.success(t(type === 'income' ? 'qe.ok.income' : 'qe.ok.expense', { value: eur(numericAmount) }))
     } catch (err) {
       toast.error(t('qe.err.save', { msg: err.message }))
     } finally {
@@ -673,6 +502,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
             type={type}
             categories={categories}
             friends={friends}
+            onCreateFriend={createFriendInline}
             parts={parts}
             onChange={(next) => {
               setError('')
@@ -686,17 +516,12 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       <div>
         <div className="flex flex-wrap gap-x-4">
           {type === 'income' && (
-            <button
-              type="button"
-              onClick={() => setShowFriend((v) => !v)}
+            <Link
+              to="/dividas"
               className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
             >
-              {showFriend ? t('qe.close') : (
-                <>
-                  <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {t('qe.repaid')}
-                </>
-              )}
-            </button>
+              <Users size={16} strokeWidth={2.2} aria-hidden="true" /> {t('qe.repaidInFriends')}
+            </Link>
           )}
           {type === 'expense' && canSplit && (
             <button
@@ -708,38 +533,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
             </button>
           )}
         </div>
-
-        {showFriend && type === 'income' && (
-          <div className="mt-1 grid grid-cols-1 gap-2 rounded-control border-[0.5px] border-separator p-3">
-            <label htmlFor="quick-entry-friend" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
-              {t('qe.whoRepaid')}
-            </label>
-            <FriendPicker
-              id="quick-entry-friend"
-              friends={friends}
-              value={friendId}
-              onChange={setFriendId}
-              onFriendCreated={(f) => setFriends((prev) => [...prev, f].sort((a, b) => a.name.localeCompare(b.name, 'pt')))}
-            />
-            {friendsFailed && <p className="mt-1 text-[0.8125rem] leading-snug text-negative">{t('qe.friendsFailed')}</p>}
-            {repaymentFriend?.status === 'connected' && (
-              <p className="mt-1 text-[0.8125rem] leading-snug text-label-2">{t('qe.linkedHelp')}</p>
-            )}
-            {repaymentFriend &&
-              numericAmount > 0 &&
-              (() => {
-                const note = overshootNote('repaid_to_me', repaymentFriend.balance, numericAmount)
-                if (!note) return null
-                const prefix = repaymentFriend.balance <= 0 ? t('qe.noDebts', { name: repaymentFriend.name }) : ''
-                return (
-                  <p className="mt-1 text-[0.8125rem] leading-snug text-warning">
-                    {prefix}
-                    {note}.
-                  </p>
-                )
-              })()}
-          </div>
-        )}
       </div>
       )}
 

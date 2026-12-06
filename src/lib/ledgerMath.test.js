@@ -189,3 +189,19 @@ test('entryStates: ignora movimentos que não contam', () => {
   const s = entryStates([{ id: 'a', kind: 'paid_for_them', amount: 5, status: 'declined', created_by: 'x', user_id: 'y' }])
   assert.equal(s.size, 0)
 })
+
+import { paymentCoverage } from './ledgerMath.js'
+
+test('paymentCoverage: o pagamento diz que dívidas cobriu, as mais antigas primeiro', () => {
+  const entries = [
+    { id: 'a', kind: 'paid_for_them', amount: 6.2, note: 'Capa', occurred_on: '2026-11-29', created_at: '1' },
+    { id: 'b', kind: 'paid_for_them', amount: 0.7, note: 'Pia', occurred_on: '2026-12-01', created_at: '2' },
+    { id: 'c', kind: 'repaid_to_me', amount: 6.9, occurred_on: '2026-12-02', created_at: '3' },
+  ]
+  const c = paymentCoverage(entries).get('c')
+  assert.deepEqual(c.map((x) => [x.note, x.amount]), [['Capa', 6.2], ['Pia', 0.7]])
+})
+
+test('paymentCoverage: pagamento sem dívida não cobre nada', () => {
+  assert.equal(paymentCoverage([{ id: 'c', kind: 'repaid_to_me', amount: 3, occurred_on: '2026-12-02', created_at: '1' }]).has('c'), false)
+})

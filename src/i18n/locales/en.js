@@ -1100,4 +1100,12 @@ export default {
   'forgive.confirmOk': 'Forgive',
   'forgive.done': 'Debt forgiven.',
   'forgive.failed': "Couldn't forgive the debt: {msg}",
+  'qe.repaidInFriends': 'Did a friend pay you back? Log it in Friends > Paid back',
+  'parts.newFriend': '+ New friend…',
+  'parts.newFriendName': "Friend's name",
+  'parts.newFriendCreate': 'Create',
+  'debt.paysIn': '{name} paid: {what}',
+  'debt.paysOut': 'You paid {name}: {what}',
+  'debt.aDebt': "debt",
+  'fl.deleteEntryInGroup': "This entry stops counting in the balance. It's one part of a split entry ({n} parts): that part is deleted too, and the entry ends up with one fewer part and a lower total.",
 }

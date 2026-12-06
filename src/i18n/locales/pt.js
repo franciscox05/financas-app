@@ -1100,4 +1100,12 @@ export default {
   'forgive.confirmOk': 'Perdoar',
   'forgive.done': 'Dívida perdoada.',
   'forgive.failed': 'Não foi possível perdoar a dívida: {msg}',
+  'qe.repaidInFriends': 'Foi um amigo que te pagou? Regista em Amigos > Devolveu',
+  'parts.newFriend': '+ Novo amigo…',
+  'parts.newFriendName': 'Nome do amigo',
+  'parts.newFriendCreate': 'Criar',
+  'debt.paysIn': '{name} pagou: {what}',
+  'debt.paysOut': 'Pagaste a {name}: {what}',
+  'debt.aDebt': 'dívida',
+  'fl.deleteEntryInGroup': 'Este movimento deixa de contar no saldo. É uma parte de um registo dividido ({n} partes): apaga também essa parte, e o registo fica com menos uma e com o total mais baixo.',
 }

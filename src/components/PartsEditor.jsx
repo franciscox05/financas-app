@@ -1,4 +1,5 @@
 import { Check, Lock, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { t } from '../i18n'
 import { currencySymbol, eur } from '../lib/format'
 import { emptyPart, fromCents, remainingCents, toCents } from '../lib/parts'
@@ -10,7 +11,11 @@ const fieldClass =
 // descrição e um só seletor "para quê / para quem" — categorias tuas e, num
 // gasto, as pessoas por quem pagaste (fica como empréstimo na ficha delas).
 // Em baixo diz quanto falta distribuir até bater com o total.
-export default function PartsEditor({ totalCents, type, categories, friends, parts, onChange }) {
+export default function PartsEditor({ totalCents, type, categories, friends, parts, onChange, onCreateFriend }) {
+  // Parte onde se está a escrever o nome de um amigo novo (só no registo rápido).
+  const [newFriendFor, setNewFriendFor] = useState(null)
+  const [newFriendName, setNewFriendName] = useState('')
+  const [newFriendError, setNewFriendError] = useState('')
   const own = categories.filter((c) => c.type === type && !c.is_lending)
   const left = remainingCents(totalCents, parts)
 
@@ -18,7 +23,24 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
     onChange(parts.map((p) => (p.key === key ? { ...p, ...patch } : p)))
   }
 
+  async function createFriendFor(key) {
+    try {
+      const created = await onCreateFriend(newFriendName.trim())
+      update(key, { friendId: created.id, categoryId: '' })
+      setNewFriendFor(null)
+      setNewFriendName('')
+      setNewFriendError('')
+    } catch (err) {
+      setNewFriendError(err.message)
+    }
+  }
+
   function pick(key, value) {
+    if (value === '__new__') {
+      setNewFriendFor(key)
+      return
+    }
+    setNewFriendFor(null)
     if (value.startsWith('friend:')) update(key, { friendId: value.slice(7), categoryId: '' })
     else update(key, { categoryId: value, friendId: '' })
   }
@@ -108,16 +130,41 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
                       </option>
                     ))}
                   </optgroup>
-                  {type === 'expense' && friends.length > 0 && (
+                  {type === 'expense' && (friends.length > 0 || onCreateFriend) && (
                     <optgroup label={t('parts.forSomeone')}>
                       {friends.map((f) => (
                         <option key={f.id} value={`friend:${f.id}`}>
                           {f.name}
                         </option>
                       ))}
+                      {onCreateFriend && <option value="__new__">{t('parts.newFriend')}</option>}
                     </optgroup>
                   )}
                 </select>
+                {newFriendFor === p.key && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      autoFocus
+                      placeholder={t('parts.newFriendName')}
+                      aria-label={t('parts.newFriendName')}
+                      value={newFriendName}
+                      onChange={(e) => setNewFriendName(e.target.value)}
+                      className={fieldClass}
+                    />
+                    <button
+                      type="button"
+                      disabled={!newFriendName.trim()}
+                      onClick={() => createFriendFor(p.key)}
+                      className="min-h-11 shrink-0 rounded-control bg-accent-fill px-3 text-[0.8125rem] font-semibold text-white disabled:opacity-40"
+                    >
+                      {t('parts.newFriendCreate')}
+                    </button>
+                  </div>
+                )}
+                {newFriendFor === p.key && newFriendError && (
+                  <p className="text-[0.8125rem] leading-snug text-negative">{newFriendError}</p>
+                )}
                 {p.friendId && (
                   <p className="text-[0.8125rem] leading-snug text-label-2">
                     {t('parts.personHint', { name: friends.find((f) => f.id === p.friendId)?.name ?? '' })}

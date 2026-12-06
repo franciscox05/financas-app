@@ -29,14 +29,14 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
   const [error, setError] = useState('')
 
   // "Paguei por ele" sempre saiu de uma conta tua (banco ou "Dinheiro"), por isso exige
-  // sempre conta+categoria, tal como o Registo rápido — "ele pagou por mim" não tem
-  // conta nenhuma envolvida do teu lado, por isso nunca mostra estes campos.
+  // uma conta. A categoria é sempre a de empréstimos (como numa parte "de uma
+  // pessoa" ao dividir), para o dinheiro por receber ter uma só representação.
+  // "Ele pagou por mim" não tem conta nenhuma do teu lado, por isso nunca a mostra.
   const [accounts, setAccounts] = useState([])
   const [categories, setCategories] = useState([])
   const [loadingLists, setLoadingLists] = useState(true)
   const [listsFailed, setListsFailed] = useState(false)
   const [accountId, setAccountId] = useState('')
-  const [categoryId, setCategoryId] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -44,9 +44,8 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
       .then(([accs, cats]) => {
         if (cancelled) return
         setAccounts(accs)
-        setCategories(cats.filter((c) => c.type === 'expense'))
+        setCategories(cats)
         setAccountId((prev) => prev || (accs[0]?.id ?? ''))
-        setCategoryId((prev) => prev || cats.find((c) => c.type === 'expense')?.id || '')
       })
       .catch(() => {
         if (!cancelled) setListsFailed(true)
@@ -60,7 +59,8 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
   }, [])
 
   const wantsAccount = kind === 'paid_for_them'
-  const accountBlocked = wantsAccount && (loadingLists || listsFailed || accounts.length === 0 || categories.length === 0)
+  const lendingCategoryId = categories.find((c) => c.type === 'expense' && c.is_lending)?.id ?? ''
+  const accountBlocked = wantsAccount && (loadingLists || listsFailed || accounts.length === 0 || !lendingCategoryId)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -70,8 +70,8 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
       setError(t('qe.err.amount'))
       return
     }
-    if (wantsAccount && (accountBlocked || !accountId || !categoryId)) {
-      setError(listsFailed ? t('sheet.accountsFailed') : t('sheet.pickAccountCategory'))
+    if (wantsAccount && (accountBlocked || !accountId)) {
+      setError(listsFailed ? t('sheet.accountsFailed') : !loadingLists && !lendingCategoryId ? t('parts.err.noLending') : t('sheet.pickAccountCategory'))
       return
     }
     setSaving(true)
@@ -84,7 +84,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
           amount: value,
           type: 'expense',
           accountId,
-          categoryId,
+          categoryId: lendingCategoryId,
           occurredOn: occurredOn || today(),
           note: note.trim() || `Conta-corrente: ${friend.name}`,
         })
@@ -196,39 +196,22 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
           <p className={labelClass}>{t('sheet.fromWhichAccount')}</p>
           {listsFailed ? (
             <p className="text-sm text-negative">{t('sheet.accountsFailed')}</p>
-          ) : !loadingLists && (accounts.length === 0 || categories.length === 0) ? (
-            <p className="text-sm text-negative">
-              {t('sheet.needAccount')}
-            </p>
+          ) : !loadingLists && (accounts.length === 0 || !lendingCategoryId) ? (
+            <p className="text-sm text-negative">{accounts.length === 0 ? t('sheet.needAccount') : t('parts.err.noLending')}</p>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={accountId}
-                disabled={loadingLists}
-                onChange={(e) => setAccountId(e.target.value)}
-                aria-label={t('common.account')}
-                className="w-full min-w-0 rounded-control border border-separator px-3 py-2 text-sm"
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={categoryId}
-                disabled={loadingLists}
-                onChange={(e) => setCategoryId(e.target.value)}
-                aria-label={t('common.category')}
-                className="w-full min-w-0 rounded-control border border-separator px-3 py-2 text-sm"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={accountId}
+              disabled={loadingLists}
+              onChange={(e) => setAccountId(e.target.value)}
+              aria-label={t('common.account')}
+              className="w-full min-w-0 rounded-control border border-separator px-3 py-2 text-sm"
+            >
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
           )}
         </div>
       )}

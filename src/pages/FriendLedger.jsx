@@ -17,7 +17,7 @@ import RepaymentSheet from '../components/RepaymentSheet'
 import ShareSummaryButtons from '../components/ShareSummaryButtons'
 import { useToast } from '../context/toastContext'
 import { getCurrentUserId } from '../lib/db'
-import { createRepayment, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
+import { countGroupParts, createRepayment, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
 import { today } from '../lib/dates'
 import { eur } from '../lib/format'
 import { formatPhoneDisplay } from '../lib/contactMessage'
@@ -64,6 +64,7 @@ export default function FriendLedger() {
   const [savingName, setSavingName] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [confirmForgive, setConfirmForgive] = useState(false)
+  const [deleteGroupParts, setDeleteGroupParts] = useState(0)
   const [confirmFriendDelete, setConfirmFriendDelete] = useState(false)
   const [showLifetime, setShowLifetime] = useState(true)
 
@@ -154,7 +155,7 @@ export default function FriendLedger() {
   }
 
   // Perdoar tudo o que falta: zera a ficha sem mexer em contas. Perdoar o que
-  // te devem conta como gasto teu hoje; ser perdoado conta como ganho.
+  // te devem conta como gasto teu na data da dívida; ser perdoado, como ganho.
   async function handleForgive() {
     const suggestion = suggestedRepayment(balanceOf(entries))
     setConfirmForgive(false)
@@ -176,6 +177,14 @@ export default function FriendLedger() {
     } catch (err) {
       toast.error(t('forgive.failed', { msg: err.message }))
     }
+  }
+
+  // Ao pedir para apagar uma dívida ligada a um registo dividido, vê quantas
+  // partes ele tem para avisar que o registo fica com menos uma.
+  function askDeleteEntry(entry) {
+    setDeleteGroupParts(0)
+    setDeleteTarget(entry)
+    if (entry?.transaction_id) countGroupParts(entry.transaction_id).then(setDeleteGroupParts)
   }
 
   async function handleDeleteEntry() {
@@ -476,7 +485,7 @@ export default function FriendLedger() {
                 friend={friend}
                 viewerId={viewerId}
                 state={states.get(entry.id)}
-                onDelete={setDeleteTarget}
+                onDelete={askDeleteEntry}
                 onChanged={() => load({ silent: true })}
                 onResend={handleResend}
               />
@@ -505,9 +514,11 @@ export default function FriendLedger() {
         open={deleteTarget !== null}
         title={t('mv.deleteQ')}
         message={
-          deleteHasBank
-            ? t('fl.deleteEntryWithTx')
-            : t('mv.deleteMsg')
+          deleteGroupParts > 1
+            ? t('fl.deleteEntryInGroup', { n: deleteGroupParts })
+            : deleteHasBank
+              ? t('fl.deleteEntryWithTx')
+              : t('mv.deleteMsg')
         }
         confirmLabel={t('mv.delete')}
         onCancel={() => setDeleteTarget(null)}

@@ -119,7 +119,9 @@ function TransactionBody({
   const [error, setError] = useState('')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
-  const categoriesForType = categories.filter((c) => c.type === tx.type)
+  // Categorias de empréstimo só aparecem se o registo já estiver numa: um empréstimo
+  // cria-se ligando uma pessoa (partes ou ficha), não escolhendo a categoria.
+  const categoriesForType = categories.filter((c) => c.type === tx.type && (!c.is_lending || c.id === tx.category_id))
   const blocked = linkedEntry && blocksTransactionEdit(linkedEntry)
 
   async function handleSave(e) {
