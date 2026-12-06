@@ -1114,4 +1114,7 @@ export default {
   'ledger.statusForgiven': 'Perdoada',
   'debt.forgiven': 'Dívida de {name} perdoada',
   'sheet.pickAccount': 'Escolhe a conta.',
+  'bal.paidToFriends': 'Pagaste a amigos',
+  'bal.friendsPartial': 'Não consegui ler todas as partes dos amigos: os valores de Emprestado e dos gastos podem estar incompletos. Tenta recarregar.',
+  'fl.deleteFriendForgivenMsg': 'Apaga também o histórico desta pessoa. Atenção: as dívidas que perdoaste a esta pessoa contam nos teus Gastos e deixam de contar se a apagares. Não dá para desfazer.',
 }

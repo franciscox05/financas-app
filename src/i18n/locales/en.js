@@ -1114,4 +1114,7 @@ export default {
   'ledger.statusForgiven': 'Forgiven',
   'debt.forgiven': "{name}'s debt forgiven",
   'sheet.pickAccount': 'Choose the account.',
+  'bal.paidToFriends': 'Paid to friends',
+  'bal.friendsPartial': "Couldn't read all of your friends' parts: the Lent and spending figures may be incomplete. Try reloading.",
+  'fl.deleteFriendForgivenMsg': "This also deletes this person's history. Note: debts you forgave them count in your Spending and will stop counting if you delete them. This can't be undone.",
 }

@@ -98,7 +98,14 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
   }, [kind, prefill])
 
   const type = kind === 'repaid_to_me' ? 'income' : 'expense'
-  const categoryOptions = useMemo(() => categories.filter((c) => c.type === type), [categories, type])
+  // A devolução na conta conta sempre como "Recebido de volta"/"Pagaste a amigos" no Balanço,
+  // por isso só se oferece a categoria de empréstimos (se existir); com uma categoria normal
+  // contava como ganho ou gasto e a ficha e o Balanço deixavam de bater.
+  const categoryOptions = useMemo(() => {
+    const ofType = categories.filter((c) => c.type === type)
+    const lending = ofType.filter((c) => c.is_lending)
+    return lending.length > 0 ? lending : ofType
+  }, [categories, type])
   const giftOptions = useMemo(
     () => categories.filter((c) => c.type === type && !c.is_lending),
     [categories, type],
@@ -380,7 +387,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
               ))}
             </select>
           </div>
-          <div className="min-w-0">
+          <div className={`min-w-0 ${categoryOptions.length <= 1 ? 'hidden' : ''}`}>
             <label htmlFor="repayment-category" className={labelClass}>
               {t('common.category')}
             </label>

@@ -418,6 +418,13 @@ export async function listLedgerLinksForTransactions(transactionIds) {
   return out
 }
 
+// Tipo do movimento a que cada transação de empréstimo está ligada ("paid_for_them",
+// "repaid_to_me", "repaid_to_them"): Map(id da transação -> kind).
+export async function listLendingKinds(transactionIds) {
+  const links = await listLedgerLinksForTransactions(transactionIds)
+  return new Map(links.map((l) => [l.transaction_id, l.kind]))
+}
+
 // Parte dos amigos nas despesas divididas: soma, por transação, dos movimentos "paguei por
 // ele" ligados a ela que contam para o saldo. Map(id da transação -> euros).
 export async function listFriendSharesByTransaction(transactionIds) {

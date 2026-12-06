@@ -543,7 +543,7 @@ export default function FriendLedger() {
       <ConfirmDialog
         open={confirmFriendDelete}
         title={t('fl.deleteFriendQ', { name: friend.name })}
-        message={t('fl.deleteFriendMsg')}
+        message={entries.some((e) => e.is_forgiveness) ? t('fl.deleteFriendForgivenMsg') : t('fl.deleteFriendMsg')}
         confirmLabel={t('fl.deleteFriend')}
         onCancel={() => setConfirmFriendDelete(false)}
         onConfirm={handleDeleteFriend}

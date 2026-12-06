@@ -41,6 +41,8 @@ export function lendingDetail(txs, links, categories) {
   for (const tx of txs ?? []) {
     const txLinks = byTx.get(tx.id) ?? []
     if (lending.has(tx.category_id)) {
+      // Pagar de volta a um amigo não é emprestar (ver monthTotals): fora de "Emprestado".
+      if (tx.lending_kind === 'repaid_to_them') continue
       const direction = tx.type === 'income' ? 'back' : 'out'
       const total = toCents(tx.amount)
       if (txLinks.length === 1) {
