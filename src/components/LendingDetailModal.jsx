@@ -2,7 +2,8 @@ import { ChevronRight, HandCoins, Phone, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { t } from '../i18n'
-import { listFriendsWithBalance, listLedgerLinksForTransactions } from '../lib/friendsDb'
+import { getDebtStatesForTransactions, listFriendsWithBalance, listLedgerLinksForTransactions } from '../lib/friendsDb'
+import DebtChips from './DebtChips'
 import { formatPhoneDisplay } from '../lib/contactMessage'
 import { describeBalance } from '../lib/ledgerMath'
 import { lendingDetail } from '../lib/lendingDetail'
@@ -23,6 +24,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
   const [tab, setTab] = useState(initialTab ?? 'out')
   const [links, setLinks] = useState(null)
   const [friends, setFriends] = useState(new Map())
+  const [debts, setDebts] = useState(new Map())
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -30,13 +32,17 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
     let cancelled = false
     setLinks(null)
     setError('')
+    const ids = (txs ?? []).filter((tx) => !tx.synthetic).map((tx) => tx.id)
     Promise.all([
-      listLedgerLinksForTransactions((txs ?? []).filter((tx) => !tx.synthetic).map((tx) => tx.id)),
+      listLedgerLinksForTransactions(ids),
       listFriendsWithBalance().catch(() => []),
+      // Estado de cada dívida e a que dívidas cada pagamento corresponde (só informação).
+      getDebtStatesForTransactions(ids).catch(() => new Map()),
     ])
-      .then(([l, fs]) => {
+      .then(([l, fs, ds]) => {
         if (cancelled) return
         setLinks(l)
+        setDebts(ds)
         setFriends(new Map(fs.map((f) => [f.id, f])))
       })
       .catch((err) => {
@@ -97,7 +103,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
           ) : (
             <div className="space-y-3">
               {groups.map((g) => (
-                <PersonGroup key={g.friendId ?? 'none'} group={g} friend={friends.get(g.friendId)} onClose={onClose} />
+                <PersonGroup key={g.friendId ?? 'none'} group={g} friend={friends.get(g.friendId)} debts={debts} onClose={onClose} />
               ))}
               <div className="flex items-center justify-between px-1 pt-1 text-[1.0625rem] font-semibold text-label">
                 <span>{t('bal.total')}</span>
@@ -113,7 +119,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
   )
 }
 
-function PersonGroup({ group, friend, onClose }) {
+function PersonGroup({ group, friend, debts, onClose }) {
   const name = friend?.name ?? (group.friendId ? t('lend.someone') : t('lend.noPerson'))
   const state = friend ? describeBalance(friend.balance) : null
 
@@ -176,6 +182,7 @@ function PersonGroup({ group, friend, onClose }) {
                 {item.occurredTime && ` ${item.occurredTime.slice(0, 5)}`}
                 {item.accountName && ` · ${item.accountName}`}
               </p>
+              <DebtChips debts={group.friendId ? debts.get(item.transactionId)?.filter((d) => d.friendId === group.friendId) : undefined} />
             </div>
             <span className="amount shrink-0 text-[0.9375rem] font-medium text-label">
               <Money value={item.amount} />

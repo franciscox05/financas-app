@@ -210,7 +210,6 @@ export default function Balance() {
   const savingsAmount = selectedBucket?.savings ?? 0
   const lentOut = selectedBucket?.lentOut ?? 0
   const lentBack = selectedBucket?.lentBack ?? 0
-  const lentNet = selectedBucket?.lentNet ?? 0
   const paidToFriends = selectedBucket?.paidToFriends ?? 0
 
   // Insight: categorias com gasto este mês >=20% acima da média dos meses anteriores
@@ -413,17 +412,6 @@ export default function Balance() {
               <span className="text-label-2">{t('bal.paidToFriends')}</span>
               <span className="amount font-medium text-label">
                 <Money value={paidToFriends} />
-              </span>
-            </li>
-          )}
-          {/* Só quando ficou algo por receber neste mês. Quando se recebe mais do que
-              se emprestou no mês, são dívidas de meses anteriores a serem pagas, não um
-              excedente (um excedente a sério já entra nos ganhos): não se mostra nada. */}
-          {lentNet > 0 && (
-            <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
-              <span className="text-label-2">{t('bal.toReceive')}</span>
-              <span className="amount font-semibold text-label">
-                <Money value={lentNet} />
               </span>
             </li>
           )}
