@@ -17,6 +17,9 @@ const OPTIONS = [
   { kind: 'paid_for_them', titleKey: 'sheet.paidByMe', hintKey: 'sheet.paidByMeHint' },
   { kind: 'paid_for_me', titleKey: 'sheet.paidForMe', hintKey: 'sheet.paidForMeHint' },
 ]
+// Só com amigos locais: com um amigo ligado o movimento é partilhado e a marca de empréstimo
+// não chega ao outro lado.
+const BORROWED_OPTION = { kind: 'borrowed', titleKey: 'sheet.borrowed', hintKey: 'sheet.borrowedHint' }
 
 // `prefill` (opcional) repete os valores de um movimento contestado.
 export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onStale }) {
@@ -61,10 +64,15 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
     }
   }, [])
 
-  const wantsAccount = kind === 'paid_for_them'
+  const isBorrowed = kind === 'borrowed'
+  const entryKind = isBorrowed ? 'paid_for_me' : kind
+  const options = friend.status === 'connected' ? OPTIONS : [...OPTIONS, BORROWED_OPTION]
+  const wantsAccount = kind === 'paid_for_them' || isBorrowed
   const wantsCategory = kind === 'paid_for_me'
   const spendCategories = categories.filter((c) => c.type === 'expense' && !c.is_lending)
-  const lendingCategoryId = categories.find((c) => c.type === 'expense' && c.is_lending)?.id ?? ''
+  // A transação do dinheiro fica na categoria de empréstimos/devoluções: de gastos se saiu de ti,
+  // de ganhos se entrou (emprestou-me).
+  const lendingCategoryId = categories.find((c) => c.type === (isBorrowed ? 'income' : 'expense') && c.is_lending)?.id ?? ''
   const accountBlocked = wantsAccount && (loadingLists || listsFailed || accounts.length === 0 || !lendingCategoryId)
 
   async function handleSubmit(e) {
@@ -91,7 +99,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
       if (wantsAccount) {
         const created = await createTransaction({
           amount: value,
-          type: 'expense',
+          type: isBorrowed ? 'income' : 'expense',
           accountId,
           categoryId: lendingCategoryId,
           occurredOn: occurredOn || today(),
@@ -102,7 +110,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
 
       const fields = {
         friendId: friend.id,
-        kind,
+        kind: entryKind,
         amount: value,
         note: note.trim(),
         occurredOn: occurredOn || today(),
@@ -126,7 +134,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         }
         toast.success(t('sheet.sentToConfirm', { name: friend.name }))
       } else {
-        await createExpense({ ...fields, categoryId: wantsCategory ? spendCategoryId : undefined })
+        await createExpense({ ...fields, categoryId: wantsCategory ? spendCategoryId : undefined, isLoan: isBorrowed })
         toast.success(t('sheet.expenseSaved'))
       }
       onDone()
@@ -152,7 +160,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
 
       <fieldset className="space-y-2">
         <legend className="sr-only">{t('sheet.whoPaid')}</legend>
-        {OPTIONS.map((opt) => (
+        {options.map((opt) => (
           <label
             key={opt.kind}
             className="flex min-h-14 cursor-pointer items-start gap-3 rounded-control border border-separator px-3 py-2.5 transition-colors duration-150 ease-out has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-accent motion-reduce:transition-none"
@@ -229,7 +237,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
 
       {wantsAccount && (
         <div>
-          <p className={labelClass}>{t('sheet.fromWhichAccount')}</p>
+          <p className={labelClass}>{t(isBorrowed ? 'sheet.intoWhichAccount' : 'sheet.fromWhichAccount')}</p>
           {listsFailed ? (
             <p className="text-sm text-negative">{t('sheet.accountsFailed')}</p>
           ) : !loadingLists && (accounts.length === 0 || !lendingCategoryId) ? (

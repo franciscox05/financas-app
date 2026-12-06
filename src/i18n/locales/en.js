@@ -1158,4 +1158,9 @@ export default {
   'tx.refundOf': 'Refund for {name}: lowers that category’s spending, not counted as income.',
   'tx.refundRow': 'Refund for {name}',
   'tx.notRefund': 'Not a refund (counts as income)',
+  'sheet.borrowed': 'Lent me money',
+  'sheet.borrowedHint': 'You received borrowed money (it goes into one of your accounts). It is not spending or income, and when you pay it back that does not count either.',
+  'sheet.intoWhichAccount': 'Which account did it go into?',
+  'kind.lentToMe': 'lent me',
+  'bal.borrowed': 'Borrowed from friends',
 }

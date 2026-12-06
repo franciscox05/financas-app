@@ -37,7 +37,9 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, categor
   // da ficha é que diz quem deve a quem. "Ele pagou por mim" não mexe no teu
   // dinheiro, por isso fica neutro, sem sinal.
   // Perdão e compensação não mexem em dinheiro nenhum: neutros, sem sinal.
-  const flow = entry.is_forgiveness || entry.settlement === 'offset' ? 0 : (FLOW[entry.kind] ?? 0)
+  // Dinheiro emprestado por um amigo entra numa conta tua (verde, +), ao contrário de uma compra
+  // que ele pagou por ti.
+  const flow = entry.is_forgiveness || entry.settlement === 'offset' ? 0 : entry.is_loan ? 1 : (FLOW[entry.kind] ?? 0)
   const title = entry.note || (KIND_TITLES[entry.kind] ? t(KIND_TITLES[entry.kind]) : t('kind.expense'))
   const value = eur(Math.abs(Number(entry.amount)))
   const formatted = flow > 0 ? `+${value}` : flow < 0 ? `−${value}` : value
@@ -65,7 +67,7 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, categor
             {title}
           </p>
           <p className="text-xs text-label-2">
-            {shortDate(entry.occurred_on)} · {entryLabel(entry.kind)}
+            {shortDate(entry.occurred_on)} · {entry.is_loan ? t('kind.lentToMe') : entryLabel(entry.kind)}
           </p>
           {status.text && <p className={`text-xs ${TONE_CLASS[status.tone] ?? ''}`}>{status.text}</p>}
           {state && !dimmed && (
@@ -94,7 +96,7 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, categor
           )}
         </div>
       </div>
-      {entry.kind === 'paid_for_me' && !dimmed && categories && onSetCategory && (
+      {entry.kind === 'paid_for_me' && !entry.is_loan && !dimmed && categories && onSetCategory && (
         <label className="flex items-center gap-2 text-xs text-label-2">
           <span className="shrink-0">{t('owed.categoryLabel')}</span>
           <select

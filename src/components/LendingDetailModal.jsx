@@ -88,6 +88,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
               { value: 'out', label: t('bal.lent') },
               { value: 'back', label: t('bal.paidBack') },
               ...((detail?.paid?.length ?? 0) > 0 || tab === 'paid' ? [{ value: 'paid', label: t('bal.paidToFriends') }] : []),
+              ...((detail?.borrowed?.length ?? 0) > 0 || tab === 'borrowed' ? [{ value: 'borrowed', label: t('bal.borrowed') }] : []),
             ]}
             value={tab}
             onChange={setTab}

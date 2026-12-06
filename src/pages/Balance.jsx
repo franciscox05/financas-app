@@ -218,6 +218,7 @@ export default function Balance() {
   const lentOut = selectedBucket?.lentOut ?? 0
   const lentBack = selectedBucket?.lentBack ?? 0
   const paidToFriends = selectedBucket?.paidToFriends ?? 0
+  const borrowed = selectedBucket?.borrowed ?? 0
 
   // Insight: categorias com gasto este mês >=20% acima da média dos meses anteriores
   // (até 3, só os que têm movimentos — ver lib/insights.js).
@@ -388,7 +389,7 @@ export default function Balance() {
         </p>
       )}
 
-      {(lentOut > 0 || lentBack > 0 || paidToFriends > 0) && (
+      {(lentOut > 0 || lentBack > 0 || paidToFriends > 0 || borrowed > 0) && (
         <Group
           header={t('bal.loans')}
           list
@@ -414,6 +415,23 @@ export default function Balance() {
               </button>
             </li>
           ))}
+          {borrowed > 0 && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setLendingTab('borrowed')}
+                className="pressable flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="text-label-2">{t('bal.borrowed')}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="amount font-medium text-label">
+                    <Money value={borrowed} />
+                  </span>
+                  <ChevronRight size={17} className="text-label-3" aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          )}
           {paidToFriends > 0 && (
             <li>
               <button

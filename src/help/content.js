@@ -106,6 +106,36 @@ export const HELP = {
         ],
       },
       {
+        heading: 'Um amigo emprestou-te dinheiro',
+        when: 'Um amigo transferiu-te dinheiro para ficares com ele (não pagou uma compra tua).',
+        steps: [
+          'Abre Amigos e toca na pessoa.',
+          'Carrega em "Nova dívida" e escolhe "Emprestou-me dinheiro".',
+          'Escreve o valor, escolhe a conta onde o dinheiro entrou e guarda.',
+        ],
+        example: 'O Rui transferiu-te 100 €. Ficas a dever-lhe 100 €. A conta sobe 100 €, mas não é ganho nem gasto. Quando lhe pagares, escolhes "Pagaste a um amigo a quem devias" no Registo: também não conta como gasto.',
+        notes: [
+          'No Balanço aparece em "Emprestaram-te" e, quando pagas, em "Pagaste a amigos".',
+          'Se o amigo pagou uma compra tua (um jantar, um bilhete), usa antes "Pagou por mim", que conta como gasto teu quando lhe pagares.',
+          'Só está disponível para amigos que ainda não estão ligados a uma conta Stingy.',
+        ],
+      },
+      {
+        heading: 'Uma loja devolveu-te o dinheiro de uma compra',
+        when: 'Compraste uma peça, devolveste-a e a loja reembolsou-te (o dinheiro voltou à conta).',
+        steps: [
+          'No Registo, escolhe Ganho e escreve o valor que te devolveram.',
+          'Carrega em "É o reembolso de uma compra?".',
+          'Em "Reembolso de que gasto?" escolhe a categoria da compra (por exemplo Vestuário). Carrega em Registar.',
+        ],
+        example: 'Compraste uma camisola de 40 € em janeiro e devolveram-te os 40 € em fevereiro. Em fevereiro o gasto de Vestuário desce 40 €. O saldo do mês sobe 40 € e os Ganhos não mudam.',
+        notes: [
+          'O reembolso não conta como ganho: só desce o gasto da categoria, no mês em que o dinheiro entra. Em janeiro o gasto da camisola continua lá.',
+          'Não uses "Devoluções" para isto: essa categoria é só para o dinheiro que amigos te devolvem.',
+          'Um reembolso que já registaste como ganho: abre-o na lista, escolhe a categoria em "Reembolso de que gasto?" e guarda.',
+        ],
+      },
+      {
         heading: 'Mover dinheiro entre as tuas contas',
         when: 'Levantar dinheiro, pôr na poupança, investir.',
         steps: [
@@ -283,6 +313,36 @@ export const HELP = {
           'You can also record it from Record: on Income, "Did a friend pay you a debt?" (or, on Expense, "Did you pay a friend you owed?"). Pick the person and the same sheet opens.',
           'When a friend pays something for you ("Paid for me"), that spending counts in your Expenses only on the day you pay them back, in the category you chose. If they forgive the debt, it doesn’t count.',
           'If you forgive what you’re owed ("Forgive debt" on their page), it counts as your expense on the day the debt was recorded.',
+        ],
+      },
+      {
+        heading: 'A friend lent you money',
+        when: 'A friend sent you money for you to keep (they did not pay for something of yours).',
+        steps: [
+          'Open Friends and tap the person.',
+          'Tap "New debt" and choose "Lent me money".',
+          'Enter the amount, pick the account it went into and save.',
+        ],
+        example: 'Rui sent you €100. You owe him €100. The account goes up €100, but it is not income or spending. When you pay him back, choose "Did you pay a friend you owed?" on Record: that does not count as spending either.',
+        notes: [
+          'On the Overview it shows as "Borrowed from friends" and, when you pay, as "Paid to friends".',
+          'If the friend paid for something of yours (a dinner, a ticket), use "Paid for me" instead: it counts as your spending when you pay them back.',
+          'Only available for friends not yet linked to a Stingy account.',
+        ],
+      },
+      {
+        heading: 'A shop refunded you for a purchase',
+        when: 'You bought something, returned it and the shop gave your money back.',
+        steps: [
+          'On Record, choose Income and enter the amount you got back.',
+          'Tap "Is it a refund for a purchase?".',
+          'Under "Refund of which spending?" pick the category of the purchase (for example Clothing). Tap Record.',
+        ],
+        example: 'You bought a €40 sweater in January and got €40 back in February. In February the Clothing spending drops by €40. The month balance goes up €40 and Income doesn’t change.',
+        notes: [
+          'A refund doesn’t count as income: it only lowers that category’s spending, in the month the money comes in. January still shows the sweater.',
+          'Don’t use "Repayments" for this: that category is only for money friends pay back.',
+          'A refund you already recorded as income: open it in the list, pick the category under "Refund of which spending?" and save.',
         ],
       },
       {

@@ -41,7 +41,7 @@ test('sem categorias marcadas nada muda (antes da migração)', () => {
 })
 
 test('lista vazia', () => {
-  assert.deepEqual(monthTotals([], cats), { income: 0, expense: 0, savings: 0, lentOut: 0, lentBack: 0, lentNet: 0, paidToFriends: 0 })
+  assert.deepEqual(monthTotals([], cats), { income: 0, expense: 0, savings: 0, lentOut: 0, lentBack: 0, lentNet: 0, paidToFriends: 0, borrowed: 0 })
 })
 
 test('divisão com amigo: só a tua parte é gasto; a do amigo conta como emprestada', () => {
@@ -104,4 +104,20 @@ test('monthTotals: pagar de volta a um amigo não conta como emprestado', () => 
   assert.equal(t.lentOut, 10)
   assert.equal(t.paidToFriends, 4)
   assert.equal(t.lentNet, 10)
+})
+
+test('monthTotals: dinheiro que um amigo emprestou não é ganho nem recebido de volta', async () => {
+  const { applyLendingKinds } = await import('./monthTotals.js')
+  const cats2 = [{ id: 'dev', is_lending: true }]
+  const txs = applyLendingKinds(
+    [
+      { id: 'a', type: 'income', amount: 100, category_id: 'dev' },
+      { id: 'b', type: 'income', amount: 30, category_id: 'dev' },
+    ],
+    new Map([['a', 'paid_for_me'], ['b', 'repaid_to_me']]),
+  )
+  const t = monthTotals(txs, cats2)
+  assert.equal(t.income, 0)
+  assert.equal(t.borrowed, 100)
+  assert.equal(t.lentBack, 30)
 })

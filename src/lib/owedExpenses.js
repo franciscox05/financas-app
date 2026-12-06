@@ -21,6 +21,8 @@ export function owedPaymentSlices(entries) {
     onConsume: (e, item, used) => {
       const other = item.entry
       if (e.is_forgiveness || other.is_forgiveness) return
+      // Dinheiro que um amigo te emprestou (não pagou uma compra tua) não é consumo.
+      if ((e.kind === 'paid_for_me' && e.is_loan) || (other.kind === 'paid_for_me' && other.is_loan)) return
       let debt
       let paidOn
       if (e.kind === 'repaid_to_them' && other.kind === 'paid_for_me') {

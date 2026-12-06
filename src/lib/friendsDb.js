@@ -150,8 +150,10 @@ async function insertEntry(fields) {
   return data
 }
 
-export async function createExpense({ friendId, kind, amount, note, occurredOn, dueOn, transactionId, categoryId }) {
+export async function createExpense({ friendId, kind, amount, note, occurredOn, dueOn, transactionId, categoryId, isLoan = false }) {
   return insertEntry({
+    // Dinheiro que um amigo te emprestou (não é consumo teu): ver migração 20261206050000.
+    ...(isLoan && kind === 'paid_for_me' ? { is_loan: true } : {}),
     // Categoria só nos "ele pagou por mim" (é o teu gasto); nos outros não existe.
     ...(categoryId && kind === 'paid_for_me' ? { category_id: categoryId } : {}),
     friend_id: friendId,
@@ -275,7 +277,7 @@ export async function listOwedExpensesInRange({ from, to }) {
   )
   if (!owed.length) return []
   const friendIds = [...new Set(owed.map((e) => e.friend_id))]
-  const data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, category_id, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
+  const data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, category_id, is_loan, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
   const out = []
   for (const id of friendIds) {
     out.push(...owedPaymentSlices(data.filter((e) => e.friend_id === id && entryCounts(e))))
@@ -385,7 +387,7 @@ export async function getLedgerEntriesForTransactions(transactionIds) {
 
   const { data, error } = await supabase
     .from('ledger_entries')
-    .select('transaction_id, friend_id, status, mirror_id, kind')
+    .select('transaction_id, friend_id, status, mirror_id, kind, is_loan')
     .in('transaction_id', ids)
   if (error) throw error
   if (data.length === 0) return new Map()
@@ -419,7 +421,7 @@ export async function getDebtStatesForTransactions(transactionIds) {
 
   const friendIds = [...new Set(links.map((l) => l.friend_id))]
   const [all, { data: friends, error: friendsError }] = await Promise.all([
-    listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, transaction_id, status, occurred_on, created_at, is_forgiveness, target_entry_id, user_id, created_by, cancel_requested_by'),
+    listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, transaction_id, status, occurred_on, created_at, is_forgiveness, is_loan, target_entry_id, user_id, created_by, cancel_requested_by'),
     supabase.from('friends').select('id, name').in('id', friendIds),
   ])
   if (friendsError) throw friendsError

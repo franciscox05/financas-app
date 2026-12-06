@@ -1158,4 +1158,9 @@ export default {
   'tx.refundOf': 'Reembolso de {name}: desce o gasto dessa categoria, não conta como ganho.',
   'tx.refundRow': 'Reembolso de {name}',
   'tx.notRefund': 'Não é um reembolso (conta como ganho)',
+  'sheet.borrowed': 'Emprestou-me dinheiro',
+  'sheet.borrowedHint': 'Recebeste dinheiro emprestado (entra numa conta tua). Não é gasto nem ganho, e quando lho devolveres também não conta.',
+  'sheet.intoWhichAccount': 'Entrou em que conta?',
+  'kind.lentToMe': 'emprestou-me',
+  'bal.borrowed': 'Emprestaram-te',
 }

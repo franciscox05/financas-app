@@ -131,7 +131,10 @@ function TransactionBody({
   const categoriesForType = categories.filter((c) => c.type === tx.type && (!c.is_lending || c.id === tx.category_id))
   // Uma devolução de um amigo fica sempre em empréstimos/devoluções (a base de dados também o
   // exige): noutra categoria contava como ganho/gasto e a ficha deixava de bater com o Balanço.
-  const categoryLocked = Boolean(linkedEntry && (linkedEntry.kind === 'repaid_to_me' || linkedEntry.kind === 'repaid_to_them'))
+  const categoryLocked = Boolean(
+    linkedEntry &&
+      (linkedEntry.kind === 'repaid_to_me' || linkedEntry.kind === 'repaid_to_them' || (linkedEntry.kind === 'paid_for_me' && linkedEntry.is_loan)),
+  )
   const blocked = linkedEntry && blocksTransactionEdit(linkedEntry)
 
   async function handleSave(e) {

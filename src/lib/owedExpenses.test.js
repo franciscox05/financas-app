@@ -103,3 +103,21 @@ test('invariante: a soma das fatias nunca passa do que ele pagou por mim (2000 h
     assert.ok(counted <= consumed, `contou mais (${counted}) do que o consumido (${consumed}) na história ${run}`)
   }
 })
+
+test('dinheiro que um amigo me emprestou nunca é consumo, nem quando lho devolvo', () => {
+  const entries = [
+    { id: 'l', kind: 'paid_for_me', is_loan: true, amount: 100, occurred_on: '2026-01-10', created_at: '1' },
+    { id: 'p', kind: 'repaid_to_them', amount: 100, occurred_on: '2026-03-10', created_at: '2' },
+  ]
+  assert.deepEqual(owedPaymentSlices(entries), [])
+})
+
+test('emprestou-me e ele também pagou uma compra: só a compra conta', () => {
+  const entries = [
+    { id: 'l', kind: 'paid_for_me', is_loan: true, amount: 100, occurred_on: '2026-01-10', created_at: '1' },
+    { id: 'c', kind: 'paid_for_me', amount: 20, note: 'bilhete', occurred_on: '2026-01-12', created_at: '2' },
+    { id: 'p', kind: 'repaid_to_them', amount: 120, occurred_on: '2026-03-10', created_at: '3' },
+  ]
+  const s = owedPaymentSlices(entries)
+  assert.deepEqual(s.map((x) => [x.note, x.amount]), [['bilhete', 20]])
+})

@@ -41,7 +41,7 @@ test('lendingDetail: agrupa por pessoa e bate com os totais do mês', () => {
 })
 
 test('lendingDetail: sem movimentos devolve listas vazias', () => {
-  assert.deepEqual(lendingDetail([], [], cats), { out: [], back: [], paid: [] })
+  assert.deepEqual(lendingDetail([], [], cats), { out: [], back: [], paid: [], borrowed: [] })
 })
 
 test('lendingDetail: o que pagas a amigos aparece à parte e bate com paidToFriends', async () => {

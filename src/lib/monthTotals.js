@@ -22,6 +22,7 @@ export function monthTotals(txs, categories = []) {
   let lentBack = 0
   let forgivenOut = 0
   let paidToFriends = 0
+  let borrowed = 0
   for (const tx of txs ?? []) {
     const cents = toCents(tx.amount)
     const isLending = lending.has(tx.category_id)
@@ -29,8 +30,12 @@ export function monthTotals(txs, categories = []) {
     // como emprestada, porque o amigo ainda a deve (ou já a devolveu).
     if (tx.friend_share) lentOut += toCents(tx.friend_share)
     if (tx.type === 'income') {
-      if (isLending) lentBack += cents
-      else income += cents
+      // Dinheiro que um amigo te emprestou (tx ligada a "ele pagou por mim" com a marca de
+      // empréstimo): nem ganho nem "recebido de volta", vai à parte em `borrowed`.
+      if (isLending) {
+        if (tx.lending_kind === 'paid_for_me') borrowed += cents
+        else lentBack += cents
+      } else income += cents
     } else {
       // Pagar de volta a um amigo (tx ligada a "devolvi-lhe") é saldar uma dívida tua,
       // não emprestar: vai à parte, em `paidToFriends`.
@@ -53,6 +58,7 @@ export function monthTotals(txs, categories = []) {
     lentOut: lentOut / 100,
     lentBack: lentBack / 100,
     paidToFriends: paidToFriends / 100,
+    borrowed: borrowed / 100,
     lentNet: (lentOut - lentBack - forgivenOut) / 100,
   }
 }
