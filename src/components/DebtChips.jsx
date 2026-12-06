@@ -23,7 +23,8 @@ export default function DebtChips({ debts, className = '' }) {
         const mine = d.kind === 'paid_for_them'
         const name = d.friendName
         let text
-        if (d.settled) text = mine ? t('debt.paid', { name }) : t('debt.youPaid', { name })
+        if (d.settled && d.forgiven >= d.amount) text = t('debt.forgiven', { name })
+        else if (d.settled) text = mine ? t('debt.paid', { name }) : t('debt.youPaid', { name })
         else if (mine && d.left < d.amount) text = t('debt.owesPartial', { name, value: eur(d.left), paid: eur(d.amount - d.left) })
         else text = mine ? t('debt.owes', { name, value: eur(d.left) }) : t('debt.youOwe', { name, value: eur(d.left) })
         const tone = d.settled ? 'text-positive' : 'text-warning'

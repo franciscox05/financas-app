@@ -522,7 +522,7 @@ export default {
   'sheet.whoPaid': 'Quem pagou',
   'sheet.expensePlaceholder': 'Ex: Bilhete do cinema',
   'sheet.fromWhichAccount': 'Saiu de que conta?',
-  'sheet.needAccount': 'Precisas de ter pelo menos uma conta e uma categoria de gastos. Cria-as em Gestão primeiro.',
+  'sheet.needAccount': 'Precisas de ter pelo menos uma conta e uma categoria de empréstimos. Cria-as em Gestão primeiro.',
   'sheet.dueDate': 'Para quando? (opcional)',
   'sheet.setDue': 'Definir prazo',
   'sheet.sendToConfirm': 'Enviar para confirmar',
@@ -1110,4 +1110,8 @@ export default {
   'debt.paysOut': 'Pagaste a {name}: {what}',
   'debt.aDebt': 'dívida',
   'fl.deleteEntryInGroup': 'Este movimento deixa de contar no saldo. É uma parte de um registo dividido ({n} partes): apaga também essa parte, e o registo fica com menos uma e com o total mais baixo.',
+  'gap.forgiveHintShared': 'Ficam quites. Com um amigo ligado, a diferença não entra nas contas.',
+  'ledger.statusForgiven': 'Perdoada',
+  'debt.forgiven': 'Dívida de {name} perdoada',
+  'sheet.pickAccount': 'Escolhe a conta.',
 }

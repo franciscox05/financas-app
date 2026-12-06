@@ -72,7 +72,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
       return
     }
     if (wantsAccount && (accountBlocked || !accountId)) {
-      setError(listsFailed ? t('sheet.accountsFailed') : !loadingLists && !lendingCategoryId ? t('parts.err.noLending') : t('sheet.pickAccountCategory'))
+      setError(listsFailed ? t('sheet.accountsFailed') : !loadingLists && !lendingCategoryId ? t('parts.err.noLending') : t('sheet.pickAccount'))
       return
     }
     setSaving(true)

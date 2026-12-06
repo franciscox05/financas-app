@@ -102,7 +102,9 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
       if (accountId !== tx.account_id) shared.account_id = accountId
       if (occurredOn !== tx.occurred_on) shared.occurred_on = occurredOn
       if (occurredTime !== before) shared.occurred_time = occurredTime || null
-      const keptIds = parts.filter((p) => p.id).map((p) => p.id)
+      // Só as partes que ficaram no mesmo sítio (as trocadas por uma de pessoa foram apagadas).
+      const removed = new Set(parts.filter((p) => p.id && p.friendId && !p.locked).map((p) => p.id))
+      const keptIds = parts.filter((p) => p.id && !removed.has(p.id)).map((p) => p.id)
       if (keptIds.length > 0 && Object.keys(shared).length > 0) await updateTransactionsBulk(keptIds, shared)
       toast.success(parts.length > 1 ? t('parts.saved', { n: parts.length }) : t('parts.joined'))
       onSaved()

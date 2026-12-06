@@ -522,7 +522,7 @@ export default {
   'sheet.whoPaid': 'Who paid',
   'sheet.expensePlaceholder': 'E.g. Cinema ticket',
   'sheet.fromWhichAccount': 'Which account did it come from?',
-  'sheet.needAccount': 'You need at least one account and one expense category. Create them in Manage first.',
+  'sheet.needAccount': 'You need at least one account and a loans category. Create them in Manage first.',
   'sheet.dueDate': 'Due by? (optional)',
   'sheet.setDue': 'Set a due date',
   'sheet.sendToConfirm': 'Send to confirm',
@@ -1110,4 +1110,8 @@ export default {
   'debt.paysOut': 'You paid {name}: {what}',
   'debt.aDebt': "debt",
   'fl.deleteEntryInGroup': "This entry stops counting in the balance. It's one part of a split entry ({n} parts): that part is deleted too, and the entry ends up with one fewer part and a lower total.",
+  'gap.forgiveHintShared': "You're settled. With a linked friend, the difference doesn't count in your accounts.",
+  'ledger.statusForgiven': 'Forgiven',
+  'debt.forgiven': "{name}'s debt forgiven",
+  'sheet.pickAccount': 'Choose the account.',
 }

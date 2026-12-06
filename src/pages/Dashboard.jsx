@@ -75,7 +75,7 @@ export default function Dashboard() {
         to: toIsoDate(addMonths(monthStart(new Date()), 1)),
       })
       setMonthSummary(
-        monthTotals([...applyFriendShares(monthTxs, shares, totalsCats), ...forgivenessAsTransactions(monthForgiven)], totalsCats),
+        monthTotals([...applyFriendShares(monthTxs, shares, totalsCats), ...(splitFriendShares() ? forgivenessAsTransactions(monthForgiven) : [])], totalsCats),
       )
       // Primeiros passos: só precisa de saber se já há orçamento (falha = não mostra o passo).
       const budgets = await listBudgets().catch(() => null)
@@ -89,7 +89,7 @@ export default function Dashboard() {
           const prevTxs = await listTransactionsInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
           const prevShares = await sharesFor(prevTxs)
           const prevForgiven = await listForgivenessInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
-          const prevAdjusted = [...applyFriendShares(prevTxs, prevShares, totalsCats), ...forgivenessAsTransactions(prevForgiven)]
+          const prevAdjusted = [...applyFriendShares(prevTxs, prevShares, totalsCats), ...(splitFriendShares() ? forgivenessAsTransactions(prevForgiven) : [])]
           const totals = monthTotals(prevAdjusted, totalsCats)
           setRecap(
             shouldShowRecap({ day: now.getDate(), income: totals.income, expense: totals.expense })

@@ -45,7 +45,7 @@ export function forgivenessByDebtDate(entries) {
       if (e.is_forgiveness) {
         // Só dívidas verdadeiras têm data própria; um adiantamento sobrado usa a do perdão.
         const isDebt = other[0].entry.kind === 'paid_for_them' || other[0].entry.kind === 'paid_for_me'
-        out.push({ id: `${e.id}:${other[0].entry.id}`, kind: e.kind, amount: used / 100, note: e.note, occurred_on: isDebt ? other[0].entry.occurred_on : e.occurred_on })
+        out.push({ id: `${e.id}:${other[0].entry.id}`, debtId: isDebt ? other[0].entry.id : null, kind: e.kind, amount: used / 100, note: e.note, occurred_on: isDebt ? other[0].entry.occurred_on : e.occurred_on })
       }
       other[0].left -= used
       rest -= used

@@ -66,6 +66,7 @@ export default function FriendLedger() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [confirmForgive, setConfirmForgive] = useState(false)
   const [deleteGroupParts, setDeleteGroupParts] = useState(0)
+  const deleteAskRef = useRef(null)
   const [confirmFriendDelete, setConfirmFriendDelete] = useState(false)
   const [showLifetime, setShowLifetime] = useState(true)
 
@@ -184,8 +185,14 @@ export default function FriendLedger() {
   // partes ele tem para avisar que o registo fica com menos uma.
   function askDeleteEntry(entry) {
     setDeleteGroupParts(0)
+    deleteAskRef.current = entry?.id
     setDeleteTarget(entry)
-    if (entry?.transaction_id) countGroupParts(entry.transaction_id).then(setDeleteGroupParts)
+    if (entry?.transaction_id) {
+      countGroupParts(entry.transaction_id, entry.amount).then((n) => {
+        // Ignora respostas de um pedido de apagar anterior.
+        if (deleteAskRef.current === entry.id) setDeleteGroupParts(n)
+      })
+    }
   }
 
   async function handleDeleteEntry() {

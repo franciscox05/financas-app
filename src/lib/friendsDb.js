@@ -161,19 +161,6 @@ export async function createExpense({ friendId, kind, amount, note, occurredOn, 
   })
 }
 
-// Movimento ligado a uma transação já criada (registo rápido com amigo).
-export async function createLinkedEntry({ friendId, kind, amount, note, occurredOn, settlement, transactionId }) {
-  return insertEntry({
-    friend_id: friendId,
-    kind,
-    amount,
-    note: note || null,
-    occurred_on: occurredOn,
-    settlement: settlement || null,
-    transaction_id: transactionId,
-  })
-}
-
 // Devolução via banco: cria primeiro a transação na conta e só depois o
 // movimento que a referencia; se o movimento falhar apaga a transação, para
 // não ficar dinheiro "movido" na conta sem registo no conta-corrente
@@ -229,6 +216,23 @@ export async function createRepayment({
   }
 }
 
+// Todos os movimentos dos amigos dados, página a página: o servidor devolve no
+// máximo 1000 linhas por pedido e um corte calado estragava a ordem das dívidas.
+async function listAllEntriesOf(friendIds, columns) {
+  const out = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('ledger_entries')
+      .select(columns)
+      .in('friend_id', friendIds)
+      .order('id')
+      .range(from, from + 999)
+    if (error) throw error
+    out.push(...data)
+    if (data.length < 1000) return out
+  }
+}
+
 // Dívidas perdoadas cujo registo da dívida cai em [from, to) (datas ISO): contam
 // nos totais desse mês como gasto (perdoaste) ou ganho (perdoaram-te), no dia
 // da dívida (lib/forgiveness.js). Falhar (ex.: sem a coluna) devolve vazio,
@@ -241,11 +245,12 @@ export async function listForgivenessInRange({ from, to }) {
   if (error || !forgiven?.length) return []
   const friendIds = [...new Set(forgiven.filter(entryCounts).map((e) => e.friend_id))]
   if (friendIds.length === 0) return []
-  const { data, error: allError } = await supabase
-    .from('ledger_entries')
-    .select('id, friend_id, kind, amount, note, occurred_on, created_at, is_forgiveness, status, user_id, created_by, cancel_requested_by')
-    .in('friend_id', friendIds)
-  if (allError) return []
+  let data
+  try {
+    data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, is_forgiveness, status, user_id, created_by, cancel_requested_by')
+  } catch {
+    return []
+  }
   const out = []
   for (const id of friendIds) {
     out.push(...forgivenessByDebtDate(data.filter((e) => e.friend_id === id && entryCounts(e))))
@@ -255,10 +260,12 @@ export async function listForgivenessInRange({ from, to }) {
 
 // Quantas partes tem o registo dividido a que a transação pertence (0 se não
 // for parte de nenhum), para avisar antes de apagar uma dívida na ficha do amigo.
-export async function countGroupParts(transactionId) {
+export async function countGroupParts(transactionId, entryAmount) {
   if (!transactionId) return 0
-  const { data: tx, error } = await supabase.from('transactions').select('group_id').eq('id', transactionId).maybeSingle()
+  const { data: tx, error } = await supabase.from('transactions').select('group_id, amount').eq('id', transactionId).maybeSingle()
   if (error || !tx?.group_id) return 0
+  // A ficha só apaga a transação se o valor for igual ao do movimento (deleteEntry).
+  if (Math.round(Number(tx.amount) * 100) !== Math.round(Number(entryAmount) * 100)) return 0
   const { count, error: countError } = await supabase
     .from('transactions')
     .select('id', { count: 'exact', head: true })
@@ -315,14 +322,6 @@ export async function deleteEntry(entry) {
   if (error) throw error
 }
 
-// Rollback de uma entrada local (amigo não ligado) criada a meio de um gasto
-// dividido por várias pessoas que falhou a meio — delete direto pelo id, sem
-// mexer em nenhuma transação (essa é apagada à parte, é partilhada por todos).
-export async function deleteLocalEntryById(id) {
-  const { error } = await supabase.from('ledger_entries').delete().eq('id', id)
-  if (error) throw error
-}
-
 // Movimento (de um amigo) ligado a uma transação, se existir — para avisar antes de
 // editar/apagar a transação em Registo que isso também mexe no conta-corrente.
 export async function getLedgerEntryForTransaction(transactionId) {
@@ -370,14 +369,10 @@ export async function getDebtStatesForTransactions(transactionIds) {
   if (links.length === 0) return new Map()
 
   const friendIds = [...new Set(links.map((l) => l.friend_id))]
-  const [{ data: all, error: allError }, { data: friends, error: friendsError }] = await Promise.all([
-    supabase
-      .from('ledger_entries')
-      .select('id, friend_id, kind, amount, note, transaction_id, status, occurred_on, created_at, user_id, created_by, cancel_requested_by')
-      .in('friend_id', friendIds),
+  const [all, { data: friends, error: friendsError }] = await Promise.all([
+    listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, transaction_id, status, occurred_on, created_at, is_forgiveness, user_id, created_by, cancel_requested_by'),
     supabase.from('friends').select('id, name').in('id', friendIds),
   ])
-  if (allError) throw allError
   if (friendsError) throw friendsError
   const names = new Map(friends.map((f) => [f.id, f.name]))
   const statesByFriend = new Map(
@@ -399,7 +394,7 @@ export async function getDebtStatesForTransactions(transactionIds) {
     } else {
       const state = statesByFriend.get(l.friend_id)?.get(l.id)
       if (!state) continue
-      list.push({ friendId: l.friend_id, friendName, kind: l.kind, amount: state.total, left: state.left, settled: state.settled })
+      list.push({ friendId: l.friend_id, friendName, kind: l.kind, amount: state.total, left: state.left, settled: state.settled, forgiven: state.forgiven })
     }
     out.set(l.transaction_id, list)
   }

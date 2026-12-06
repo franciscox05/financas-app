@@ -17,6 +17,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
   const [newFriendFor, setNewFriendFor] = useState(null)
   const [newFriendName, setNewFriendName] = useState('')
   const [newFriendError, setNewFriendError] = useState('')
+  const [creatingFriend, setCreatingFriend] = useState(false)
   const own = categories.filter((c) => c.type === type && !c.is_lending)
   const left = remainingCents(totalCents, parts)
 
@@ -25,6 +26,8 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
   }
 
   async function createFriendFor(key) {
+    if (creatingFriend) return
+    setCreatingFriend(true)
     try {
       const created = await onCreateFriend(newFriendName.trim())
       update(key, { friendId: created.id, categoryId: '' })
@@ -33,6 +36,8 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
       setNewFriendError('')
     } catch (err) {
       setNewFriendError(errorText(err))
+    } finally {
+      setCreatingFriend(false)
     }
   }
 
@@ -50,7 +55,9 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
   // sobram ficam na primeira (que costuma ser a tua).
   function splitEqually() {
     const free = parts.filter((p) => !p.locked)
-    const lockedTotal = parts.reduce((sum, p) => sum + (p.locked ? toCents(p.amount) : p.lockedCents || 0), 0)
+    // Só as partes presas ficam fora; o que está preso a amigos dentro de uma parte
+    // livre faz parte do valor dela (e desconta-se uma vez, mais abaixo).
+    const lockedTotal = parts.reduce((sum, p) => sum + (p.locked ? toCents(p.amount) : 0), 0)
     const pool = totalCents - lockedTotal
     if (free.length === 0 || pool <= 0) return
     const each = Math.floor(pool / free.length)
@@ -155,7 +162,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
                     />
                     <button
                       type="button"
-                      disabled={!newFriendName.trim()}
+                      disabled={!newFriendName.trim() || creatingFriend}
                       onClick={() => createFriendFor(p.key)}
                       className="min-h-11 shrink-0 rounded-control bg-accent-fill px-3 text-[0.8125rem] font-semibold text-white disabled:opacity-40"
                     >

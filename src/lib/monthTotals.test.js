@@ -74,3 +74,17 @@ test('parte do amigo nunca passa do valor da transação nem mexe em empréstimo
   assert.equal(out[1].amount, 30)
   assert.equal(monthTotals(out, cats).lentOut, 33)
 })
+
+test('monthTotals: dívida perdoada é gasto e deixa de estar por receber', () => {
+  const cats = [{ id: 'L', is_lending: true }]
+  const t = monthTotals(
+    [
+      { type: 'expense', amount: 10, category_id: 'L' },
+      { id: 'forgive-1', is_forgiveness: true, type: 'expense', amount: 4, category_id: null },
+    ],
+    cats,
+  )
+  assert.equal(t.expense, 4)
+  assert.equal(t.lentOut, 10)
+  assert.equal(t.lentNet, 6)
+})

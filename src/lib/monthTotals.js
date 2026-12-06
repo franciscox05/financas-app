@@ -20,6 +20,7 @@ export function monthTotals(txs, categories = []) {
   let savingsAmount = 0
   let lentOut = 0
   let lentBack = 0
+  let forgivenOut = 0
   for (const tx of txs ?? []) {
     const cents = toCents(tx.amount)
     const isLending = lending.has(tx.category_id)
@@ -32,6 +33,9 @@ export function monthTotals(txs, categories = []) {
     } else {
       if (isLending) lentOut += cents
       else {
+        // Dívida perdoada (lib/forgiveness.js): já saiu como empréstimo e agora é gasto;
+        // deixa de estar "por receber".
+        if (tx.is_forgiveness) forgivenOut += cents
         expense += cents
         if (savings.has(tx.category_id)) savingsAmount += cents
       }
@@ -43,7 +47,7 @@ export function monthTotals(txs, categories = []) {
     savings: savingsAmount / 100,
     lentOut: lentOut / 100,
     lentBack: lentBack / 100,
-    lentNet: (lentOut - lentBack) / 100,
+    lentNet: (lentOut - lentBack - forgivenOut) / 100,
   }
 }
 

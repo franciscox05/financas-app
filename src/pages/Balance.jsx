@@ -149,7 +149,7 @@ export default function Balance() {
           byMonth.set(monthKey(d), { date: d, txs: [] })
         }
         // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
-        for (const tx of [...applyFriendShares(txs, shares, cats), ...forgivenessAsTransactions(forgiven)]) {
+        for (const tx of [...applyFriendShares(txs, shares, cats), ...(splitFriendShares() ? forgivenessAsTransactions(forgiven) : [])]) {
           const d = new Date(`${tx.occurred_on}T00:00:00`)
           const bucket = byMonth.get(monthKey(d))
           if (!bucket) continue

@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js'
+import { forgivenessByDebtDate } from './forgiveness.js'
 // Valores em cêntimos para evitar erros de vírgula flutuante (0.1 + 0.2 = 0.3).
 // Saldo positivo = o amigo deve-me; negativo = eu devo-lhe.
 const cents = (value) => Math.round(Number(value) * 100)
@@ -146,12 +147,18 @@ export function openItems(entries) {
 export function entryStates(entries) {
   const { owesMe, iOwe } = openItems(entries)
   const leftById = new Map([...owesMe, ...iOwe].map((i) => [i.entry.id, cents(i.left)]))
+  // Parte de cada dívida que foi perdoada (e não paga): "Perdoada" em vez de "Pago".
+  const forgivenById = new Map()
+  for (const f of forgivenessByDebtDate(entries.filter(entryCounts))) {
+    if (f.debtId) forgivenById.set(f.debtId, (forgivenById.get(f.debtId) ?? 0) + cents(f.amount))
+  }
   const out = new Map()
   for (const e of entries.filter(entryCounts)) {
     if (e.kind !== 'paid_for_them' && e.kind !== 'paid_for_me') continue
     const total = cents(e.amount)
     const left = Math.min(total, leftById.get(e.id) ?? 0)
-    out.set(e.id, { total: total / 100, left: left / 100, paid: (total - left) / 100, settled: left === 0 })
+    const forgiven = Math.min(total - left, forgivenById.get(e.id) ?? 0)
+    out.set(e.id, { total: total / 100, left: left / 100, paid: (total - left - forgiven) / 100, forgiven: forgiven / 100, settled: left === 0 })
   }
   return out
 }

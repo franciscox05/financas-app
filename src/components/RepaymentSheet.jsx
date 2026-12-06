@@ -206,7 +206,8 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         }
       } else if (giftNow || forgiveNow) {
         // Sem conta (acerto noutra coisa) ou dívida perdoada: só zera a ficha do
-        // amigo, não mexe em nenhuma conta nem nos totais do mês.
+        // amigo, não mexe em nenhuma conta. Perdoar (amigo local) conta nos totais
+        // do mês (isForgiveness); a oferta já criou o seu ganho/gasto acima.
         const forgive = forgivenessEntry(kind, balance, parsed)
         if (forgive) {
           const forgiveFields = {
@@ -325,7 +326,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
             onChange={(v) => setGapChoice((g) => ({ ...g, short: v }))}
             options={[
               { value: 'owe', title: t('gap.shortOwe', { value: eur(short) }), hint: t('gap.oweHint') },
-              { value: 'forgive', title: t('sheet.forgive'), hint: t('gap.forgiveHint') },
+              { value: 'forgive', title: t('sheet.forgive'), hint: t(shared ? 'gap.forgiveHintShared' : 'gap.forgiveHint') },
             ]}
           />
         )}

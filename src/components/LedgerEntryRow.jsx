@@ -36,7 +36,8 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, onDelet
   // o que te entra é verde (+), o que sai de ti é vermelho (−). O saldo no topo
   // da ficha é que diz quem deve a quem. "Ele pagou por mim" não mexe no teu
   // dinheiro, por isso fica neutro, sem sinal.
-  const flow = FLOW[entry.kind] ?? 0
+  // Perdão e compensação não mexem em dinheiro nenhum: neutros, sem sinal.
+  const flow = entry.is_forgiveness || entry.settlement === 'offset' ? 0 : (FLOW[entry.kind] ?? 0)
   const title = entry.note || (KIND_TITLES[entry.kind] ? t(KIND_TITLES[entry.kind]) : t('kind.expense'))
   const value = eur(Math.abs(Number(entry.amount)))
   const formatted = flow > 0 ? `+${value}` : flow < 0 ? `−${value}` : value
@@ -70,7 +71,7 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, onDelet
           {state && !dimmed && (
             <p className={`text-xs font-medium ${state.settled ? 'text-positive' : 'text-warning'}`}>
               {state.settled
-                ? t('ledger.statusPaid')
+                ? state.forgiven >= state.total ? t('ledger.statusForgiven') : t('ledger.statusPaid')
                 : state.paid > 0
                   ? t('ledger.statusPartial', { value: eur(state.left), paid: eur(state.paid) })
                   : t('ledger.statusOpen', { value: eur(state.left) })}
