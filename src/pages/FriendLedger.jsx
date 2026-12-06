@@ -17,14 +17,15 @@ import RepaymentSheet from '../components/RepaymentSheet'
 import ShareSummaryButtons from '../components/ShareSummaryButtons'
 import { useToast } from '../context/toastContext'
 import { getCurrentUserId, listCategories } from '../lib/db'
-import { countGroupParts, createRepayment, setEntryCategory, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
+import { countGroupParts, createRepayment, setEntryCategory, setEntryForgiveness, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
 import { today } from '../lib/dates'
 import { eur } from '../lib/format'
 import { formatPhoneDisplay } from '../lib/contactMessage'
 import { hasOpenBalance } from '../lib/friendsLogic'
 import { balanceOf, describeBalance, entryStates, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
 import { hasPendingOpening, privateConfirmedEntries } from '../lib/linkedLogic'
-import { onPendingChanged } from '../lib/pendingEvents'
+import { notifyPendingChanged, onPendingChanged } from '../lib/pendingEvents'
+import { createSharedEntry } from '../lib/linkedDb'
 import Modal from '../components/Modal'
 import IconButton from '../components/ui/IconButton'
 import {
@@ -180,7 +181,7 @@ export default function FriendLedger() {
     setConfirmForgive(false)
     if (!suggestion) return
     try {
-      await createRepayment({
+      const forgiveFields = {
         friendId: friend.id,
         kind: suggestion.kind,
         amount: suggestion.amount,
@@ -189,8 +190,15 @@ export default function FriendLedger() {
         settlement: 'offset',
         accountId: null,
         categoryId: null,
-        isForgiveness: true,
-      })
+      }
+      if (friend.status === 'connected') {
+        // Amigo ligado: o movimento é partilhado e a outra pessoa tem de o confirmar.
+        const id = await createSharedEntry(forgiveFields)
+        if (id) await setEntryForgiveness(id)
+        notifyPendingChanged()
+      } else {
+        await createRepayment({ ...forgiveFields, isForgiveness: true })
+      }
       toast.success(t('forgive.done'))
       await afterChange()
     } catch (err) {
@@ -212,11 +220,12 @@ export default function FriendLedger() {
     }
   }
 
-  async function handleDeleteEntry() {
+  async function handleDeleteEntry({ keepAsOwn = false } = {}) {
     const entry = deleteTarget
     setDeleteTarget(null)
     try {
-      await deleteEntry(entry)
+      const keepCategory = spendCategories.find((c) => c.name === 'Outros Gastos') ?? spendCategories[0]
+      await deleteEntry(entry, keepAsOwn && keepCategory ? { keepAsCategoryId: keepCategory.id } : {})
       await load()
       toast.success(t('fl.entryDeleted'))
     } catch (err) {
@@ -409,7 +418,7 @@ export default function FriendLedger() {
         </div>
       </section>
 
-      {repayment && !connected && (
+      {repayment && (
         <button type="button" onClick={() => setConfirmForgive(true)} className={`${textButton} w-full`}>
           {t(balance > 0 ? 'forgive.button' : 'forgive.buttonOwed')}
         </button>
@@ -549,7 +558,9 @@ export default function FriendLedger() {
         }
         confirmLabel={t('mv.delete')}
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleDeleteEntry}
+        onConfirm={() => handleDeleteEntry()}
+        secondaryLabel={deleteGroupParts > 1 && spendCategories.length > 0 ? t('fl.keepAsOwn') : undefined}
+        onSecondary={() => handleDeleteEntry({ keepAsOwn: true })}
       />
       <ConfirmDialog
         open={confirmForgive}

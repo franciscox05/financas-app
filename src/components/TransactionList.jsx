@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Pencil, Search, Split, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
+import { getRefundTotals, listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
 import { getDebtStatesForTransactions, getLedgerEntriesForTransactions } from '../lib/friendsDb'
 import { addMonths, monthLabel, monthStart, toIsoDate } from '../lib/dates'
 import { entryLabel } from '../lib/ledgerMath'
@@ -106,7 +106,7 @@ function LedgerMovementRow({ tx, onOpen }) {
   )
 }
 
-function TransactionRow({ tx, linkedEntry, debts, group, refundOf, onOpen }) {
+function TransactionRow({ tx, linkedEntry, debts, group, refundOf, refunded, onOpen }) {
   const summary = tx.group_id && group?.length > 1 ? groupSummary(group, tx.id) : null
   return (
     <li>
@@ -120,6 +120,12 @@ function TransactionRow({ tx, linkedEntry, debts, group, refundOf, onOpen }) {
             {tx.occurred_time && ` ${tx.occurred_time.slice(0, 5)}`}
             {tx.note && ` · ${tx.category_name ?? t('common.noCategory')}`} · {tx.account_name ?? t('common.noAccount')}
           </p>
+          {refunded > 0 && (
+            <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-positive">
+              <Undo2 size={11} aria-hidden="true" />
+              {t('tx.refunded', { value: eur(refunded) })}
+            </p>
+          )}
           {refundOf && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
               <Undo2 size={11} aria-hidden="true" />
@@ -356,6 +362,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   // {transactionId: entry} para a página atual — um só pedido por página, não um por linha.
   const [linkedEntries, setLinkedEntries] = useState(new Map())
   const [debtStates, setDebtStates] = useState(new Map())
+  const [refundTotals, setRefundTotals] = useState(new Map())
   // Modo "Ordenar" (arrastar dentro do dia). Só aparece se a base de dados já
   // tiver a coluna da ordem manual (migração 20261201000000).
   const [ordering, setOrdering] = useState(false)
@@ -436,9 +443,17 @@ export default function TransactionList({ categories, accounts, refreshToken, on
     if (ids.length === 0) {
       setLinkedEntries(new Map())
       setDebtStates(new Map())
+      setRefundTotals(new Map())
       return
     }
     let cancelled = false
+    getRefundTotals(ids)
+      .then((map) => {
+        if (!cancelled) setRefundTotals(map)
+      })
+      .catch(() => {
+        if (!cancelled) setRefundTotals(new Map())
+      })
     getDebtStatesForTransactions(ids)
       .then((map) => {
         if (!cancelled) setDebtStates(map)
@@ -649,6 +664,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
                   tx={tx}
                   linkedEntry={linkedEntries.get(tx.id)}
                   debts={debtStates.get(tx.id)}
+                  refunded={refundTotals.get(tx.id)}
                   refundOf={tx.refund_category_id ? categories.find((c) => c.id === tx.refund_category_id)?.name : undefined}
                   group={tx.group_id ? groups.get(tx.group_id) : undefined}
                   onOpen={setModalTx}

@@ -261,6 +261,13 @@ export async function setEntryTarget(entryId, targetId) {
   if (error) throw error
 }
 
+// Marca um acerto sem dinheiro como PERDÃO nas duas pontas do movimento (com um amigo ligado o
+// movimento é partilhado e não se edita direto): perdoar o que te devem conta como gasto teu.
+export async function setEntryForgiveness(entryId) {
+  const { error } = await supabase.rpc('set_ledger_entry_forgiveness', { p_entry_id: entryId })
+  if (error) throw error
+}
+
 // Escolhe (ou limpa, com null) a categoria de um "ele pagou por mim". É uma função do
 // servidor porque, com um amigo ligado, o movimento é partilhado e não se edita direto.
 export async function setEntryCategory(entryId, categoryId) {
@@ -340,7 +347,10 @@ export async function countGroupParts(transactionId, entryAmount) {
 // apontam para a MESMA transação (QuickEntryForm passa o mesmo `transactionId` a cada parte). Aí a
 // transação é do gasto todo e não pode ir embora com a parte de um amigo só — por isso só se apaga
 // quando esta entrada é a última a referenciá-la. Com mais partes, sai só a entrada.
-export async function deleteEntry(entry) {
+// `keepAsCategoryId`: se a dívida era uma parte de um registo dividido, em vez de apagar a
+// parte da conta (o total do registo deixava de bater com o banco) passa-a a gasto teu nessa
+// categoria.
+export async function deleteEntry(entry, { keepAsCategoryId } = {}) {
   let deleteTransactionToo = false
   if (entry.transaction_id) {
     const { count, error: countError } = await supabase
@@ -364,7 +374,13 @@ export async function deleteEntry(entry) {
     }
   }
 
-  if (deleteTransactionToo) {
+  if (deleteTransactionToo && keepAsCategoryId) {
+    const { error: keepError } = await supabase
+      .from('transactions')
+      .update({ category_id: keepAsCategoryId })
+      .eq('id', entry.transaction_id)
+    if (keepError) throw keepError
+  } else if (deleteTransactionToo) {
     const { error: txError } = await supabase.from('transactions').delete().eq('id', entry.transaction_id)
     if (txError) throw txError
   }

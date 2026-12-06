@@ -59,5 +59,25 @@ export function findDuplicates(existing, rows) {
     const c = take(row, false)
     if (c) out[i] = { level: 'likely', match: c.notes[0] || null }
   })
+  // Um só movimento do banco que está registado em DOIS na app, no mesmo dia: por exemplo uma
+  // devolução com oferta (22,97 € de devolução + 2,03 € de ganho = os 25 € que o banco mostra).
+  // Só soma pares e conta como "parece já registado".
+  rows.forEach((row, i) => {
+    if (row.invalid || out[i].level) return
+    const want = cents(row.amount)
+    const pool = candidates.filter(
+      (x) => !x.used && x.day === row.occurredOn && (!x.type || !row.type || x.type === row.type),
+    )
+    for (let a = 0; a < pool.length; a++) {
+      for (let b = a + 1; b < pool.length; b++) {
+        if (pool[a].cents + pool[b].cents === want) {
+          pool[a].used = true
+          pool[b].used = true
+          out[i] = { level: 'likely', match: [pool[a].notes[0], pool[b].notes[0]].filter(Boolean).join(' + ') || null }
+          return
+        }
+      }
+    }
+  })
   return out
 }

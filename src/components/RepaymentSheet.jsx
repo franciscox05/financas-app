@@ -4,7 +4,7 @@ import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
 import { createTransaction, listAccounts, listCategories } from '../lib/db'
 import { parseExpenseAmount } from '../lib/expenseInput'
-import { createRepayment, listEntries, setEntryTarget } from '../lib/friendsDb'
+import { createRepayment, listEntries, setEntryForgiveness, setEntryTarget } from '../lib/friendsDb'
 import { createSharedEntry, retireDeclinedEntry } from '../lib/linkedDb'
 import { isSharedGuardError } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
@@ -262,8 +262,16 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
             categoryId: null,
           }
           try {
-            if (shared) await createSharedEntry(forgiveFields)
-            else await createRepayment({ ...forgiveFields, isForgiveness: true, targetEntryId: partial ? chosen.entry.id : null })
+            if (shared) {
+              // Amigo ligado: o movimento é partilhado; a marca de perdão e a dívida escolhida
+              // passam-se às duas pontas por funções do servidor.
+              const forgiveId = await createSharedEntry(forgiveFields)
+              if (forgiveId) {
+                await setEntryForgiveness(forgiveId)
+                if (partial) await setEntryTarget(forgiveId, chosen.entry.id)
+              }
+              notifyPendingChanged()
+            } else await createRepayment({ ...forgiveFields, isForgiveness: true, targetEntryId: partial ? chosen.entry.id : null })
             successMessage += t('sheet.forgiven', { value: eur(forgive.amount) })
           } catch {
             toast.error(t('sheet.forgiveFailed'))
@@ -406,9 +414,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
             onChange={(v) => setGapChoice((g) => ({ ...g, short: v }))}
             options={[
               { value: 'owe', title: t('gap.shortOwe', { value: eur(short) }), hint: t('gap.oweHint') },
-              // Com um amigo ligado o perdão não se consegue registar dos dois lados (o servidor
-              // não leva a marca de perdão), por isso só se oferece com amigos locais.
-              ...(shared ? [] : [{ value: 'forgive', title: t('sheet.forgive'), hint: t('gap.forgiveHint') }]),
+              { value: 'forgive', title: t('sheet.forgive'), hint: t('gap.forgiveHint') },
             ]}
           />
         )}

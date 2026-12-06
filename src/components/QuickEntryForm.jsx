@@ -5,7 +5,7 @@ import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
 import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
 import { createCategory, createTransaction, createTransfer, listCategories, supportsTransactionGroups } from '../lib/db'
-import { eur } from '../lib/format'
+import { eur, ptDate } from '../lib/format'
 import { createFriend, listFriendsWithBalance } from '../lib/friendsDb'
 import { emptyPart, toCents, validateParts } from '../lib/parts'
 import { savePartsGroup } from '../lib/partsDb'
@@ -53,6 +53,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   // categoria em vez de contar como ganho (lib/refunds.js).
   const [refundOn, setRefundOn] = useState(false)
   const [refundCategoryId, setRefundCategoryId] = useState('')
+  const [refundOfId, setRefundOfId] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -136,6 +137,14 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   }, [type])
 
   const numericAmount = Number(amount)
+  // Compras recentes da categoria escolhida, para ligar o reembolso a uma em concreto (opcional).
+  const refundCandidates = useMemo(
+    () =>
+      (transactions ?? [])
+        .filter((tx) => tx.type === 'expense' && tx.category_id === refundCategoryId && !tx.synthetic)
+        .slice(0, 15),
+    [transactions, refundCategoryId],
+  )
 
   function togglePartsOn() {
     if (partsOn) {
@@ -302,6 +311,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
         accountId,
         categoryId: incomeCategoryId,
         refundCategoryId: isRefund ? refundCategoryId : undefined,
+        refundOfTransactionId: isRefund && refundOfId ? refundOfId : undefined,
         occurredOn,
         occurredTime,
         note: note.trim(),
@@ -316,6 +326,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       setAmountSuggested(false)
       setRefundOn(false)
       setRefundCategoryId('')
+      setRefundOfId('')
       categoryTouchedRef.current = false
       amountTouchedRef.current = false
       onCreated(created)
@@ -454,7 +465,10 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
             <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('qe.refundOf')}</label>
             <select
               value={refundCategoryId}
-              onChange={(e) => setRefundCategoryId(e.target.value)}
+              onChange={(e) => {
+                setRefundCategoryId(e.target.value)
+                setRefundOfId('')
+              }}
               className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
             >
               <option value="">{t('qe.refundPick')}</option>
@@ -466,6 +480,27 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
                   </option>
                 ))}
             </select>
+            {refundCategoryId && refundCandidates.length > 0 && (
+              <>
+                <label className="mt-2 mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('qe.refundPurchase')}</label>
+                <select
+                  value={refundOfId}
+                  onChange={(e) => {
+                    setRefundOfId(e.target.value)
+                    const picked = refundCandidates.find((c) => c.id === e.target.value)
+                    if (picked && !amount) setAmount(String(Number(picked.amount)))
+                  }}
+                  className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
+                >
+                  <option value="">{t('qe.refundNoPurchase')}</option>
+                  {refundCandidates.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {`${c.note || c.category_name || t('common.noNote')} · ${ptDate(c.occurred_on)} · ${eur(c.amount)}`}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
           </div>
           )}
           {!partsOn && !(type === 'income' && refundOn) && (

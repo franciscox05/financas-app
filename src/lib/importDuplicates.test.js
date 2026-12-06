@@ -36,3 +36,23 @@ test('outro dia, outro valor, outro tipo ou linha ilegível: nada', () => {
   ])
   assert.deepEqual(out.map((o) => o.level), [null, null, null, null])
 })
+
+test('devolução com oferta: duas transações no mesmo dia somam o valor do banco', () => {
+  const existing = [
+    { occurred_on: '2026-12-01', type: 'income', amount: 22.97, note: 'Avó pagou a pia' },
+    { occurred_on: '2026-12-01', type: 'income', amount: 2.03, note: 'Diferença oferecida' },
+  ]
+  const rows = [{ occurredOn: '2026-12-01', amount: 25, type: 'income', note: 'TRF AVO' }]
+  const [r] = findDuplicates(existing, rows)
+  assert.equal(r.level, 'likely')
+  assert.match(r.match, /Avó pagou a pia/)
+})
+
+test('duas transações que não somam o valor não são duplicado', () => {
+  const existing = [
+    { occurred_on: '2026-12-01', type: 'income', amount: 22.97, note: 'a' },
+    { occurred_on: '2026-12-01', type: 'income', amount: 1, note: 'b' },
+  ]
+  const [r] = findDuplicates(existing, [{ occurredOn: '2026-12-01', amount: 25, type: 'income', note: 'x' }])
+  assert.equal(r.level, null)
+})

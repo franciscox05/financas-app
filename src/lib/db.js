@@ -243,7 +243,7 @@ export async function listTransactionsInRange({ from, to }) {
   })
 }
 
-export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note, groupId, refundCategoryId }) {
+export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note, groupId, refundCategoryId, refundOfTransactionId }) {
   const { data: userData, error: userError } = await supabase.auth.getUser()
   if (userError) throw userError
 
@@ -262,6 +262,8 @@ export async function createTransaction({ amount, type, accountId, categoryId, o
       ...(groupId ? { group_id: groupId } : {}),
       // Reembolso de uma compra: categoria de gasto que desce (migração 20261206040000).
       ...(refundCategoryId ? { refund_category_id: refundCategoryId } : {}),
+      // Compra concreta que o reembolso devolve (migração 20261206060000); a categoria vem dela.
+      ...(refundOfTransactionId ? { refund_of_transaction_id: refundOfTransactionId } : {}),
       note: note || null,
     })
     .select('*, accounts(name), categories!transactions_category_id_fkey(name)')
@@ -327,6 +329,24 @@ export async function updateLinkedTransaction(id, { amount, categoryId, accountI
   const { data, error: readError } = await supabase.from('transactions').select().eq('id', id).single()
   if (readError) throw readError
   return data
+}
+
+// Quanto já foi reembolsado de cada compra: Map(id da compra -> total em euros), a partir dos
+// reembolsos que a apontam (refund_of_transaction_id).
+export async function getRefundTotals(transactionIds) {
+  const ids = [...new Set(transactionIds.filter(Boolean))]
+  const totals = new Map()
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('amount, refund_of_transaction_id')
+      .in('refund_of_transaction_id', ids.slice(i, i + 100))
+    if (error) throw error
+    for (const r of data) {
+      totals.set(r.refund_of_transaction_id, Math.round(((totals.get(r.refund_of_transaction_id) ?? 0) + Number(r.amount)) * 100) / 100)
+    }
+  }
+  return totals
 }
 
 export async function updateTransactionsBulk(ids, fields) {
@@ -542,6 +562,13 @@ export async function updateCategoryLendingFlag(id, isLending) {
 }
 
 export async function deleteCategory(id) {
+  // Movimentos de amigos ("ele pagou por mim") e reembolsos guardam a categoria sem chave
+  // estrangeira: sem esta verificação apagavam-se e perdiam a categoria em silêncio.
+  const [{ count: inEntries }, { count: inRefunds }] = await Promise.all([
+    supabase.from('ledger_entries').select('id', { count: 'exact', head: true }).eq('category_id', id),
+    supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('refund_category_id', id),
+  ])
+  if ((inEntries ?? 0) + (inRefunds ?? 0) > 0) throw new Error(t('db.categoryInUse'))
   const { error } = await supabase.from('categories').delete().eq('id', id)
   if (error?.code === FK_VIOLATION) {
     throw new Error(t('db.categoryInUse'))

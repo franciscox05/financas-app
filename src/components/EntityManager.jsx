@@ -415,7 +415,14 @@ export default function EntityManager({
     }
   }
 
-  async function handleToggleLending(item, value) {
+  // Marcar ou desmarcar uma categoria como "empréstimo" muda como TODO o histórico dela conta nos
+  // totais (fica fora de ganhos e gastos, ou volta a entrar): pede confirmação.
+  const [lendingConfirm, setLendingConfirm] = useState(null)
+  function handleToggleLending(item, value) {
+    setLendingConfirm({ item, value })
+  }
+
+  async function applyToggleLending(item, value) {
     try {
       await onToggleLending(item, value)
       toast.success(
@@ -446,6 +453,19 @@ export default function EntityManager({
       <h2 className="flex items-center gap-2 text-[1.25rem] font-bold tracking-tight text-label">
         {Icon && <Icon size={20} strokeWidth={2.1} aria-hidden="true" className="text-accent" />} {title}
       </h2>
+
+      <ConfirmDialog
+        open={lendingConfirm !== null}
+        title={t('em.lendingConfirmTitle', { name: lendingConfirm?.item.name ?? '' })}
+        message={t(lendingConfirm?.value ? 'em.lendingConfirmOn' : 'em.lendingConfirmOff')}
+        confirmLabel={t('em.lendingConfirmOk')}
+        onCancel={() => setLendingConfirm(null)}
+        onConfirm={() => {
+          const c = lendingConfirm
+          setLendingConfirm(null)
+          if (c) applyToggleLending(c.item, c.value)
+        }}
+      />
 
       {tabbed && (
         <Segmented

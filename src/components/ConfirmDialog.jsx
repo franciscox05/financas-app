@@ -12,6 +12,8 @@ export default function ConfirmDialog({
   cancelLabel,
   onConfirm,
   onCancel,
+  secondaryLabel,
+  onSecondary,
 }) {
   const titleId = useId()
 
@@ -25,7 +27,12 @@ export default function ConfirmDialog({
           {message}
         </p>
       )}
-      <div className="mt-5 flex gap-2">
+      {secondaryLabel && onSecondary && (
+        <button type="button" onClick={onSecondary} className={`${secondaryButton} mt-4 w-full`}>
+          {secondaryLabel}
+        </button>
+      )}
+      <div className="mt-3 flex gap-2">
         <button
           type="button"
           onClick={onCancel}
