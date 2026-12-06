@@ -65,6 +65,9 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
   const [categoryId, setCategoryId] = useState('')
   // Dívida que este pagamento paga primeiro ('' = as mais antigas, por ordem).
   const [targetId, setTargetId] = useState('')
+  // Com uma dívida escolhida e um valor maior do que ela falta: o que sobra paga as outras
+  // dívidas (false) ou fica para quem recebeu, como ganho/gasto (true).
+  const [restToGift, setRestToGift] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   // O que fazer com a diferença quando o valor não bate certo com o que faltava:
@@ -119,11 +122,8 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
   const parsed = parseExpenseAmount(amount)
   // Só faz sentido comparar com o saldo quando a devolução vai no sentido dele
   // (uma devolução contestada reenviada pode ir no sentido contrário).
-  const gap = parsed === null || suggestion?.kind !== kind ? null : repaymentGap(balance, parsed)
-  const extra = gap?.extra ?? 0
-  const short = gap?.short ?? 0
-  // O que este dinheiro paga, coisa a coisa (das mais antigas), para se ver
-  // "Pia do cão 6,20 € + … e sobram 13,10 €" em vez de só um saldo.
+  // O que este dinheiro paga, coisa a coisa (das mais antigas, ou a que escolheres primeiro),
+  // para se ver "Pia do cão 6,20 € + … e sobram 13,10 €" em vez de só um saldo.
   const open = openItems(entries)
   // Só dívidas verdadeiras podem ser escolhidas (não o crédito de um pagamento a mais).
   const debtItems = (kind === 'repaid_to_me' ? open.owesMe : open.iOwe).filter(
@@ -131,8 +131,20 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
   )
   const chosen = debtItems.find((i) => i.entry.id === targetId)
   const ordered = chosen ? [chosen, ...(kind === 'repaid_to_me' ? open.owesMe : open.iOwe).filter((i) => i !== chosen)] : kind === 'repaid_to_me' ? open.owesMe : open.iOwe
-  const covered = gap && parsed > 0 ? coveredBy(ordered, parsed) : null
-  const giftNow = extra > 0 && gapChoice.extra === 'gift'
+  // Com uma dívida escolhida, "o que faltava" é o dessa dívida quando se paga a menos ou
+  // quando o que sobra fica como ganho; senão é o saldo todo.
+  const EPS = 0.005
+  const chosenLeft = chosen ? chosen.left : 0
+  const otherDebtsExist = Boolean(chosen) && Math.abs(balance) > chosenLeft + EPS
+  const exceedsChosen = Boolean(chosen) && parsed !== null && parsed > chosenLeft + EPS
+  const showRestChoice = otherDebtsExist && exceedsChosen
+  const forcedGift = showRestChoice && restToGift
+  const gapBase = chosen && (forcedGift || (parsed !== null && parsed <= chosenLeft + EPS)) ? chosenLeft : balance
+  const gap = parsed === null || suggestion?.kind !== kind ? null : repaymentGap(gapBase, parsed)
+  const extra = gap?.extra ?? 0
+  const short = gap?.short ?? 0
+  const covered = gap && parsed > 0 ? coveredBy(ordered, forcedGift ? Math.min(parsed, chosenLeft) : parsed) : null
+  const giftNow = forcedGift || (extra > 0 && gapChoice.extra === 'gift')
   const forgiveNow = short > 0 && gapChoice.short === 'forgive'
   // Oferta com dinheiro numa conta precisa de uma categoria de ganho/gasto normal.
   const giftBlocked = giftNow && settlement === 'bank' && !loadingLists && !giftCategory
@@ -222,17 +234,19 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         } catch {
           toast.error(t('gap.giftFailed', { value: eur(extra) }))
         }
-      } else if (giftNow || forgiveNow) {
-        // Sem conta (acerto noutra coisa) ou dívida perdoada: só zera a ficha do
-        // amigo, não mexe em nenhuma conta. Perdoar (amigo local) conta nos totais
-        // do mês (isForgiveness); a oferta já criou o seu ganho/gasto acima.
-        const forgive = forgivenessEntry(kind, balance, parsed)
+      } else if (forgiveNow && !giftNow) {
+        // Dívida perdoada: só zera a ficha do amigo, não mexe em nenhuma conta. Perdoar (amigo
+        // local) conta nos totais do mês (isForgiveness). Com uma dívida escolhida, perdoa-se só
+        // o que falta dessa dívida (e fica ligado a ela). Ficar com a diferença (oferta) não
+        // precisa de entrada nenhuma: a devolução já ficou só pelo que faltava.
+        const partial = Boolean(chosen)
+        const forgive = partial ? { kind, amount: gap.short } : forgivenessEntry(kind, balance, parsed)
         if (forgive) {
           const forgiveFields = {
             friendId: friend.id,
             kind: forgive.kind,
             amount: forgive.amount,
-            note: t(giftNow ? 'gap.giftLedgerNote' : 'sheet.forgiveNote', { note: note.trim() }),
+            note: t('sheet.forgiveNote', { note: note.trim() }),
             occurredOn: occurredOn || today(),
             settlement: 'offset',
             accountId: null,
@@ -240,7 +254,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
           }
           try {
             if (shared) await createSharedEntry(forgiveFields)
-            else await createRepayment({ ...forgiveFields, isForgiveness: forgiveNow && !giftNow })
+            else await createRepayment({ ...forgiveFields, isForgiveness: true, targetEntryId: partial ? chosen.entry.id : null })
             successMessage += t('sheet.forgiven', { value: eur(forgive.amount) })
           } catch {
             toast.error(t('sheet.forgiveFailed'))
@@ -327,7 +341,29 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
             </ul>
           </div>
         )}
-        {extra > 0 && (
+        {showRestChoice && (
+          <GapChoice
+            id="repayment-rest"
+            text={t('pay.restText', { value: eur(parsed - chosenLeft) })}
+            value={restToGift ? 'gift' : 'others'}
+            onChange={(v) => setRestToGift(v === 'gift')}
+            options={[
+              { value: 'others', title: t('pay.restOthers'), hint: t('pay.restOthersHint') },
+              {
+                value: 'gift',
+                title: t(kind === 'repaid_to_me' ? 'gap.keepIn' : 'gap.keepOut'),
+                hint: t(
+                  settlement !== 'bank'
+                    ? 'gap.keepHintOffset'
+                    : kind === 'repaid_to_me'
+                      ? 'gap.keepHintBankIn'
+                      : 'gap.keepHintBankOut',
+                ),
+              },
+            ]}
+          />
+        )}
+        {extra > 0 && !forcedGift && (
           <GapChoice
             id="repayment-gap"
             text={t(kind === 'repaid_to_me' ? 'gap.extraIn' : 'gap.extraOut', { value: eur(extra), name: friend.name })}
@@ -383,7 +419,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
               className="mt-1 size-4 accent-accent"
             />
             <span>
-              <span className="block font-medium text-label">{t(opt.titleKey)}</span>
+              <span className="block font-medium text-label">{t(opt.value === 'bank' && kind === 'repaid_to_them' ? 'sheet.outOfYourAccount' : opt.titleKey)}</span>
               <span className="block text-sm text-label-2">{t(opt.hintKey)}</span>
             </span>
           </label>

@@ -131,13 +131,22 @@ export function entryStates(entries) {
   for (const f of forgivenessByDebtDate(entries.filter(entryCounts))) {
     if (f.debtId) forgivenById.set(f.debtId, (forgivenById.get(f.debtId) ?? 0) + cents(f.amount))
   }
+  // Dia em que cada dívida foi paga (o último pagamento que a cobriu; perdão não conta).
+  const paidOnById = new Map()
+  replayLedger(entries.filter(entryCounts), {
+    onConsume: (e, item) => {
+      if (e.is_forgiveness) return
+      const prev = paidOnById.get(item.entry.id)
+      if (!prev || e.occurred_on > prev) paidOnById.set(item.entry.id, e.occurred_on)
+    },
+  })
   const out = new Map()
   for (const e of entries.filter(entryCounts)) {
     if (e.kind !== 'paid_for_them' && e.kind !== 'paid_for_me') continue
     const total = cents(e.amount)
     const left = Math.min(total, leftById.get(e.id) ?? 0)
     const forgiven = Math.min(total - left, forgivenById.get(e.id) ?? 0)
-    out.set(e.id, { total: total / 100, left: left / 100, paid: (total - left - forgiven) / 100, forgiven: forgiven / 100, settled: left === 0 })
+    out.set(e.id, { total: total / 100, left: left / 100, paid: (total - left - forgiven) / 100, forgiven: forgiven / 100, paidOn: paidOnById.get(e.id) ?? null, settled: left === 0 })
   }
   return out
 }

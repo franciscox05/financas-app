@@ -75,12 +75,11 @@ export const HELP = {
         when: 'Um jantar ou uma compra em que pagaste tudo e cada um te deve a sua parte.',
         steps: [
           'No Registo, Gasto, escreve o total e a nota.',
-          'Carrega em "Dividir com amigos?".',
-          'Escolhe o amigo e escreve quanto deve. Para mais pessoas, "Adicionar pessoa".',
-          'Se for tudo igual, carrega em "Dividir por igual". Embaixo vês "Sobra para ti".',
-          'Carrega em Registar.',
+          'Carrega em "Dividir em partes". A primeira parte é a tua.',
+          'Em cada parte seguinte escolhe a pessoa (ou "+ Novo amigo…") e escreve o que deve. Se for tudo igual, "Dividir por igual".',
+          'Cada parte precisa de uma descrição. Carrega em Registar.',
         ],
-        example: 'Jantar de 30 € a três: escolhes os dois amigos e "Dividir por igual". Ficam 10 € para cada um e só os teus 10 € contam como gasto.',
+        example: 'Jantar de 30 € a três: três partes, a tua e as dos dois amigos, com "Dividir por igual". Ficam 10 € para cada um e só os teus 10 € contam como gasto.',
         notes: [
           'Também dá para registar na ficha da pessoa: Amigos, abre a pessoa, "Novo gasto".',
           'Se essa pessoa usar a Stingy e tiverem ligação, recebe o pedido para confirmar.',
@@ -92,14 +91,18 @@ export const HELP = {
         steps: [
           'Abre Amigos e toca na pessoa.',
           'Carrega em "Devolveu-me". O valor em dívida já vem escrito: muda se te deu outro valor.',
-          'Vês "Este dinheiro paga:" com as coisas que ficam pagas, das mais antigas para as mais recentes.',
-          'Se deu a mais, escolhe "Fico com a diferença (foi uma oferta)" ou "Fico a dever-lhe…".',
+          'Se há várias dívidas, em "Que dívida paga primeiro?" podes escolher uma (por exemplo a mais recente). Sem escolha, paga as mais antigas.',
+          'Vês "Este dinheiro paga:" com as coisas que ficam pagas.',
+          'Se deu a mais, escolhe "Fico com a diferença (foi uma oferta)" ou "Fico a dever-lhe…". Se escolheste uma dívida, o que sobra pode pagar as outras ou ficar como ganho.',
           'Se deu a menos, escolhe se o resto continua a faltar ou se ficam quites.',
           'Em "Como foi pago?" escolhe "Entrou numa conta tua" (e qual) ou "Descontado noutra coisa". Guarda.',
         ],
         example: 'A avó devia 6,90 € e deu-te 20 € em dinheiro: "Este dinheiro paga" mostra a pia (6,20 € + 0,70 €) e "Sobra 13,10 €". Escolhes "Fico com a diferença" e a conta Dinheiro: os 13,10 € contam como ganho.',
         notes: [
           'Se te devolveu numa transferência ou MB Way, escolhe a conta onde entrou.',
+          'Também dá para registar daqui do Registo: em Ganho, "Um amigo pagou-te uma dívida?" (ou, em Gasto, "Pagaste a um amigo a quem devias?"). Escolhes a pessoa e aparece a mesma folha.',
+          'Quando um amigo paga algo por ti ("Pagou por mim"), esse gasto conta nos teus Gastos só no dia em que lhe pagas, na categoria que escolheste. Se ele te perdoar a dívida, não conta.',
+          'Se és tu a perdoar o que te devem ("Perdoar dívida" na ficha), conta como gasto teu, no dia em que a dívida foi registada.',
         ],
       },
       {
@@ -132,7 +135,7 @@ export const HELP = {
         steps: [
           'Abre Balanço (segundo ícone) e escolhe o mês.',
           'Vês os ganhos, os gastos e o que sobra, por categoria.',
-          'Toca em "Emprestado" ou "Recebido de volta" para ver a quem, quando e quanto.',
+          'Toca em "Emprestado", "Recebido de volta" (ou "Pagaste a amigos") para ver a quem, quando e quanto, e que dívida cada pagamento pagou.',
         ],
         notes: [
           'Em Definições, "Empréstimos a amigos" escolhe se esse dinheiro fica à parte (recomendado) ou entra nos ganhos e gastos.',
@@ -252,12 +255,11 @@ export const HELP = {
         when: 'A dinner or purchase where you paid everything and each person owes you their share.',
         steps: [
           'On Record, Expense, enter the total and the note.',
-          'Tap "Split with friends?".',
-          'Pick the friend and enter how much they owe. For more people, "Add person".',
-          'If it’s all equal, tap "Split equally". Below you see what’s left for you.',
-          'Tap Record.',
+          'Tap "Split into parts". The first part is yours.',
+          'On each next part pick the person (or "+ New friend…") and enter what they owe. If it’s all equal, "Split equally".',
+          'Each part needs a description. Tap Record.',
         ],
-        example: '€30 dinner for three: pick both friends and "Split equally". €10 each, and only your €10 counts as expense.',
+        example: '€30 dinner for three: three parts, yours and the two friends’, with "Split equally". €10 each, and only your €10 counts as expense.',
         notes: [
           'You can also record it on the person’s page: Friends, open the person, "New expense".',
           'If the friend uses Stingy and you are connected, they get a request to confirm.',
@@ -269,13 +271,19 @@ export const HELP = {
         steps: [
           'Open Friends and tap the person.',
           'Tap "Paid me back". The amount owed is filled in: change it if they gave a different amount.',
-          'You see "This money pays for:" with what gets paid, oldest first.',
-          'If they gave more, choose to keep the difference (a gift) or that you owe it to them.',
+          'If there are several debts, "Which debt does it pay first?" lets you pick one (for example the newest). With no choice it pays the oldest.',
+          'You see "This money pays for:" with what gets paid.',
+          'If they gave more, choose to keep the difference (a gift) or that you owe it to them. If you picked a debt, what’s left can pay the other debts or stay as income.',
           'If they gave less, choose whether the rest is still owed or you call it even.',
           'Under how it was paid, choose the account it went into or "Deducted from something else". Save.',
         ],
         example: 'Grandma owed €6.90 and gave you €20 cash: "This money pays for" shows the bowl (€6.20 + €0.70) and €13.10 left over. Keep the difference, account Cash: the €13.10 counts as income.',
-        notes: ['If they paid back by transfer, pick the account it went into.'],
+        notes: [
+          'If they paid back by transfer, pick the account it went into.',
+          'You can also record it from Record: on Income, "Did a friend pay you a debt?" (or, on Expense, "Did you pay a friend you owed?"). Pick the person and the same sheet opens.',
+          'When a friend pays something for you ("Paid for me"), that spending counts in your Expenses only on the day you pay them back, in the category you chose. If they forgive the debt, it doesn’t count.',
+          'If you forgive what you’re owed ("Forgive debt" on their page), it counts as your expense on the day the debt was recorded.',
+        ],
       },
       {
         heading: 'Move money between your accounts',
@@ -305,7 +313,7 @@ export const HELP = {
         steps: [
           'Open Overview (second icon) and pick the month.',
           'You see income, expenses and what’s left, by category.',
-          'Tap "Lent" or "Paid back" to see to whom, when and how much.',
+          'Tap "Lent", "Paid back" (or "Paid to friends") to see to whom, when and how much, and which debt each payment paid.',
         ],
         notes: ['In Settings, "Loans to friends" sets whether that money stays apart (recommended) or counts in income and expenses.'],
       },

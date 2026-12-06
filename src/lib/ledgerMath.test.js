@@ -168,8 +168,8 @@ test('entryStates: devolução paga primeiro as dívidas mais antigas', () => {
     { id: 'c', kind: 'repaid_to_me', amount: 10, occurred_on: '2026-12-02', created_at: '3' },
   ]
   const s = entryStates(entries)
-  assert.deepEqual(s.get('a'), { total: 15.2, left: 5.2, paid: 10, forgiven: 0, settled: false })
-  assert.deepEqual(s.get('b'), { total: 1.65, left: 1.65, paid: 0, forgiven: 0, settled: false })
+  assert.deepEqual(s.get('a'), { total: 15.2, left: 5.2, paid: 10, forgiven: 0, paidOn: '2026-12-02', settled: false })
+  assert.deepEqual(s.get('b'), { total: 1.65, left: 1.65, paid: 0, forgiven: 0, paidOn: null, settled: false })
   assert.equal(s.has('c'), false)
 })
 
@@ -211,7 +211,7 @@ test('entryStates: dívida perdoada fica liquidada mas marcada como perdoada, n�
     { id: 'd1', kind: 'paid_for_them', amount: 5, occurred_on: '2026-11-10', created_at: '1' },
     { id: 'f1', kind: 'repaid_to_me', amount: 5, occurred_on: '2026-12-06', created_at: '2', is_forgiveness: true },
   ])
-  assert.deepEqual(s.get('d1'), { total: 5, left: 0, paid: 0, forgiven: 5, settled: true })
+  assert.deepEqual(s.get('d1'), { total: 5, left: 0, paid: 0, forgiven: 5, paidOn: null, settled: true })
 })
 
 test('pagamento com dívida escolhida paga essa primeiro e deixa a mais antiga em aberto', () => {

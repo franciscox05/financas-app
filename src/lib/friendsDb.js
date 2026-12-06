@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import { createTransaction, getCurrentUserId } from './db'
 import { entryCounts, entryStates, paymentCoverage } from './ledgerMath'
 import { forgivenessByDebtDate } from './forgiveness'
+import { owedPaymentSlices } from './owedExpenses'
 import { validateName } from './names'
 import { listFriendAvatars, sendFriendRequestByPhone } from './linkedDb'
 import {
@@ -252,17 +253,24 @@ export async function setEntryCategory(entryId, categoryId) {
   if (error) throw error
 }
 
-// O que os amigos pagaram por ti em [from, to) (datas ISO): consumo teu, conta nos Gastos
-// do mês (lib/owedExpenses.js). Falhar devolve vazio, para o Balanço nunca depender disto.
+// O que pagaste a amigos por dívidas "ele pagou por mim", com o pagamento em [from, to)
+// (datas ISO): é o consumo teu que conta nos Gastos desse mês (lib/owedExpenses.js).
+// Falhar devolve vazio, para o Balanço nunca depender disto.
 export async function listOwedExpensesInRange({ from, to }) {
-  const { data, error } = await supabase
-    .from('ledger_entries')
-    .select('id, amount, note, occurred_on, category_id, status, user_id, created_by, cancel_requested_by')
-    .eq('kind', 'paid_for_me')
-    .gte('occurred_on', from)
-    .lt('occurred_on', to)
-  if (error) return []
-  return data.filter(entryCounts)
+  const { data: owed, error } = await supabase.from('ledger_entries').select('friend_id').eq('kind', 'paid_for_me')
+  if (error || !owed?.length) return []
+  const friendIds = [...new Set(owed.map((e) => e.friend_id))]
+  let data
+  try {
+    data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, category_id, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
+  } catch {
+    return []
+  }
+  const out = []
+  for (const id of friendIds) {
+    out.push(...owedPaymentSlices(data.filter((e) => e.friend_id === id && entryCounts(e))))
+  }
+  return out.filter((s) => s.paidOn >= from && s.paidOn < to)
 }
 
 // Dívidas perdoadas cujo registo da dívida cai em [from, to) (datas ISO): contam

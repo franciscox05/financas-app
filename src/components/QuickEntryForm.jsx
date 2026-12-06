@@ -1,6 +1,5 @@
 import { t } from '../i18n'
 import { Split, Users } from 'lucide-react'
-import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
 import { useToast } from '../context/toastContext'
@@ -12,6 +11,8 @@ import { emptyPart, toCents, validateParts } from '../lib/parts'
 import { savePartsGroup } from '../lib/partsDb'
 import OptionalTimeField from './OptionalTimeField'
 import PartsEditor from './PartsEditor'
+import FriendPaymentSheet from './FriendPaymentSheet'
+import Modal from './Modal'
 import Segmented from './ui/Segmented'
 import { errorText } from '../lib/errorText'
 
@@ -46,6 +47,8 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   const [canSplit, setCanSplit] = useState(false)
   const [partsOn, setPartsOn] = useState(false)
   const [parts, setParts] = useState([])
+  // Registar um pagamento de/para um amigo sem sair do Registo: 'in' | 'out' | null.
+  const [friendPayment, setFriendPayment] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -296,6 +299,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   }
 
   return (
+    <>
     <form
       onSubmit={handleSubmit}
       className="space-y-3 rounded-group bg-surface p-4"
@@ -517,12 +521,22 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       <div>
         <div className="flex flex-wrap gap-x-4">
           {type === 'income' && (
-            <Link
-              to="/dividas"
+            <button
+              type="button"
+              onClick={() => setFriendPayment('in')}
               className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
             >
-              <Users size={16} strokeWidth={2.2} aria-hidden="true" /> {t('qe.repaidInFriends')}
-            </Link>
+              <Users size={16} strokeWidth={2.2} aria-hidden="true" /> {t('qe.friendPaidMe')}
+            </button>
+          )}
+          {type === 'expense' && (
+            <button
+              type="button"
+              onClick={() => setFriendPayment('out')}
+              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
+            >
+              <Users size={16} strokeWidth={2.2} aria-hidden="true" /> {t('qe.iPaidFriend')}
+            </button>
           )}
           {type === 'expense' && canSplit && (
             <button
@@ -547,5 +561,18 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
         {submitting ? t('common.saving') : type === 'transfer' && !transferCountsAsExpense ? t('qe.transfer') : t('qe.register')}
       </button>
     </form>
+    <Modal open={friendPayment !== null} onClose={() => setFriendPayment(null)}>
+      {friendPayment && (
+        <FriendPaymentSheet
+          direction={friendPayment}
+          onCancel={() => setFriendPayment(null)}
+          onDone={() => {
+            setFriendPayment(null)
+            onTransferCreated?.()
+          }}
+        />
+      )}
+    </Modal>
+    </>
   )
 }

@@ -71,7 +71,7 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, categor
           {state && !dimmed && (
             <p className={`text-xs font-medium ${state.settled ? 'text-positive' : 'text-warning'}`}>
               {state.settled
-                ? state.forgiven >= state.total ? t('ledger.statusForgiven') : t('ledger.statusPaid')
+                ? state.forgiven >= state.total ? t('ledger.statusForgiven') : state.paidOn ? t('ledger.statusPaidOn', { date: shortDate(state.paidOn) }) : t('ledger.statusPaid')
                 : state.paid > 0
                   ? t('ledger.statusPartial', { value: eur(state.left), paid: eur(state.paid) })
                   : t('ledger.statusOpen', { value: eur(state.left) })}
