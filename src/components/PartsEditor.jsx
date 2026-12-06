@@ -1,7 +1,7 @@
 import { Check, Lock, Plus, Trash2 } from 'lucide-react'
 import { t } from '../i18n'
 import { currencySymbol, eur } from '../lib/format'
-import { emptyPart, fromCents, remainingCents } from '../lib/parts'
+import { emptyPart, fromCents, remainingCents, toCents } from '../lib/parts'
 
 const fieldClass =
   'w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent'
@@ -21,6 +21,26 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
   function pick(key, value) {
     if (value.startsWith('friend:')) update(key, { friendId: value.slice(7), categoryId: '' })
     else update(key, { categoryId: value, friendId: '' })
+  }
+
+  // Valor igual para todas as partes que se podem mexer; os cêntimos que
+  // sobram ficam na primeira (que costuma ser a tua).
+  function splitEqually() {
+    const free = parts.filter((p) => !p.locked)
+    const lockedTotal = parts.reduce((sum, p) => sum + (p.locked ? toCents(p.amount) : p.lockedCents || 0), 0)
+    const pool = totalCents - lockedTotal
+    if (free.length === 0 || pool <= 0) return
+    const each = Math.floor(pool / free.length)
+    const extra = pool - each * free.length
+    let first = true
+    onChange(
+      parts.map((p) => {
+        if (p.locked) return p
+        const cents = each + (first ? extra : 0) - (p.lockedCents || 0)
+        first = false
+        return { ...p, amount: fromCents(Math.max(0, cents)).toFixed(2) }
+      }),
+    )
   }
 
   function add() {
@@ -115,13 +135,24 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
       </ol>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={add}
-          className="flex min-h-11 items-center gap-1 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label"
-        >
-          <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {t('parts.add')}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={add}
+            className="flex min-h-11 items-center gap-1 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label"
+          >
+            <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {t('parts.add')}
+          </button>
+          {parts.filter((p) => !p.locked).length > 1 && totalCents > 0 && (
+            <button
+              type="button"
+              onClick={splitEqually}
+              className="min-h-11 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label"
+            >
+              {t('parts.equal')}
+            </button>
+          )}
+        </div>
         <p
           aria-live="polite"
           className={`amount flex items-center gap-1 text-[0.8125rem] font-medium ${

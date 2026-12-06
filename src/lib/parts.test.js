@@ -126,3 +126,28 @@ test('validateParts com requireNote pede a descrição de cada parte', () => {
   parts[1].note = 'Gelado'
   assert.equal(validateParts(1000, parts, { type: 'expense', requireNote: true }), null)
 })
+
+test('planPartsSave: parte existente que passa a pessoa é trocada por uma nova (cria o movimento)', () => {
+  const existing = [
+    { id: 't1', amount: 10, category_id: 'c1', note: 'Mine' },
+    { id: 't2', amount: 5, category_id: 'c1', note: 'Outra' },
+  ]
+  const parts = [
+    { key: 't1', id: 't1', amount: '10.00', note: 'Mine', categoryId: 'c1', friendId: '', lockedCents: 0, locked: false },
+    { key: 't2', id: 't2', amount: '5.00', note: 'Outra', categoryId: '', friendId: 'f1', lockedCents: 0, locked: false },
+  ]
+  const plan = planPartsSave(parts, existing, { lendingCategoryId: 'L' })
+  assert.deepEqual(plan.deletes, ['t2'])
+  assert.deepEqual(plan.updates, [])
+  assert.equal(plan.inserts.length, 1)
+  assert.equal(plan.inserts[0].friendId, 'f1')
+  assert.equal(plan.inserts[0].categoryId, 'L')
+})
+
+test('validateParts: parte com pessoas ligadas já não troca para outra pessoa', () => {
+  const parts = [
+    { key: 'a', id: 'a', amount: '5.00', note: 'x', categoryId: '', friendId: 'f1', lockedCents: 500, locked: false },
+    { key: 'b', id: null, amount: '5.00', note: 'y', categoryId: 'c', friendId: '', lockedCents: 0, locked: false },
+  ]
+  assert.equal(validateParts(1500, parts, { type: 'expense' }), 'parts.err.lockedSwitch')
+})

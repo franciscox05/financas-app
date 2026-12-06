@@ -1,7 +1,7 @@
 import { t } from '../i18n/index.js'
 import { supabase } from './supabase'
 import { createTransaction, getCurrentUserId } from './db'
-import { entryCounts } from './ledgerMath'
+import { entryCounts, entryStates } from './ledgerMath'
 import { validateName } from './names'
 import { listFriendAvatars, sendFriendRequestByPhone } from './linkedDb'
 import {
@@ -307,6 +307,58 @@ export async function getLedgerEntriesForTransactions(transactionIds) {
   const names = new Map(friends.map((f) => [f.id, f.name]))
 
   return new Map(data.map((d) => [d.transaction_id, { ...d, friendName: names.get(d.friend_id) ?? 'um amigo' }]))
+}
+
+// Estado de cada dívida ligada às transações da página do Registo: para cada
+// transação, a lista de pessoas com quanto falta pagar ("Ana deve 6,20 €") ou
+// se já está tudo pago. Usa o histórico inteiro de cada pessoa, porque um
+// pagamento cobre as dívidas mais antigas primeiro (`entryStates`).
+// Map(id da transação -> [{ friendId, friendName, kind, amount, left, settled }]).
+export async function getDebtStatesForTransactions(transactionIds) {
+  const ids = [...new Set(transactionIds.filter(Boolean))]
+  if (ids.length === 0) return new Map()
+  const links = []
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase
+      .from('ledger_entries')
+      .select('id, transaction_id, friend_id, kind, amount, status, user_id, created_by, cancel_requested_by')
+      .in('transaction_id', ids.slice(i, i + 100))
+    if (error) throw error
+    links.push(...data.filter((e) => entryCounts(e) && (e.kind === 'paid_for_them' || e.kind === 'paid_for_me')))
+  }
+  if (links.length === 0) return new Map()
+
+  const friendIds = [...new Set(links.map((l) => l.friend_id))]
+  const [{ data: all, error: allError }, { data: friends, error: friendsError }] = await Promise.all([
+    supabase
+      .from('ledger_entries')
+      .select('id, friend_id, kind, amount, status, occurred_on, created_at, user_id, created_by, cancel_requested_by')
+      .in('friend_id', friendIds),
+    supabase.from('friends').select('id, name').in('id', friendIds),
+  ])
+  if (allError) throw allError
+  if (friendsError) throw friendsError
+  const names = new Map(friends.map((f) => [f.id, f.name]))
+  const statesByFriend = new Map(
+    friendIds.map((id) => [id, entryStates(all.filter((e) => e.friend_id === id))]),
+  )
+
+  const out = new Map()
+  for (const l of links) {
+    const state = statesByFriend.get(l.friend_id)?.get(l.id)
+    if (!state) continue
+    const list = out.get(l.transaction_id) ?? []
+    list.push({
+      friendId: l.friend_id,
+      friendName: names.get(l.friend_id) ?? t('fl.aFriend'),
+      kind: l.kind,
+      amount: state.total,
+      left: state.left,
+      settled: state.settled,
+    })
+    out.set(l.transaction_id, list)
+  }
+  return out
 }
 
 // Todos os movimentos de amigos ligados a estas transações que contam para o

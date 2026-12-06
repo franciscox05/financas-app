@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Pencil, Search, Split, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
-import { getLedgerEntriesForTransactions } from '../lib/friendsDb'
+import { getDebtStatesForTransactions, getLedgerEntriesForTransactions } from '../lib/friendsDb'
 import { addMonths, monthLabel, monthStart, toIsoDate } from '../lib/dates'
 import { entryLabel } from '../lib/ledgerMath'
 import { collapseGroups, fromCents, groupSummary, toCents } from '../lib/parts'
@@ -12,6 +12,7 @@ import Money from './Money'
 import MonthPicker from './MonthPicker'
 import TransactionDetailModal from './TransactionDetailModal'
 import DayOrderList from './DayOrderList'
+import DebtChips from './DebtChips'
 import Segmented from './ui/Segmented'
 import { eur, ptDate } from '../lib/format'
 
@@ -104,7 +105,7 @@ function LedgerMovementRow({ tx, onOpen }) {
   )
 }
 
-function TransactionRow({ tx, linkedEntry, group, onOpen }) {
+function TransactionRow({ tx, linkedEntry, debts, group, onOpen }) {
   const summary = tx.group_id && group?.length > 1 ? groupSummary(group, tx.id) : null
   return (
     <li>
@@ -124,12 +125,19 @@ function TransactionRow({ tx, linkedEntry, group, onOpen }) {
               {t('parts.rowBadge', { index: summary.index, count: summary.count, total: eur(summary.total) })}
             </p>
           )}
-          {linkedEntry && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
-              <Link2 size={11} aria-hidden="true" />
-              {linkedEntry.friendName}
-              {LINKED_BADGE_TEXT[linkedEntry.status] ? ` · ${t(LINKED_BADGE_TEXT[linkedEntry.status])}` : ''}
-            </p>
+          {debts?.length > 0 ? (
+            <DebtChips debts={debts} className="mt-0.5" />
+          ) : (
+            linkedEntry && (
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
+                <Link2 size={11} aria-hidden="true" />
+                {linkedEntry.friendName}
+                {LINKED_BADGE_TEXT[linkedEntry.status] ? ` · ${t(LINKED_BADGE_TEXT[linkedEntry.status])}` : ''}
+              </p>
+            )
+          )}
+          {debts?.length > 0 && LINKED_BADGE_TEXT[linkedEntry?.status] && (
+            <p className="text-xs text-label-2">{t(LINKED_BADGE_TEXT[linkedEntry.status])}</p>
           )}
         </div>
         <span className={`shrink-0 text-sm font-semibold ${tx.type === 'income' ? 'text-positive' : 'text-negative'}`}>
@@ -140,8 +148,26 @@ function TransactionRow({ tx, linkedEntry, group, onOpen }) {
   )
 }
 
+// Dívidas de todas as partes de um registo dividido, somadas por pessoa, para a
+// linha fechada mostrar "Avó deve-te 6,90 €" sem ser preciso abrir as partes.
+function groupDebts(parts, debtStates) {
+  const byKey = new Map()
+  for (const p of parts) {
+    for (const d of debtStates.get(p.id) ?? []) {
+      const key = `${d.friendId}:${d.kind}`
+      const sum = byKey.get(key)
+      if (sum) {
+        sum.amount = Math.round((sum.amount + d.amount) * 100) / 100
+        sum.left = Math.round((sum.left + d.left) * 100) / 100
+        sum.settled = sum.settled && d.settled
+      } else byKey.set(key, { ...d })
+    }
+  }
+  return [...byKey.values()]
+}
+
 // Registo dividido: uma linha com o total; ao tocar abre as partes por baixo.
-function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen, onEdit }) {
+function GroupRow({ row, expanded, onToggle, categories, linkedEntries, debtStates, onOpen, onEdit }) {
   const catName = (p) => p.category_name ?? categories.find((c) => c.id === p.category_id)?.name
   const totalCents = row.parts.reduce((s, p) => s + toCents(p.amount), 0)
   const title = row.title || row.parts.map((p) => p.note || catName(p)).filter(Boolean).join(' + ') || t('common.noNote')
@@ -154,6 +180,7 @@ function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen, 
             {ptDate(row.occurred_on)}
             {row.occurred_time && ` ${row.occurred_time.slice(0, 5)}`} · {row.account_name ?? t('common.noAccount')}
           </p>
+          <DebtChips debts={groupDebts(row.parts, debtStates)} className="mt-0.5" />
           <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
             <Split size={11} aria-hidden="true" />
             {t('parts.groupCount', { n: row.parts.length })}
@@ -175,8 +202,9 @@ function GroupRow({ row, expanded, onToggle, categories, linkedEntries, onOpen, 
                     <p className="truncate text-sm text-label">{p.note || catName(p) || t('common.noNote')}</p>
                     <p className="truncate text-xs text-label-2">
                       {p.note && (catName(p) ?? t('common.noCategory'))}
-                      {linked && `${p.note ? ' · ' : ''}${linked.friendName}`}
+                      {linked && !debtStates.get(p.id)?.length && `${p.note ? ' · ' : ''}${linked.friendName}`}
                     </p>
+                    <DebtChips debts={debtStates.get(p.id)} />
                   </div>
                   <span className="shrink-0 text-sm text-label-2">
                     <Money>{formatAmount(p.amount, p.type)}</Money>
@@ -315,6 +343,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   const [editingGroup, setEditingGroup] = useState(false)
   // {transactionId: entry} para a página atual — um só pedido por página, não um por linha.
   const [linkedEntries, setLinkedEntries] = useState(new Map())
+  const [debtStates, setDebtStates] = useState(new Map())
   // Modo "Ordenar" (arrastar dentro do dia). Só aparece se a base de dados já
   // tiver a coluna da ordem manual (migração 20261201000000).
   const [ordering, setOrdering] = useState(false)
@@ -390,12 +419,21 @@ export default function TransactionList({ categories, accounts, refreshToken, on
   // para transações reais ligadas (os próprios movimentos "ledger" já se mostram a si
   // mesmos, não precisam de ir buscar mais nada).
   useEffect(() => {
-    const ids = rows.filter((r) => r.source === 'transaction').map((r) => r.id)
+    const groupIds = [...groups.values()].flat().map((g) => g.id)
+    const ids = [...new Set([...rows.filter((r) => r.source === 'transaction').map((r) => r.id), ...groupIds])]
     if (ids.length === 0) {
       setLinkedEntries(new Map())
+      setDebtStates(new Map())
       return
     }
     let cancelled = false
+    getDebtStatesForTransactions(ids)
+      .then((map) => {
+        if (!cancelled) setDebtStates(map)
+      })
+      .catch(() => {
+        if (!cancelled) setDebtStates(new Map())
+      })
     getLedgerEntriesForTransactions(ids)
       .then((map) => {
         if (!cancelled) setLinkedEntries(map)
@@ -406,7 +444,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
     return () => {
       cancelled = true
     }
-  }, [rows])
+  }, [rows, groups])
 
   async function loadPage(offset) {
     const { rows: pageRows, totalCount: count } = await listMovementsPage({
@@ -579,6 +617,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
                   onToggle={() => toggleGroup(tx.group_id)}
                   categories={categories}
                   linkedEntries={linkedEntries}
+                  debtStates={debtStates}
                   onOpen={(p) => {
                     setEditingGroup(false)
                     setModalTx(p)
@@ -597,6 +636,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
                   key={tx.id}
                   tx={tx}
                   linkedEntry={linkedEntries.get(tx.id)}
+                  debts={debtStates.get(tx.id)}
                   group={tx.group_id ? groups.get(tx.group_id) : undefined}
                   onOpen={setModalTx}
                 />

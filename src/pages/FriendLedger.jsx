@@ -20,7 +20,7 @@ import { getCurrentUserId } from '../lib/db'
 import { deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
 import { formatPhoneDisplay } from '../lib/contactMessage'
 import { hasOpenBalance } from '../lib/friendsLogic'
-import { balanceOf, describeBalance, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
+import { balanceOf, describeBalance, entryStates, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
 import { hasPendingOpening, privateConfirmedEntries } from '../lib/linkedLogic'
 import { onPendingChanged } from '../lib/pendingEvents'
 import Modal from '../components/Modal'
@@ -188,6 +188,7 @@ export default function FriendLedger() {
   }
 
   const balance = balanceOf(entries)
+  const states = entryStates(entries)
   const { state, amount } = describeBalance(balance)
   const repayment = suggestedRepayment(balance)
   const canDeleteFriend = friend.status === 'local' && !hasOpenBalance(balance)
@@ -440,6 +441,7 @@ export default function FriendLedger() {
                 entry={entry}
                 friend={friend}
                 viewerId={viewerId}
+                state={states.get(entry.id)}
                 onDelete={setDeleteTarget}
                 onChanged={() => load({ silent: true })}
                 onResend={handleResend}

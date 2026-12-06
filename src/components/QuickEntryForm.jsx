@@ -1,13 +1,13 @@
 import { t } from '../i18n'
-import { Plus, Split, Trash2 } from 'lucide-react'
+import { Plus, Split } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
 import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
 import { createTransaction, createTransfer, deleteTransaction, supportsTransactionGroups } from '../lib/db'
-import { currencySymbol, eur } from '../lib/format'
-import { createFriend, createLinkedEntry, deleteLocalEntryById, listFriendsWithBalance } from '../lib/friendsDb'
-import { cancelPendingEntry, createSharedEntry } from '../lib/linkedDb'
+import { eur } from '../lib/format'
+import { createFriend, createLinkedEntry, listFriendsWithBalance } from '../lib/friendsDb'
+import { createSharedEntry } from '../lib/linkedDb'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import { friendEntryKind, friendEntryMode } from '../lib/quickEntryFriend'
 import { defaultCategoryId, overshootNote } from '../lib/repaymentInput'
@@ -140,9 +140,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   const [friendsFailed, setFriendsFailed] = useState(false)
   // Ganho: um só amigo devolveu-te o valor todo.
   const [friendId, setFriendId] = useState('')
-  // Gasto: divide entre vários — cada linha é a parte de uma pessoa (a tua fica implícita).
-  const [friendShares, setFriendShares] = useState([{ friendId: '', amount: '' }])
-  const [splitNotice, setSplitNotice] = useState('')
 
   // "Dividir em partes": o valor de cima é o total que saiu/entrou da conta e
   // cada parte tem valor, categoria (ou pessoa) e descrição (lib/parts.js).
@@ -190,8 +187,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     ? categoryId
     : categoriesForType[0]?.id ?? ''
 
-  const friendShareIds = friendShares.map((s) => s.friendId).join(',')
-  const hasAnyFriend = type === 'income' ? Boolean(friendId) : friendShares.some((s) => s.friendId)
+  const hasAnyFriend = type === 'income' && Boolean(friendId)
 
   // Sugere categoria a partir do histórico quando o utilizador escreve uma nota,
   // desde que não tenha escolhido a categoria manualmente para esta transação,
@@ -228,7 +224,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   useEffect(() => {
     setShowFriend(false)
     setFriendId('')
-    setFriendShares([{ friendId: '', amount: '' }])
     setTransferToId('')
     setTransferCountsAsExpense(false)
     setPartsOn(false)
@@ -236,67 +231,25 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   }, [type])
 
   const numericAmount = Number(amount)
-  const sharesTotal = friendShares.reduce((sum, s) => sum + (Number(s.amount) || 0), 0)
 
   // Ao escolher um amigo (devolução, ou qualquer linha da divisão), salta para
   // "Empréstimos"/"Devoluções" (se existirem e a categoria ainda não tiver sido
   // escolhida à mão para esta transação).
   useEffect(() => {
     if (!hasAnyFriend || categoryTouchedRef.current) return
-    // Gasto dividido (só uma parte é do amigo): a categoria não vira
-    // "Empréstimos", senão a tua parte deixava de contar como gasto.
-    if (type === 'expense' && sharesTotal < numericAmount - 0.001) return
     const id = defaultCategoryId(categories, friendEntryKind(type))
     if (id && categoriesForType.some((c) => c.id === id)) {
       setCategoryId(id)
       setSuggested(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [friendId, friendShareIds])
-
-  const sharesExceed = showFriend && type === 'expense' && sharesTotal > numericAmount + 0.001
+  }, [friendId])
 
   // Ganho: o amigo (um só) que devolveu o valor todo. Tem de existir aqui, no
   // corpo do componente, porque o JSX também o usa (aviso de "ligado" e de
   // devolução a mais) — estava declarado só dentro do handleSubmit, e abrir
   // "Foi um amigo que te devolveu?" rebentava com "repaymentFriend is not defined".
   const repaymentFriend = type === 'income' && showFriend ? (friends.find((f) => f.id === friendId) ?? null) : null
-
-  function updateShare(index, patch) {
-    setSplitNotice('')
-    setFriendShares((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)))
-  }
-
-  function addShareRow() {
-    setSplitNotice('')
-    setFriendShares((prev) => [...prev, { friendId: '', amount: '' }])
-  }
-
-  function removeShareRow(index) {
-    setSplitNotice('')
-    setFriendShares((prev) => (prev.length === 1 ? [{ friendId: '', amount: '' }] : prev.filter((_, i) => i !== index)))
-  }
-
-  // Divide em partes iguais entre os amigos escolhidos E tu (és sempre uma das partes).
-  // Faz as contas em cêntimos: se não der certo, cada amigo fica com o arredondado para
-  // baixo e os cêntimos que sobram ficam na tua parte — e avisa, em vez de esconder.
-  function splitEqually() {
-    if (friendShares.some((s) => !s.friendId)) {
-      setError(t('qe.err.pickAllFriends'))
-      return
-    }
-    setError('')
-    const people = friendShares.length + 1
-    const totalCents = Math.round(numericAmount * 100)
-    const shareCents = Math.floor(totalCents / people)
-    const yourCents = totalCents - shareCents * friendShares.length
-    setFriendShares((prev) => prev.map((s) => ({ ...s, amount: (shareCents / 100).toFixed(2) })))
-    setSplitNotice(
-      totalCents % people === 0
-        ? ''
-        : t('qe.err.uneven', { total: eur(totalCents / 100), people, share: eur(shareCents / 100), yours: eur(yourCents / 100) }),
-    )
-  }
 
   function togglePartsOn() {
     if (partsOn) {
@@ -307,7 +260,9 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     setShowFriend(false)
     // Começa com uma parte com o valor todo: baixas o valor dela e "Adicionar
     // parte" já vem com o resto.
-    setParts([emptyPart({ amount: numericAmount > 0 ? numericAmount.toFixed(2) : '', categoryId: effectiveCategoryId })])
+    // Duas partes à partida: a tua (com o valor todo, para baixares) e uma em
+    // branco para escolheres a pessoa ou outra categoria.
+    setParts([emptyPart({ amount: numericAmount > 0 ? numericAmount.toFixed(2) : '', categoryId: effectiveCategoryId }), emptyPart()])
     setPartsOn(true)
   }
 
@@ -439,28 +394,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       return
     }
 
-    // Gasto: uma ou várias pessoas, cada uma com a sua parte.
-    const activeShares = type === 'expense' && showFriend ? friendShares.filter((s) => s.friendId) : []
-    if (type === 'expense' && showFriend) {
-      if (activeShares.length === 0) {
-        setError(t('qe.err.oneFriend'))
-        return
-      }
-      if (activeShares.some((s) => !Number(s.amount) || Number(s.amount) <= 0)) {
-        setError(t('qe.err.shareAmount'))
-        return
-      }
-      const ids = activeShares.map((s) => s.friendId)
-      if (new Set(ids).size !== ids.length) {
-        setError(t('qe.err.repeatFriend'))
-        return
-      }
-      if (sharesExceed) {
-        setError(t('qe.err.sharesExceed'))
-        return
-      }
-    }
-
     setSubmitting(true)
     setError('')
     try {
@@ -505,32 +438,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
           occurredTime,
           note: note.trim(),
         })
-        // Tudo ou nada: se alguma parte falhar, desfaz as já criadas e a transação.
-        const createdSoFar = []
-        try {
-          for (const share of activeShares) {
-            const friend = friends.find((f) => f.id === share.friendId)
-            const mode = friendEntryMode('expense', friend.status)
-            const fields = {
-              friendId: friend.id,
-              kind: friendEntryKind('expense'),
-              amount: Number(share.amount),
-              note: note.trim(),
-              occurredOn,
-              transactionId: created.id,
-            }
-            const row = mode === 'shared-expense' ? await createSharedEntry(fields) : await createLinkedEntry(fields)
-            createdSoFar.push({ friend, id: row?.id ?? row })
-            if (mode === 'shared-expense') notifyPendingChanged()
-          }
-        } catch (err) {
-          for (const done of createdSoFar) {
-            if (done.friend.status === 'connected') await cancelPendingEntry(done.id).catch(() => {})
-            else await deleteLocalEntryById(done.id).catch(() => {})
-          }
-          await deleteTransaction(created.id).catch(() => {})
-          throw err
-        }
       }
 
       setAmount('')
@@ -544,14 +451,10 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       amountTouchedRef.current = false
       setShowFriend(false)
       setFriendId('')
-      setFriendShares([{ friendId: '', amount: '' }])
       if (created) onCreated(created)
 
       if (repaymentFriend) {
         toast.success(t('qe.ok.repaid', { name: repaymentFriend.name }))
-      } else if (activeShares.length > 0) {
-        const names = activeShares.map((s) => friends.find((f) => f.id === s.friendId)?.name).join(', ')
-        toast.success(t('qe.ok.split', { value: eur(numericAmount), names }))
       } else {
         toast.success(t(type === 'income' ? 'qe.ok.income' : 'qe.ok.expense', { value: eur(numericAmount) }))
       }
@@ -782,18 +685,20 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       {type !== 'transfer' && !partsOn && (
       <div>
         <div className="flex flex-wrap gap-x-4">
-          <button
-            type="button"
-            onClick={() => setShowFriend((v) => !v)}
-            className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
-          >
-            {showFriend ? t('qe.close') : (
-              <>
-                <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {type === 'expense' ? t('qe.split') : t('qe.repaid')}
-              </>
-            )}
-          </button>
-          {canSplit && !showFriend && (
+          {type === 'income' && (
+            <button
+              type="button"
+              onClick={() => setShowFriend((v) => !v)}
+              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
+            >
+              {showFriend ? t('qe.close') : (
+                <>
+                  <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {t('qe.repaid')}
+                </>
+              )}
+            </button>
+          )}
+          {type === 'expense' && canSplit && (
             <button
               type="button"
               onClick={togglePartsOn}
@@ -833,71 +738,6 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
                   </p>
                 )
               })()}
-          </div>
-        )}
-
-        {showFriend && type === 'expense' && (
-          <div className="mt-1 space-y-2 rounded-control border-[0.5px] border-separator p-3">
-            {friendShares.map((share, index) => (
-              <div key={index} className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <FriendPicker
-                    friends={friends.filter((f) => !friendShares.some((s, i) => i !== index && s.friendId === f.id))}
-                    value={share.friendId}
-                    onChange={(id) => updateShare(index, { friendId: id })}
-                    onFriendCreated={(f) => setFriends((prev) => [...prev, f].sort((a, b) => a.name.localeCompare(b.name, 'pt')))}
-                  />
-                </div>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  placeholder={currencySymbol()}
-                  aria-label={t('qe.owes')}
-                  value={share.amount}
-                  onChange={(e) => updateShare(index, { amount: e.target.value })}
-                  className="w-24 min-w-0 shrink-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeShareRow(index)}
-                  aria-label={t('qe.removePerson')}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full text-label-2"
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-
-            {friendsFailed && <p className="text-[0.8125rem] leading-snug text-negative">{t('qe.friendsFailed')}</p>}
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={addShareRow}
-                className="flex min-h-11 items-center gap-1 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label"
-              >
-                <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {t('qe.addPerson')}
-              </button>
-              <button
-                type="button"
-                onClick={splitEqually}
-                disabled={!friendShares.some((s) => s.friendId) || !numericAmount}
-                className="min-h-11 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label disabled:opacity-40"
-              >
-                {t('qe.splitEqually')}
-              </button>
-            </div>
-
-            {numericAmount > 0 && (
-              <p className={`text-[0.8125rem] leading-snug ${sharesExceed ? 'text-negative' : 'text-label-2'}`}>
-                {sharesExceed
-                  ? t('qe.sharesExceed')
-                  : t('qe.leftForYou', { value: eur(Math.max(0, numericAmount - sharesTotal)) })}
-              </p>
-            )}
-            {splitNotice && <p className="text-[0.8125rem] leading-snug text-warning">{splitNotice}</p>}
           </div>
         )}
       </div>

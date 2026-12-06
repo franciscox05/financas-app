@@ -12,6 +12,7 @@ import {
   lifetimeTotals,
   entryCounts,
   forgivenessEntry,
+  entryStates,
 } from './ledgerMath.js'
 
 test('balanceOf soma com sinal', () => {
@@ -158,4 +159,33 @@ test('openItems: pagamento parcial deixa o resto da coisa em aberto', () => {
   const c = coveredBy(owesMe, 1)
   assert.deepEqual(c.lines.map((l) => [l.entry.id, l.paid, l.left]), [['b', 1, 3]])
   assert.equal(c.extra, 0)
+})
+
+test('entryStates: devolução paga primeiro as dívidas mais antigas', () => {
+  const entries = [
+    { id: 'a', kind: 'paid_for_them', amount: 15.2, occurred_on: '2026-11-29', created_at: '1' },
+    { id: 'b', kind: 'paid_for_them', amount: 1.65, occurred_on: '2026-12-01', created_at: '2' },
+    { id: 'c', kind: 'repaid_to_me', amount: 10, occurred_on: '2026-12-02', created_at: '3' },
+  ]
+  const s = entryStates(entries)
+  assert.deepEqual(s.get('a'), { total: 15.2, left: 5.2, paid: 10, settled: false })
+  assert.deepEqual(s.get('b'), { total: 1.65, left: 1.65, paid: 0, settled: false })
+  assert.equal(s.has('c'), false)
+})
+
+test('entryStates: pagamento total deixa tudo liquidado', () => {
+  const entries = [
+    { id: 'a', kind: 'paid_for_them', amount: 6.2, occurred_on: '2026-11-29', created_at: '1' },
+    { id: 'b', kind: 'paid_for_them', amount: 0.7, occurred_on: '2026-12-01', created_at: '2' },
+    { id: 'c', kind: 'repaid_to_me', amount: 6.9, occurred_on: '2026-12-01', created_at: '3' },
+  ]
+  const s = entryStates(entries)
+  assert.equal(s.get('a').settled, true)
+  assert.equal(s.get('b').settled, true)
+  assert.equal(s.get('b').left, 0)
+})
+
+test('entryStates: ignora movimentos que não contam', () => {
+  const s = entryStates([{ id: 'a', kind: 'paid_for_them', amount: 5, status: 'declined', created_by: 'x', user_id: 'y' }])
+  assert.equal(s.size, 0)
 })

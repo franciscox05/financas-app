@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { Trash2 } from 'lucide-react'
 import Money from './Money'
 import PendingEntryActions from './PendingEntryActions'
-import { entryCounts, entryLabel, signedCents } from '../lib/ledgerMath'
+import { entryCounts, entryLabel } from '../lib/ledgerMath'
 import { entryStatusText } from '../lib/linkedLogic'
 import { eur, shortDate } from '../lib/format'
 import { focusRing } from './ui/styles'
@@ -10,6 +10,14 @@ import { focusRing } from './ui/styles'
 const KIND_TITLES = {
   repaid_to_me: 'ledger.repaidToMe',
   repaid_to_them: 'ledger.repaidToThem',
+}
+
+// Para onde vai o teu dinheiro em cada tipo de movimento (+1 entra, -1 sai).
+const FLOW = {
+  paid_for_them: -1,
+  repaid_to_them: -1,
+  repaid_to_me: 1,
+  paid_for_me: 0,
 }
 
 const TONE_CLASS = {
@@ -23,19 +31,25 @@ const TONE_CLASS = {
 // sinal (verde = ele deve-me mais; vermelho = eu devo-lhe mais) e apagar.
 // Movimentos partilhados (mirror_id) e arquivados não se apagam: têm ações
 // próprias (PendingEntryActions) quando `friend` e `viewerId` são dados.
-export default function LedgerEntryRow({ entry, friend, viewerId, onDelete, onChanged, onResend }) {
-  const cents = signedCents(entry.kind, entry.amount)
-  const positive = cents > 0
+export default function LedgerEntryRow({ entry, friend, viewerId, state, onDelete, onChanged, onResend }) {
+  // Sinal e cor pelo que se passa com o TEU dinheiro, como no extrato do banco:
+  // o que te entra é verde (+), o que sai de ti é vermelho (−). O saldo no topo
+  // da ficha é que diz quem deve a quem. "Ele pagou por mim" não mexe no teu
+  // dinheiro, por isso fica neutro, sem sinal.
+  const flow = FLOW[entry.kind] ?? 0
   const title = entry.note || (KIND_TITLES[entry.kind] ? t(KIND_TITLES[entry.kind]) : t('kind.expense'))
-  const formatted = `${positive ? '+' : '−'}${eur(Math.abs(cents) / 100)}`
+  const value = eur(Math.abs(Number(entry.amount)))
+  const formatted = flow > 0 ? `+${value}` : flow < 0 ? `−${value}` : value
   const status = friend && viewerId ? entryStatusText(entry, viewerId, friend.name) : { text: '', tone: 'none' }
   const dimmed = !entryCounts(entry)
   const canDelete = !entry.mirror_id && entry.status !== 'archived'
   const amountColor = dimmed
     ? 'text-label-3'
-    : positive
+    : flow > 0
       ? 'text-positive'
-      : 'text-negative'
+      : flow < 0
+        ? 'text-negative'
+        : 'text-label'
   const muted = dimmed
 
   return (
@@ -53,6 +67,15 @@ export default function LedgerEntryRow({ entry, friend, viewerId, onDelete, onCh
             {shortDate(entry.occurred_on)} · {entryLabel(entry.kind)}
           </p>
           {status.text && <p className={`text-xs ${TONE_CLASS[status.tone] ?? ''}`}>{status.text}</p>}
+          {state && !dimmed && (
+            <p className={`text-xs font-medium ${state.settled ? 'text-positive' : 'text-warning'}`}>
+              {state.settled
+                ? t('ledger.statusPaid')
+                : state.paid > 0
+                  ? t('ledger.statusPartial', { value: eur(state.left), paid: eur(state.paid) })
+                  : t('ledger.statusOpen', { value: eur(state.left) })}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className={`amount text-[1.0625rem] font-semibold ${amountColor} ${canDelete && onDelete ? '' : 'pr-2'}`}>

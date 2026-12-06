@@ -138,6 +138,24 @@ export function openItems(entries) {
   return { owesMe: out(queues[1]), iOwe: out(queues[-1]) }
 }
 
+// Estado de pagamento de cada dívida (movimento "paguei por ele" ou "ele pagou
+// por mim"), pela mesma regra de `openItems`: as devoluções pagam primeiro as
+// mais antigas. Devolve Map(id do movimento -> { total, left, paid, settled })
+// em euros. `settled` = já não falta nada. Só para mostrar "Ana deve 6,20 €" ou
+// "pago" ao lado do registo; não mexe em nenhum saldo.
+export function entryStates(entries) {
+  const { owesMe, iOwe } = openItems(entries)
+  const leftById = new Map([...owesMe, ...iOwe].map((i) => [i.entry.id, cents(i.left)]))
+  const out = new Map()
+  for (const e of entries.filter(entryCounts)) {
+    if (e.kind !== 'paid_for_them' && e.kind !== 'paid_for_me') continue
+    const total = cents(e.amount)
+    const left = Math.min(total, leftById.get(e.id) ?? 0)
+    out.set(e.id, { total: total / 100, left: left / 100, paid: (total - left) / 100, settled: left === 0 })
+  }
+  return out
+}
+
 // Que movimentos um pagamento de `amount` cobre (dos mais antigos), e quanto
 // sobra. items vem de openItems. Cada linha: { entry, paid, left } em euros.
 export function coveredBy(items, amount) {
