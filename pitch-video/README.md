@@ -1,35 +1,45 @@
-# Vídeo de pitch (~41s)
+# Vídeo de pitch da Stingy (48 s)
 
-Montado em [Remotion](https://www.remotion.dev/) a partir de capturas reais da app, feitas com Playwright usando duas contas demo com dados fictícios: a Sofia (protagonista) e a Rita, uma amiga **ligada** à Sofia.
+Montado em [Remotion](https://www.remotion.dev/) a partir de capturas reais da app (tema escuro, o que usamos), feitas com Playwright em duas contas demo com dados fictícios: a Sofia (protagonista) e a Rita, uma amiga **ligada** à Sofia.
 
-História: a Sofia paga o sushi e divide por quatro → chega uma notificação ao telemóvel da Rita → a Rita aceita → saldos de todos os amigos → património → modo privacidade.
+História: "Forreta? Com orgulho" → sushi dividido por igual → a Rita recebe a notificação e aceita → "Devolveu-me" mostra o que fica pago → uma compra dividida em partes → amigos, balanço, património, modo privacidade, claro ou escuro → Stingy.
+
+Visual: azul-marinho `#001260` e azul da moeda `#2f6bff` (ícone da app); o mascote usa os traços de `../src/components/mascotPaths.js`, animados por camadas.
+
+## Demonstração passo a passo
+
+`npm run capture:demo` (com o servidor da app a correr; escreve nas contas demo) e depois
+`npm run render:demo`. Saem `out/stingy-demo-9x16.mp4` e `out/stingy-demo-16x9.mp4`.
 
 ## Gerar o vídeo
 
 ```bash
-cd pitch-video
-npm install
+npm install            # na raiz e em pitch-video
 
-# 1. Contas demo (repor antes de cada captura — a captura aceita o sushi do lado da Rita):
-#    correr seed-demo.sql no SQL Editor do Supabase. Reaproveita a password atual
-#    da Sofia para as duas contas; só na primeira vez é preciso trocar __DEMO_PASSWORD__.
-#    Credenciais em .env.demo (DEMO_EMAIL=..., DEMO_PASSWORD=...). A Rita é
-#    demo-rita@financasapp.com, com a mesma password.
+# 1. Repor as contas demo: correr seed-demo.sql no SQL Editor do Supabase (apaga e recria
+#    só as duas contas demo). Credenciais em .env.demo (DEMO_EMAIL, DEMO_PASSWORD).
+# 2. Capturas, com a app a correr (npx vite --port 5199 na raiz):
+npm run capture        # NO_ACCEPT=1 para não aceitar o sushi do lado da Rita
 
-# 2. Capturas (com a app a correr: npx vite --port 5199 na raiz do repo)
-npm run capture
+npm run studio             # pré-visualizar ao vivo
+npm run render:vertical    # out/stingy-tiktok-9x16.mp4 (+ -discord, versão leve)
+npm run render             # out/stingy-16x9.mp4 (+ -discord)
 
-# 3. Vídeo
-npm run studio            # pré-visualizar/editar ao vivo
-npm run render            # out/pitch-16x9.mp4 (apresentação) + out/pitch-16x9-discord.mp4
-npm run render:vertical   # out/pitch-9x16.mp4 (reels/stories/shorts) + out/pitch-9x16-discord.mp4
+# Folha de fotogramas para rever o desenho sem renderizar tudo:
+node stills.mjs PitchVertical out/folha.png 0 5 12 20 25 36
 ```
 
-O render é feito ao dobro da resolução (`--scale=2`, em `out/raw/`) e o `master.mjs` reduz para 1080p com lanczos: sem este supersampling, o ecrã da app dentro do telemóvel 3D fica desfocado. O mesmo passo normaliza o volume para ~-14 LUFS (Reels/TikTok) e gera a versão `-discord` (<10 MB). Precisa de **ffmpeg** no PATH. Cada render demora uns minutos (4K).
+O render é feito ao dobro da resolução e o `master.mjs` reduz para 1080p (lanczos), normaliza o som para cerca de -14 LUFS e grava H.264 High, yuv420p, BT.709. Precisa de **ffmpeg** no PATH.
 
-Som: os efeitos (`public/sfx/`) e a faixa de fundo (`public/music/groove.wav`, 120 BPM com drop aos 5s) são sintetizados por `sfx-gen.mjs` — originais, sem direitos de autor. Os comandos de render correm `npm run sfx` antes. Para usar outra música: `--props='{"music":"music.mp3"}'` (ficheiro em `public/`); sem música: `--props='{"music":""}'`.
+Som: efeitos e faixa (120 BPM, drop aos 4 s) sintetizados por `sfx-gen.mjs`, sem direitos de autor. Outra música: `--props='{"music":"musica.mp3"}'` (ficheiro em `public/`).
+
 ## Onde mexer
 
-- `src/timeline.ts`: duração das cenas, troca de ecrãs, toques, zoom, ângulos 3D (`ORBIT`), a volta de 360° (`SPIN`), efeitos sonoros (`SFX`) e o texto da notificação (igual ao do trigger `ledger_entries_push`).
-- `src/Pitch.tsx`: textos, layout e animações; o telemóvel 3D (frente, costas, aro, reflexo que segue o ângulo e a velocidade) está em `PhoneStage`/`phonePose`.
-- O seed usa datas pensadas para 23/10/2026. Se o pitch for noutra data, ajustar os `due_on` do João e do Miguel (atrasados) e a data do sushi ("ontem").
+- `src/timeline.ts`: cenas, textos, troca de ecrãs, toques, contornos, câmara, ângulos 3D, efeitos sonoros.
+- `src/marks.json`: posições dos botões, gerado pela captura (os toques e contornos leem daqui).
+- `src/Pitch.tsx` (arranque, legendas, fecho), `src/Phone.tsx` (telemóvel), `src/Mascot.tsx`.
+- O seed usa datas pensadas para 04/12/2026. Noutra data, ajustar o seed (o João e o Miguel têm de estar em atraso e o sushi ser de "ontem").
+
+## Publicar no TikTok / Reels
+
+Enviar o ficheiro `stingy-tiktok-9x16.mp4` (não a versão `-discord`) e ligar "carregar em alta qualidade" nas definições de publicação.

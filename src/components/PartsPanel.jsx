@@ -11,6 +11,7 @@ import { ErrorNotice, ListSkeleton } from './Feedback'
 import OptionalTimeField from './OptionalTimeField'
 import PartsEditor from './PartsEditor'
 import { buttonBase } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Dividir (ou rever) as partes de um registo que já existe, dentro do modal
 // de detalhe do Registo. O total é o que saiu/entrou na conta e não muda aqui:
@@ -46,7 +47,7 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
         setTitle(sorted.find((x) => x.group_title)?.group_title ?? '')
         setState({ loading: false, error: '', existing: sorted, friends })
       } catch (err) {
-        if (!cancelled) setState((s) => ({ ...s, loading: false, error: err.message }))
+        if (!cancelled) setState((s) => ({ ...s, loading: false, error: errorText(err) }))
       }
     }
     load()
@@ -106,7 +107,7 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
       toast.success(parts.length > 1 ? t('parts.saved', { n: parts.length }) : t('parts.joined'))
       onSaved()
     } catch (err) {
-      toast.error(t('common.saveFailed', { msg: err.message }))
+      toast.error(t('common.saveFailed', { msg: errorText(err) }))
     } finally {
       setBusy(false)
     }

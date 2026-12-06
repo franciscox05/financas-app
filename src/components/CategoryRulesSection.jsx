@@ -5,6 +5,7 @@ import CollapsibleSection from './CollapsibleSection'
 import { useToast } from '../context/toastContext'
 import { createCategoryRule, deleteCategoryRule, listCategoryRules } from '../lib/db'
 import { EmptyState } from './Feedback'
+import { errorText } from '../lib/errorText'
 
 // Dicionario de palavra-chave -> categoria, usado pelo importador para
 // categorizar automaticamente notas parecidas em meses diferentes (ex.
@@ -26,7 +27,7 @@ export default function CategoryRulesSection({ categories }) {
     try {
       setRules(await listCategoryRules())
     } catch (err) {
-      toast.error(t('rules.loadFailed', { msg: err.message }))
+      toast.error(t('rules.loadFailed', { msg: errorText(err) }))
     } finally {
       setLoading(false)
     }
@@ -56,7 +57,7 @@ export default function CategoryRulesSection({ categories }) {
       await load()
       toast.success(t('rules.created'))
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     } finally {
       setSubmitting(false)
     }
@@ -76,13 +77,13 @@ export default function CategoryRulesSection({ categories }) {
               await load()
               toast.success(t('rules.restored'))
             } catch (err) {
-              toast.error(t('common.undoFailed', { msg: err.message }))
+              toast.error(t('common.undoFailed', { msg: errorText(err) }))
             }
           },
         },
       })
     } catch (err) {
-      toast.error(t('common.deleteFailed', { msg: err.message }))
+      toast.error(t('common.deleteFailed', { msg: errorText(err) }))
     }
   }
 

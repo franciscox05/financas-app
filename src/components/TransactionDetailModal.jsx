@@ -14,6 +14,7 @@ import PartsPanel from './PartsPanel'
 import { groupSummary } from '../lib/parts'
 import Modal from './Modal'
 import { buttonBase, focusRing, inputClass } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Os botões deste modal dividem a linha a meio (flex-1) por cima do estilo comum.
 const primaryButton = `${buttonBase} flex-1 bg-accent-fill text-white`
@@ -181,7 +182,7 @@ function TransactionBody({
       toast.success(t('tx.updated'))
       onClose()
     } catch (err) {
-      toast.error(t('common.saveFailed', { msg: err.message }))
+      toast.error(t('common.saveFailed', { msg: errorText(err) }))
     } finally {
       setBusy(false)
     }
@@ -203,7 +204,7 @@ function TransactionBody({
         onPartsSaved?.()
         toast.success(t(groupIds ? 'tx.deletedAll' : 'tx.deleted'))
       } catch (err) {
-        toast.error(t('common.deleteFailed', { msg: err.message }))
+        toast.error(t('common.deleteFailed', { msg: errorText(err) }))
       } finally {
         setBusy(false)
       }
@@ -231,13 +232,13 @@ function TransactionBody({
               onRestored()
               toast.success(t('tx.restored'))
             } catch (err) {
-              toast.error(t('common.undoFailed', { msg: err.message }))
+              toast.error(t('common.undoFailed', { msg: errorText(err) }))
             }
           },
         },
       })
     } catch (err) {
-      toast.error(t('common.deleteFailed', { msg: err.message }))
+      toast.error(t('common.deleteFailed', { msg: errorText(err) }))
     } finally {
       setBusy(false)
     }
@@ -449,13 +450,13 @@ function TransferBody({ tx, titleId, onClose, onDeleted, onRestored }) {
               onRestored()
               toast.success(t('tr.restored'))
             } catch (err) {
-              toast.error(t('common.undoFailed', { msg: err.message }))
+              toast.error(t('common.undoFailed', { msg: errorText(err) }))
             }
           },
         },
       })
     } catch (err) {
-      toast.error(t('common.deleteFailed', { msg: err.message }))
+      toast.error(t('common.deleteFailed', { msg: errorText(err) }))
     } finally {
       setBusy(false)
     }
@@ -518,7 +519,7 @@ function LedgerBody({ tx, titleId, onClose, onRowChanged }) {
       setData(fresh)
       setViewerId(me)
     } catch (err) {
-      setError(err.message || t('mv.loadFailed'))
+      setError(errorText(err) || t('mv.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -538,7 +539,7 @@ function LedgerBody({ tx, titleId, onClose, onRowChanged }) {
       onRowChanged?.()
       onClose()
     } catch (err) {
-      toast.error(err.message || t('common.deleteRetry'))
+      toast.error(errorText(err) || t('common.deleteRetry'))
     }
   }
 

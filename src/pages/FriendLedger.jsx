@@ -36,6 +36,7 @@ import {
   secondaryButton,
   textButton,
 } from '../components/ui/styles'
+import { errorText } from '../lib/errorText'
 
 const STATE_TEXT = {
   owes_me: 'text-positive',
@@ -95,7 +96,7 @@ export default function FriendLedger() {
         setViewerId(me)
       } catch (err) {
         if (seq === loadSeq.current && mounted.current) {
-          setError(err.message || t('fl.loadFailed'))
+          setError(errorText(err) || t('fl.loadFailed'))
         }
       } finally {
         if (seq === loadSeq.current && mounted.current) setLoading(false)
@@ -148,7 +149,7 @@ export default function FriendLedger() {
       setEditing(false)
       toast.success(t('fl.updated'))
     } catch (err) {
-      setNameError(err.message || t('fl.saveFailed'))
+      setNameError(errorText(err) || t('fl.saveFailed'))
     } finally {
       setSavingName(false)
     }
@@ -175,7 +176,7 @@ export default function FriendLedger() {
       toast.success(t('forgive.done'))
       await afterChange()
     } catch (err) {
-      toast.error(t('forgive.failed', { msg: err.message }))
+      toast.error(t('forgive.failed', { msg: errorText(err) }))
     }
   }
 
@@ -195,7 +196,7 @@ export default function FriendLedger() {
       await load()
       toast.success(t('fl.entryDeleted'))
     } catch (err) {
-      toast.error(err.message || t('fl.entryDeleteFailed'))
+      toast.error(errorText(err) || t('fl.entryDeleteFailed'))
     }
   }
 
@@ -206,7 +207,7 @@ export default function FriendLedger() {
       toast.success(t('fl.friendDeleted'))
       navigate('/dividas')
     } catch (err) {
-      toast.error(err.message || t('fl.friendDeleteFailed'))
+      toast.error(errorText(err) || t('fl.friendDeleteFailed'))
     }
   }
 

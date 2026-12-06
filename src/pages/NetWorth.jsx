@@ -20,6 +20,7 @@ import { usePrivacy } from '../context/privacyContext'
 import HiddenChartNotice from '../components/HiddenChartNotice'
 import { eur, ptDate } from '../lib/format'
 import { t } from '../i18n'
+import { errorText } from '../lib/errorText'
 
 // Cores do gráfico pelos tokens de index.css (já com par claro/escuro).
 const LINE_COLOR = 'var(--accent)'
@@ -71,7 +72,7 @@ export default function NetWorth() {
       setSnapshots(snaps)
       setTransfers(trs)
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     } finally {
       setLoading(false)
     }

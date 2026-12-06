@@ -9,6 +9,7 @@ import { createTransactionsBulk, listCategoryRules, listTransactionsInRange } fr
 import { endOfMonth, toIsoDate } from '../lib/dates'
 import { buildImportRows, detectMonthHeader, parseMonthText } from '../lib/importParser'
 import { eur } from '../lib/format'
+import { errorText } from '../lib/errorText'
 
 // Nomes dos meses no idioma ativo (ex.: "Janeiro" / "January").
 function monthNames() {
@@ -129,7 +130,7 @@ export default function ImportSection({ accounts, categories }) {
       builtGroups.sort((a, b) => b.occurrences.length - a.occurrences.length)
       setGroups(builtGroups)
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     } finally {
       setAnalyzing(false)
     }
@@ -163,7 +164,7 @@ export default function ImportSection({ accounts, categories }) {
       setGroups(null)
       setText('')
     } catch (err) {
-      toast.error(t('imp.failed', { msg: err.message }))
+      toast.error(t('imp.failed', { msg: errorText(err) }))
     } finally {
       setImporting(false)
     }

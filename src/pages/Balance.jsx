@@ -32,6 +32,7 @@ import { forgivenessAsTransactions } from '../lib/forgiveness'
 import { categoryInsights } from '../lib/insights'
 import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
 import { t } from '../i18n'
+import { errorText } from '../lib/errorText'
 
 // Cores pelos tokens de index.css (com par claro/escuro).
 const INCOME_COLOR = 'var(--positive)'
@@ -159,7 +160,7 @@ export default function Balance() {
           [...byMonth.values()].map((b) => ({ ...b, ...monthTotals(b.txs, cats) })),
         )
       } catch (err) {
-        if (!cancelled) setError(err.message)
+        if (!cancelled) setError(errorText(err))
       } finally {
         if (!cancelled) setLoading(false)
       }

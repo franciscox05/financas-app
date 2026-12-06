@@ -29,6 +29,7 @@ import { listForgivenessInRange, listFriendSharesByTransaction } from '../lib/fr
 import { forgivenessAsTransactions } from '../lib/forgiveness'
 import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
 import { t } from '../i18n'
+import { errorText } from '../lib/errorText'
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -108,7 +109,7 @@ export default function Dashboard() {
         setRecap(null)
       }
     } catch (err) {
-      setLoadError(err.message)
+      setLoadError(errorText(err))
     } finally {
       setLoading(false)
     }
@@ -135,7 +136,7 @@ export default function Dashboard() {
       downloadCsv(`stingy-transacoes-${today()}.csv`, csv)
       toast.success(t('dash.exported', { n: all.length }))
     } catch (err) {
-      toast.error(t('dash.exportFailed', { msg: err.message }))
+      toast.error(t('dash.exportFailed', { msg: errorText(err) }))
     } finally {
       setExporting(false)
     }

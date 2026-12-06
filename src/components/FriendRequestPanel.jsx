@@ -13,6 +13,7 @@ import {
 import { normalizeEmail } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import { inputClass, primaryButton, secondaryButton, textButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 const CHANGED_MESSAGE = 'O pedido mudou. Volta a ver quem aceitou.'
 
@@ -57,7 +58,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
       const latest = await getOutgoingRequest(friendId)
       if (mounted.current && seq === loadSeq.current) setRequest(latest)
     } catch (err) {
-      if (mounted.current && seq === loadSeq.current) setError(err.message)
+      if (mounted.current && seq === loadSeq.current) setError(errorText(err))
     } finally {
       if (mounted.current && seq === loadSeq.current) setLoadingRequest(false)
     }
@@ -83,7 +84,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
         if (mounted.current && seq === accepterSeq.current) setAccepter(who)
       })
       .catch((err) => {
-        if (mounted.current && seq === accepterSeq.current) setError(err.message)
+        if (mounted.current && seq === accepterSeq.current) setError(errorText(err))
       })
       .finally(() => {
         if (mounted.current && seq === accepterSeq.current) setAccepterLoading(false)
@@ -114,7 +115,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
       await loadRequest()
       onChanged?.()
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) setError(errorText(err))
     } finally {
       if (mounted.current) setBusy(false)
     }
@@ -132,7 +133,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
       await loadRequest()
       onChanged?.()
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) setError(errorText(err))
     } finally {
       if (mounted.current) setBusy(false)
     }
@@ -150,7 +151,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
       await loadRequest()
       onChanged?.()
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) setError(errorText(err))
       if (err.message === CHANGED_MESSAGE) await fetchAccepter(request.id)
     } finally {
       if (mounted.current) setBusy(false)
@@ -169,7 +170,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
       await loadRequest()
       onChanged?.()
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) setError(errorText(err))
     } finally {
       if (mounted.current) setBusy(false)
     }

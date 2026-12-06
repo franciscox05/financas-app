@@ -14,6 +14,7 @@ import { notifyPendingChanged } from '../lib/pendingEvents'
 import ConfirmDialog from './ConfirmDialog'
 import SettlementFields from './SettlementFields'
 import { inputClass, primaryButton, secondaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 const EMPTY_CHOICE = { ready: false, settlement: '', accountId: null, categoryId: null }
 
@@ -53,7 +54,7 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
       setMode(null)
       await onChanged()
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) setError(errorText(err))
     } finally {
       busyRef.current = false
       if (mounted.current) setBusy(false)

@@ -7,6 +7,7 @@ import { shareOpeningBalance } from '../lib/linkedDb'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import ConfirmDialog from './ConfirmDialog'
 import { primaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Cartão para partilhar a conta que já existia antes da ligação.
 // `balance` é o saldo dos movimentos privados; `onShared` recarrega o ecrã.
@@ -42,7 +43,7 @@ export default function OpeningBalanceOffer({ friend, balance, onShared }) {
       toast.success(t('ob.sent'))
       await onShared()
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) setError(errorText(err))
     } finally {
       busyRef.current = false
       if (mounted.current) setBusy(false)

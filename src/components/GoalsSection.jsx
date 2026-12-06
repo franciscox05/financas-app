@@ -8,6 +8,7 @@ import { useToast } from '../context/toastContext'
 import { shortDate } from '../lib/format'
 import { createGoal, deleteGoal, listGoals, toggleGoalDone } from '../lib/profileDb'
 import { focusRing, inputClass } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Objetivos pessoais em texto livre, com prazo opcional — sem ligação a
 // dinheiro (ao contrário da antiga feature de metas de poupança, removida).
@@ -37,7 +38,7 @@ export default function GoalsSection() {
       const data = await listGoals()
       if (mounted.current) setGoals(data)
     } catch (err) {
-      if (mounted.current) setError(err.message || t('goals.loadFailed'))
+      if (mounted.current) setError(errorText(err) || t('goals.loadFailed'))
     } finally {
       if (mounted.current) setLoading(false)
     }
@@ -69,7 +70,7 @@ export default function GoalsSection() {
       setTitle('')
       setDueOn('')
     } catch (err) {
-      if (mounted.current) setError(err.message || t('sheet.saveRetry'))
+      if (mounted.current) setError(errorText(err) || t('sheet.saveRetry'))
     } finally {
       if (mounted.current) setAdding(false)
     }
@@ -82,7 +83,7 @@ export default function GoalsSection() {
       await toggleGoalDone(goal.id, !goal.done)
     } catch (err) {
       setGoals(previous)
-      toast.error(err.message || t('goals.updateRetry'))
+      toast.error(errorText(err) || t('goals.updateRetry'))
     }
   }
 
@@ -94,7 +95,7 @@ export default function GoalsSection() {
       setGoals((prev) => prev.filter((g) => g.id !== goal.id))
       toast.success(t('goals.deleted'))
     } catch (err) {
-      toast.error(err.message || t('common.deleteRetry'))
+      toast.error(errorText(err) || t('common.deleteRetry'))
     }
   }
 

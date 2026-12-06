@@ -9,6 +9,7 @@ import { eur } from '../lib/format'
 import { dueRecurring, monthOf, occurrenceDate } from '../lib/recurring'
 import Money from './Money'
 import { focusRing, primaryButton } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Registo → recorrentes cujo dia já chegou e ainda não foram lançados este mês.
 // Lançar cria a transação com a data do dia do recorrente (não a de hoje).
@@ -48,7 +49,7 @@ export default function RecurringDueCard({ onLaunched }) {
         toast.success(t('rec.due.launchedMany', { n: launched }))
       }
     } catch (err) {
-      toast.error(t('rec.due.error', { message: err.message }))
+      toast.error(t('rec.due.error', { message: errorText(err) }))
     } finally {
       setBusy(false)
       load()
@@ -63,7 +64,7 @@ export default function RecurringDueCard({ onLaunched }) {
       if (result.alreadyLaunched) toast.error(t('rec.due.already'))
       else toast.success(t('rec.due.skipped'))
     } catch (err) {
-      toast.error(t('rec.due.error', { message: err.message }))
+      toast.error(t('rec.due.error', { message: errorText(err) }))
     } finally {
       setBusy(false)
       load()

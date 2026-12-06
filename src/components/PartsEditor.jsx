@@ -1,5 +1,6 @@
 import { Check, Lock, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { errorText } from '../lib/errorText'
 import { t } from '../i18n'
 import { currencySymbol, eur } from '../lib/format'
 import { emptyPart, fromCents, remainingCents, toCents } from '../lib/parts'
@@ -31,7 +32,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
       setNewFriendName('')
       setNewFriendError('')
     } catch (err) {
-      setNewFriendError(err.message)
+      setNewFriendError(errorText(err))
     }
   }
 

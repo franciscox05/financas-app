@@ -15,6 +15,7 @@ import DayOrderList from './DayOrderList'
 import DebtChips from './DebtChips'
 import Segmented from './ui/Segmented'
 import { eur, ptDate } from '../lib/format'
+import { errorText } from '../lib/errorText'
 
 const PAGE_SIZE = 25
 
@@ -475,7 +476,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
         setRows(pageRows)
         setTotalCount(count)
       } catch (err) {
-        if (!cancelled) setError(err.message)
+        if (!cancelled) setError(errorText(err))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -508,7 +509,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
       setRows(pageRows)
       setTotalCount(count)
     } catch (err) {
-      setError(err.message)
+      setError(errorText(err))
     }
     onRowChanged?.()
   }

@@ -11,6 +11,7 @@ import { notifyPendingChanged } from '../lib/pendingEvents'
 import OptionalDateField from './OptionalDateField'
 import { focusRing, inputClass, labelClass } from './ui/styles'
 import { currencySymbol } from '../lib/format'
+import { errorText } from '../lib/errorText'
 
 const OPTIONS = [
   { kind: 'paid_for_them', titleKey: 'sheet.paidByMe', hintKey: 'sheet.paidByMeHint' },
@@ -107,7 +108,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
           // O antigo (contestado) deixa de contar — senão o corrigido contava a dobrar.
           await retireDeclinedEntry(prefill.id).catch((err) => {
             toast.error(
-              t('sheet.resentButOld', { msg: err.message }),
+              t('sheet.resentButOld', { msg: errorText(err) }),
             )
           })
         }
@@ -120,7 +121,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
     } catch (err) {
       if (transactionId) await deleteTransaction(transactionId).catch(() => {})
       if (isSharedGuardError(err)) onStale?.()
-      setError(err.message)
+      setError(errorText(err))
       setSaving(false)
     }
   }

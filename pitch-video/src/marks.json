@@ -1,0 +1,140 @@
+{
+  "dividir": {
+    "amount": {
+      "x": 32,
+      "y": 200,
+      "width": 326,
+      "height": 64
+    },
+    "equal": {
+      "x": 197,
+      "y": 741,
+      "width": 119,
+      "height": 44
+    },
+    "firstFriend": {
+      "x": 45,
+      "y": 581,
+      "width": 144,
+      "height": 44
+    },
+    "lastFriend": {
+      "x": 45,
+      "y": 685,
+      "width": 144,
+      "height": 44
+    }
+  },
+  "dividir-igual": {
+    "amount": {
+      "x": 32,
+      "y": 200,
+      "width": 326,
+      "height": 64
+    },
+    "equal": {
+      "x": 197,
+      "y": 741,
+      "width": 119,
+      "height": 44
+    },
+    "firstFriend": {
+      "x": 45,
+      "y": 581,
+      "width": 144,
+      "height": 44
+    },
+    "lastFriend": {
+      "x": 45,
+      "y": 685,
+      "width": 144,
+      "height": 44
+    }
+  },
+  "partes": {
+    "first": {
+      "x": 45,
+      "y": 300,
+      "width": 112,
+      "height": 44
+    },
+    "second": {
+      "x": 45,
+      "y": 430,
+      "width": 112,
+      "height": 44
+    },
+    "person": {
+      "x": 45,
+      "y": 482,
+      "width": 300,
+      "height": 44
+    },
+    "ok": {
+      "x": 203,
+      "y": 603,
+      "width": 155,
+      "height": 20
+    }
+  },
+  "amigos": {
+    "miguel": {
+      "x": 16,
+      "y": 418,
+      "width": 358,
+      "height": 61
+    }
+  },
+  "miguel": {
+    "repaid": {
+      "x": 199,
+      "y": 560,
+      "width": 155,
+      "height": 45
+    }
+  },
+  "devolveu": {
+    "covers": {
+      "x": 32,
+      "y": 231,
+      "width": 326,
+      "height": 20
+    },
+    "amount": {
+      "x": 20,
+      "y": 167,
+      "width": 350,
+      "height": 44
+    }
+  },
+  "patrimonio": {
+    "eye": {
+      "x": 238,
+      "y": 34,
+      "width": 44,
+      "height": 44
+    }
+  },
+  "rita-sofia": {
+    "sushi": {
+      "x": 32,
+      "y": 330,
+      "width": 139,
+      "height": 24
+    },
+    "accept": {
+      "x": 32,
+      "y": 422,
+      "width": 80,
+      "height": 44
+    }
+  },
+  "tema-escuro": {
+    "toggle": {
+      "x": 307,
+      "y": 374,
+      "width": 51,
+      "height": 31
+    }
+  }
+}

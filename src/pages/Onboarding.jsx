@@ -9,6 +9,7 @@ import { clearAccountsAndCategoriesCache } from '../lib/db'
 import { getFormat, setFormat } from '../lib/format'
 import { CURRENCIES, TEMPLATE_IDS, buildCategories, suggestAccounts } from '../lib/onboardingTemplates'
 import { completeOnboarding } from '../lib/profileDb'
+import { errorText } from '../lib/errorText'
 
 const GOALS = ['track', 'save', 'friends', 'invest']
 const STEPS = ['welcome', 'lang', 'goals', 'accounts', 'template', 'done']
@@ -143,7 +144,7 @@ export default function Onboarding() {
       // Recarrega para o resto da app arrancar já com o perfil, o idioma e a moeda novos.
       window.location.assign('/')
     } catch (err) {
-      setError(t('onb.error', { message: err.message }))
+      setError(t('onb.error', { message: errorText(err) }))
       setSaving(false)
     }
   }

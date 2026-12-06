@@ -13,6 +13,7 @@ import { savePartsGroup } from '../lib/partsDb'
 import OptionalTimeField from './OptionalTimeField'
 import PartsEditor from './PartsEditor'
 import Segmented from './ui/Segmented'
+import { errorText } from '../lib/errorText'
 
 export default function QuickEntryForm({ accounts, categories, transactions, onCreated, onTransferCreated }) {
   const toast = useToast()
@@ -182,7 +183,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       onTransferCreated?.()
       toast.success(t('parts.created', { value: eur(numericAmount), n: parts.length }))
     } catch (err) {
-      toast.error(t('qe.err.save', { msg: err.message }))
+      toast.error(t('qe.err.save', { msg: errorText(err) }))
     } finally {
       setSubmitting(false)
     }
@@ -246,7 +247,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
             : t('qe.ok.transfer', { value: eur(numericAmount) }),
         )
       } catch (err) {
-        toast.error(t('qe.err.save', { msg: err.message }))
+        toast.error(t('qe.err.save', { msg: errorText(err) }))
       } finally {
         setSubmitting(false)
       }
@@ -288,7 +289,7 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       onCreated(created)
       toast.success(t(type === 'income' ? 'qe.ok.income' : 'qe.ok.expense', { value: eur(numericAmount) }))
     } catch (err) {
-      toast.error(t('qe.err.save', { msg: err.message }))
+      toast.error(t('qe.err.save', { msg: errorText(err) }))
     } finally {
       setSubmitting(false)
     }

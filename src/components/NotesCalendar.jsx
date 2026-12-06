@@ -10,6 +10,7 @@ import { EmptyState } from './Feedback'
 import Modal from './Modal'
 import MonthPicker from './MonthPicker'
 import { focusRing, inputClass } from './ui/styles'
+import { errorText } from '../lib/errorText'
 
 // Dias da semana (segunda primeiro) no idioma ativo; 1/1/2024 foi uma segunda-feira.
 function weekdayLabels() {
@@ -39,7 +40,7 @@ function NoteRow({ note, onSaved, onDeleteRequest }) {
       setEditing(false)
       toast.success(t('notes.updated'))
     } catch (err) {
-      setError(err.message || t('sheet.saveRetry'))
+      setError(errorText(err) || t('sheet.saveRetry'))
     } finally {
       setBusy(false)
     }
@@ -148,7 +149,7 @@ export default function NotesCalendar() {
         if (mounted.current) setNotes(data)
       })
       .catch((err) => {
-        if (mounted.current) setError(err.message || t('notes.loadFailed'))
+        if (mounted.current) setError(errorText(err) || t('notes.loadFailed'))
       })
       .finally(() => {
         if (mounted.current) setLoading(false)
@@ -202,7 +203,7 @@ export default function NotesCalendar() {
       setNewBody('')
       toast.success(t('notes.saved'))
     } catch (err) {
-      setAddError(err.message || t('sheet.saveRetry'))
+      setAddError(errorText(err) || t('sheet.saveRetry'))
     } finally {
       if (mounted.current) setAdding(false)
     }
@@ -220,7 +221,7 @@ export default function NotesCalendar() {
       setNotes((prev) => prev.filter((n) => n.id !== note.id))
       toast.success(t('notes.deleted'))
     } catch (err) {
-      toast.error(err.message || t('common.deleteRetry'))
+      toast.error(errorText(err) || t('common.deleteRetry'))
     }
   }
 
