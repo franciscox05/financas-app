@@ -1125,4 +1125,8 @@ export default {
   'owed.noCategoryRow': 'No category: pick one',
   'owed.categoryLabel': 'Spending category',
   'owed.saveFailed': "Couldn't save the category: {msg}",
+  'pay.chooseDebt': 'Which debt does it pay first?',
+  'pay.oldestFirst': 'Oldest first (automatic)',
+  'pay.left': '{value} left',
+  'pay.targetFailed': "Saved, but couldn't choose the debt: {msg}",
 }

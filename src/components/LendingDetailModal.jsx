@@ -87,6 +87,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
             options={[
               { value: 'out', label: t('bal.lent') },
               { value: 'back', label: t('bal.paidBack') },
+              ...((detail?.paid?.length ?? 0) > 0 || tab === 'paid' ? [{ value: 'paid', label: t('bal.paidToFriends') }] : []),
             ]}
             value={tab}
             onChange={setTab}
@@ -98,7 +99,7 @@ export default function LendingDetailModal({ open, initialTab, monthLabel, txs, 
             <ListSkeleton rows={3} />
           ) : groups.length === 0 ? (
             <p className="py-6 text-center text-[0.9375rem] text-label-2">
-              {t(tab === 'out' ? 'lend.emptyOut' : 'lend.emptyBack')}
+              {t(tab === 'back' ? 'lend.emptyBack' : 'lend.emptyOut')}
             </p>
           ) : (
             <div className="space-y-3">

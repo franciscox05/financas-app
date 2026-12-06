@@ -41,5 +41,22 @@ test('lendingDetail: agrupa por pessoa e bate com os totais do mês', () => {
 })
 
 test('lendingDetail: sem movimentos devolve listas vazias', () => {
-  assert.deepEqual(lendingDetail([], [], cats), { out: [], back: [] })
+  assert.deepEqual(lendingDetail([], [], cats), { out: [], back: [], paid: [] })
+})
+
+test('lendingDetail: o que pagas a amigos aparece à parte e bate com paidToFriends', async () => {
+  const { monthTotals, applyLendingKinds } = await import('./monthTotals.js')
+  const cats = [{ id: 'L', is_lending: true }]
+  const txs = applyLendingKinds(
+    [
+      { id: 'a', type: 'expense', amount: 10, category_id: 'L', occurred_on: '2026-12-01' },
+      { id: 'b', type: 'expense', amount: 4, category_id: 'L', occurred_on: '2026-12-02' },
+    ],
+    new Map([['a', 'paid_for_them'], ['b', 'repaid_to_them']]),
+  )
+  const links = [{ transaction_id: 'a', friend_id: 'f1', kind: 'paid_for_them', amount: 10 }, { transaction_id: 'b', friend_id: 'f2', kind: 'repaid_to_them', amount: 4 }]
+  const d = lendingDetail(txs, links, cats)
+  assert.equal(d.paid.reduce((s, g) => s + g.total, 0), monthTotals(txs, cats).paidToFriends)
+  assert.equal(d.out.reduce((s, g) => s + g.total, 0), monthTotals(txs, cats).lentOut)
+  assert.equal(d.paid[0].friendId, 'f2')
 })

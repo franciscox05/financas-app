@@ -27,6 +27,8 @@ function randomHistory(rand) {
       created_at: String(i).padStart(4, '0'),
       note: `n${i}`,
       is_forgiveness: (kind === 'repaid_to_me' || kind === 'repaid_to_them') && rand() < 0.3,
+      // Metade dos pagamentos escolhe uma dívida (às vezes inexistente ou do lado errado).
+      target_entry_id: (kind === 'repaid_to_me' || kind === 'repaid_to_them') && rand() < 0.5 ? `e${Math.floor(rand() * 10)}` : null,
     })
   }
   return out

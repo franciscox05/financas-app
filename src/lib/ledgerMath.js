@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.js'
 import { forgivenessByDebtDate } from './forgiveness.js'
+import { replayLedger } from './ledgerReplay.js'
 // Valores em cêntimos para evitar erros de vírgula flutuante (0.1 + 0.2 = 0.3).
 // Saldo positivo = o amigo deve-me; negativo = eu devo-lhe.
 const cents = (value) => Math.round(Number(value) * 100)
@@ -112,29 +113,7 @@ export function forgivenessEntry(kind, balanceBefore, amount) {
 // antiga para a mais recente. Serve para a folha "Devolveu" mostrar o que um
 // pagamento cobre ("Pia do cão 6,20 €…") em vez de só um número.
 export function openItems(entries) {
-  const counting = entries
-    .filter(entryCounts)
-    .slice()
-    .sort((a, b) =>
-      a.occurred_on !== b.occurred_on
-        ? (a.occurred_on < b.occurred_on ? -1 : 1)
-        : (a.created_at ?? '') < (b.created_at ?? '') ? -1 : (a.created_at ?? '') > (b.created_at ?? '') ? 1 : 0,
-    )
-  const queues = { 1: [], [-1]: [] }
-  for (const e of counting) {
-    const s = signedCents(e.kind, e.amount)
-    if (s === 0) continue
-    const sign = s > 0 ? 1 : -1
-    let rest = Math.abs(s)
-    const other = queues[-sign]
-    while (rest > 0 && other.length > 0) {
-      const used = Math.min(rest, other[0].left)
-      other[0].left -= used
-      rest -= used
-      if (other[0].left === 0) other.shift()
-    }
-    if (rest > 0) queues[sign].push({ entry: e, left: rest })
-  }
+  const queues = replayLedger(entries.filter(entryCounts))
   const out = (q) => q.map((i) => ({ entry: i.entry, left: i.left / 100 }))
   return { owesMe: out(queues[1]), iOwe: out(queues[-1]) }
 }
@@ -168,37 +147,17 @@ export function entryStates(entries) {
 // occurredOn }]) em euros, uma linha por dívida coberta (total ou em parte).
 // Serve para a linha do Registo dizer "Paga: Gelado da Ana".
 export function paymentCoverage(entries) {
-  const counting = entries
-    .filter(entryCounts)
-    .slice()
-    .sort((a, b) =>
-      a.occurred_on !== b.occurred_on
-        ? (a.occurred_on < b.occurred_on ? -1 : 1)
-        : (a.created_at ?? '') < (b.created_at ?? '') ? -1 : (a.created_at ?? '') > (b.created_at ?? '') ? 1 : 0,
-    )
-  const queues = { 1: [], [-1]: [] }
   const out = new Map()
-  for (const e of counting) {
-    const s = signedCents(e.kind, e.amount)
-    if (s === 0) continue
-    const sign = s > 0 ? 1 : -1
-    let rest = Math.abs(s)
-    const other = queues[-sign]
-    const isPayment = e.kind === 'repaid_to_me' || e.kind === 'repaid_to_them'
-    while (rest > 0 && other.length > 0) {
-      const used = Math.min(rest, other[0].left)
-      const debt = other[0].entry
-      if (isPayment && (debt.kind === 'paid_for_them' || debt.kind === 'paid_for_me')) {
+  replayLedger(entries.filter(entryCounts), {
+    onConsume: (e, item, used) => {
+      const debt = item.entry
+      if ((e.kind === 'repaid_to_me' || e.kind === 'repaid_to_them') && (debt.kind === 'paid_for_them' || debt.kind === 'paid_for_me')) {
         const list = out.get(e.id) ?? []
         list.push({ note: debt.note ?? null, amount: used / 100, occurredOn: debt.occurred_on })
         out.set(e.id, list)
       }
-      other[0].left -= used
-      rest -= used
-      if (other[0].left === 0) other.shift()
-    }
-    if (rest > 0) queues[sign].push({ entry: e, left: rest })
-  }
+    },
+  })
   return out
 }
 

@@ -178,6 +178,7 @@ export async function createRepayment({
   accountId,
   categoryId,
   isForgiveness = false,
+  targetEntryId = null,
 }) {
   checkRepaymentInput({ settlement, accountId, categoryId })
 
@@ -204,6 +205,8 @@ export async function createRepayment({
       transaction_id: transaction?.id ?? null,
       // Só se envia quando é verdade: assim, sem a coluna, o resto continua a gravar.
       ...(isForgiveness ? { is_forgiveness: true } : {}),
+      // Dívida que este pagamento paga primeiro (sem escolha, paga as mais antigas).
+      ...(targetEntryId ? { target_entry_id: targetEntryId } : {}),
     })
   } catch (err) {
     if (transaction) {
@@ -233,6 +236,13 @@ async function listAllEntriesOf(friendIds, columns) {
     out.push(...data)
     if (data.length < 1000) return out
   }
+}
+
+// Diz que dívida um pagamento paga primeiro (null = as mais antigas). Função do servidor
+// porque, com um amigo ligado, o movimento é partilhado e não se edita direto.
+export async function setEntryTarget(entryId, targetId) {
+  const { error } = await supabase.rpc('set_ledger_entry_target', { p_entry_id: entryId, p_target_id: targetId || null })
+  if (error) throw error
 }
 
 // Escolhe (ou limpa, com null) a categoria de um "ele pagou por mim". É uma função do
@@ -269,7 +279,7 @@ export async function listForgivenessInRange({ from, to }) {
   if (friendIds.length === 0) return []
   let data
   try {
-    data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, is_forgiveness, status, user_id, created_by, cancel_requested_by')
+    data = await listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, occurred_on, created_at, is_forgiveness, target_entry_id, status, user_id, created_by, cancel_requested_by')
   } catch {
     return []
   }
@@ -392,7 +402,7 @@ export async function getDebtStatesForTransactions(transactionIds) {
 
   const friendIds = [...new Set(links.map((l) => l.friend_id))]
   const [all, { data: friends, error: friendsError }] = await Promise.all([
-    listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, transaction_id, status, occurred_on, created_at, is_forgiveness, user_id, created_by, cancel_requested_by'),
+    listAllEntriesOf(friendIds, 'id, friend_id, kind, amount, note, transaction_id, status, occurred_on, created_at, is_forgiveness, target_entry_id, user_id, created_by, cancel_requested_by'),
     supabase.from('friends').select('id, name').in('id', friendIds),
   ])
   if (friendsError) throw friendsError

@@ -19,7 +19,7 @@ export function lendingDetail(txs, links, categories) {
     byTx.get(l.transaction_id).push(l)
   }
 
-  const groups = { out: new Map(), back: new Map() }
+  const groups = { out: new Map(), back: new Map(), paid: new Map() }
   function add(direction, friendId, tx, cents) {
     if (cents <= 0) return
     const map = groups[direction]
@@ -41,9 +41,8 @@ export function lendingDetail(txs, links, categories) {
   for (const tx of txs ?? []) {
     const txLinks = byTx.get(tx.id) ?? []
     if (lending.has(tx.category_id)) {
-      // Pagar de volta a um amigo não é emprestar (ver monthTotals): fora de "Emprestado".
-      if (tx.lending_kind === 'repaid_to_them') continue
-      const direction = tx.type === 'income' ? 'back' : 'out'
+      // Pagar de volta a um amigo não é emprestar (ver monthTotals): vai à parte, em "paid".
+      const direction = tx.type === 'income' ? 'back' : tx.lending_kind === 'repaid_to_them' ? 'paid' : 'out'
       const total = toCents(tx.amount)
       if (txLinks.length === 1) {
         add(direction, txLinks[0].friend_id, tx, total)
@@ -75,5 +74,5 @@ export function lendingDetail(txs, links, categories) {
         items: g.items.sort((a, b) => (a.occurredOn < b.occurredOn ? 1 : a.occurredOn > b.occurredOn ? -1 : 0)),
       }))
       .sort((a, b) => b.total - a.total)
-  return { out: finish(groups.out), back: finish(groups.back) }
+  return { out: finish(groups.out), back: finish(groups.back), paid: finish(groups.paid) }
 }

@@ -213,3 +213,36 @@ test('entryStates: dívida perdoada fica liquidada mas marcada como perdoada, n�
   ])
   assert.deepEqual(s.get('d1'), { total: 5, left: 0, paid: 0, forgiven: 5, settled: true })
 })
+
+test('pagamento com dívida escolhida paga essa primeiro e deixa a mais antiga em aberto', () => {
+  const entries = [
+    { id: 'old', kind: 'paid_for_them', amount: 10, note: 'Antiga', occurred_on: '2026-10-01', created_at: '1' },
+    { id: 'new', kind: 'paid_for_them', amount: 4, note: 'Recente', occurred_on: '2026-11-20', created_at: '2' },
+    { id: 'pay', kind: 'repaid_to_me', amount: 4, occurred_on: '2026-12-01', created_at: '3', target_entry_id: 'new' },
+  ]
+  const s = entryStates(entries)
+  assert.equal(s.get('new').settled, true)
+  assert.deepEqual([s.get('old').left, s.get('old').settled], [10, false])
+  assert.deepEqual(paymentCoverage(entries).get('pay').map((c) => c.note), ['Recente'])
+  assert.equal(balanceOf(entries), 10)
+})
+
+test('pagamento maior que a dívida escolhida: o resto vai para as mais antigas', () => {
+  const entries = [
+    { id: 'old', kind: 'paid_for_them', amount: 10, note: 'Antiga', occurred_on: '2026-10-01', created_at: '1' },
+    { id: 'new', kind: 'paid_for_them', amount: 4, note: 'Recente', occurred_on: '2026-11-20', created_at: '2' },
+    { id: 'pay', kind: 'repaid_to_me', amount: 7, occurred_on: '2026-12-01', created_at: '3', target_entry_id: 'new' },
+  ]
+  const s = entryStates(entries)
+  assert.equal(s.get('new').left, 0)
+  assert.equal(s.get('old').left, 7)
+  assert.deepEqual(paymentCoverage(entries).get('pay').map((c) => [c.note, c.amount]), [['Recente', 4], ['Antiga', 3]])
+})
+
+test('dívida escolhida que já está paga ou não existe: cai no automático', () => {
+  const entries = [
+    { id: 'old', kind: 'paid_for_them', amount: 10, occurred_on: '2026-10-01', created_at: '1' },
+    { id: 'pay', kind: 'repaid_to_me', amount: 3, occurred_on: '2026-12-01', created_at: '2', target_entry_id: 'inexistente' },
+  ]
+  assert.equal(entryStates(entries).get('old').left, 7)
+})

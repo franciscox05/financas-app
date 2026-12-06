@@ -4,7 +4,7 @@ import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
 import { createTransaction, listAccounts, listCategories } from '../lib/db'
 import { parseExpenseAmount } from '../lib/expenseInput'
-import { createRepayment } from '../lib/friendsDb'
+import { createRepayment, setEntryTarget } from '../lib/friendsDb'
 import { createSharedEntry, retireDeclinedEntry } from '../lib/linkedDb'
 import { isSharedGuardError } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
@@ -63,6 +63,8 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
   const [listsFailed, setListsFailed] = useState(false)
   const [accountId, setAccountId] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  // Dívida que este pagamento paga primeiro ('' = as mais antigas, por ordem).
+  const [targetId, setTargetId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   // O que fazer com a diferença quando o valor não bate certo com o que faltava:
@@ -123,8 +125,13 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
   // O que este dinheiro paga, coisa a coisa (das mais antigas), para se ver
   // "Pia do cão 6,20 € + … e sobram 13,10 €" em vez de só um saldo.
   const open = openItems(entries)
-  const covered =
-    gap && parsed > 0 ? coveredBy(kind === 'repaid_to_me' ? open.owesMe : open.iOwe, parsed) : null
+  // Só dívidas verdadeiras podem ser escolhidas (não o crédito de um pagamento a mais).
+  const debtItems = (kind === 'repaid_to_me' ? open.owesMe : open.iOwe).filter(
+    (i) => i.entry.kind === 'paid_for_them' || i.entry.kind === 'paid_for_me',
+  )
+  const chosen = debtItems.find((i) => i.entry.id === targetId)
+  const ordered = chosen ? [chosen, ...(kind === 'repaid_to_me' ? open.owesMe : open.iOwe).filter((i) => i !== chosen)] : kind === 'repaid_to_me' ? open.owesMe : open.iOwe
+  const covered = gap && parsed > 0 ? coveredBy(ordered, parsed) : null
   const giftNow = extra > 0 && gapChoice.extra === 'gift'
   const forgiveNow = short > 0 && gapChoice.short === 'forgive'
   // Oferta com dinheiro numa conta precisa de uma categoria de ganho/gasto normal.
@@ -176,10 +183,14 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         accountId: settlement === 'bank' ? accountId : null,
         categoryId: settlement === 'bank' ? categoryId : null,
       }
+      const target = chosen ? chosen.entry.id : null
       let successMessage
       if (shared) {
-        await createSharedEntry(fields)
+        const entryId = await createSharedEntry(fields)
         notifyPendingChanged()
+        if (target && entryId) {
+          await setEntryTarget(entryId, target).catch((err) => toast.error(t('pay.targetFailed', { msg: errorText(err) })))
+        }
         if (prefill?.id) {
           await retireDeclinedEntry(prefill.id).catch((err) => {
             toast.error(
@@ -189,7 +200,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         }
         successMessage = t('sheet.sentToConfirm', { name: friend.name })
       } else {
-        await createRepayment(fields)
+        await createRepayment({ ...fields, targetEntryId: target })
         successMessage = t('sheet.repaymentSaved')
       }
 
@@ -276,6 +287,23 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
           aria-describedby={extra > 0 || short > 0 ? 'repayment-gap' : undefined}
           className={inputClass}
         />
+        {debtItems.length > 1 && gap && (
+          <label className="mt-2 block text-[0.8125rem] font-medium text-label-2">
+            {t('pay.chooseDebt')}
+            <select
+              value={targetId}
+              onChange={(e) => setTargetId(e.target.value)}
+              className={`${inputClass} mt-1`}
+            >
+              <option value="">{t('pay.oldestFirst')}</option>
+              {debtItems.map((i) => (
+                <option key={i.entry.id} value={i.entry.id}>
+                  {`${i.entry.note || t('pay.noNote')} · ${ptDate(i.entry.occurred_on)} · ${t('pay.left', { value: eur(i.left) })}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {covered && covered.lines.length > 0 && (
           <div className="mt-2 rounded-control bg-fill p-3">
             <p className="mb-1.5 text-[0.8125rem] font-medium text-label-2">{t('pay.covers')}</p>

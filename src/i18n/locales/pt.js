@@ -1125,4 +1125,8 @@ export default {
   'owed.noCategoryRow': 'Sem categoria: escolher',
   'owed.categoryLabel': 'Categoria do gasto',
   'owed.saveFailed': 'Não foi possível guardar a categoria: {msg}',
+  'pay.chooseDebt': 'Que dívida paga primeiro?',
+  'pay.oldestFirst': 'As mais antigas primeiro (automático)',
+  'pay.left': 'falta {value}',
+  'pay.targetFailed': 'Guardado, mas não foi possível escolher a dívida: {msg}',
 }

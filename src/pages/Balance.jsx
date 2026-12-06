@@ -408,11 +408,20 @@ export default function Balance() {
             </li>
           ))}
           {paidToFriends > 0 && (
-            <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
-              <span className="text-label-2">{t('bal.paidToFriends')}</span>
-              <span className="amount font-medium text-label">
-                <Money value={paidToFriends} />
-              </span>
+            <li>
+              <button
+                type="button"
+                onClick={() => setLendingTab('paid')}
+                className="pressable flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="text-label-2">{t('bal.paidToFriends')}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="amount font-medium text-label">
+                    <Money value={paidToFriends} />
+                  </span>
+                  <ChevronRight size={17} className="text-label-3" aria-hidden="true" />
+                </span>
+              </button>
             </li>
           )}
         </Group>
