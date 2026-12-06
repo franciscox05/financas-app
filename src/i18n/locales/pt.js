@@ -1149,4 +1149,13 @@ export default {
   'sheet.noLendingCategory': 'Falta a categoria de empréstimos/devoluções. Cria-a em Gestão (Categorias) e marca-a com o ícone de empréstimo.',
   'pay.stale': 'As contas com esta pessoa mudaram entretanto. Atualizei-as: confirma os valores e tenta de novo.',
   'parts.err.dateConnected': 'Há partes de pessoas ligadas a uma conta Stingy: a data delas é partilhada e muda-se na ficha dessa pessoa. Muda aqui só se não mexeres na data.',
+  'cat.refunds': 'Reembolsos',
+  'qe.refundOn': 'É o reembolso de uma compra?',
+  'qe.refundOff': 'Afinal não é um reembolso',
+  'qe.refundOf': 'Reembolso de que gasto?',
+  'qe.refundPick': 'Escolhe a categoria da compra',
+  'qe.err.refundCategory': 'Escolhe a categoria da compra que foi reembolsada: o reembolso desce o gasto dessa categoria.',
+  'tx.refundOf': 'Reembolso de {name}: desce o gasto dessa categoria, não conta como ganho.',
+  'tx.refundRow': 'Reembolso de {name}',
+  'tx.notRefund': 'Não é um reembolso (conta como ganho)',
 }

@@ -48,7 +48,7 @@ export function invalidateAccountsCache() {
 export async function listTransactions({ limit = 50 } = {}) {
   const { data, error } = await supabase
     .from('transactions')
-    .select('*, accounts(name), categories(name)')
+    .select('*, accounts(name), categories!transactions_category_id_fkey(name)')
     .order('occurred_on', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(limit)
@@ -69,7 +69,7 @@ export async function listTransactionsPage({
 }) {
   let q = supabase
     .from('transactions')
-    .select('*, accounts(name), categories(name)', { count: 'exact' })
+    .select('*, accounts(name), categories!transactions_category_id_fkey(name)', { count: 'exact' })
 
   if (type && type !== 'all') q = q.eq('type', type)
   if (accountId) q = q.eq('account_id', accountId)
@@ -205,7 +205,7 @@ export async function listTransactionsInRange({ from, to }) {
     fetchAllPages(() =>
       supabase
         .from('transactions')
-        .select('*, accounts(name), categories(name)')
+        .select('*, accounts(name), categories!transactions_category_id_fkey(name)')
         .gte('occurred_on', from)
         .lt('occurred_on', to)
         .order('id'),
@@ -243,7 +243,7 @@ export async function listTransactionsInRange({ from, to }) {
   })
 }
 
-export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note, groupId }) {
+export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note, groupId, refundCategoryId }) {
   const { data: userData, error: userError } = await supabase.auth.getUser()
   if (userError) throw userError
 
@@ -260,9 +260,11 @@ export async function createTransaction({ amount, type, accountId, categoryId, o
       ...(occurredTime ? { occurred_time: occurredTime } : {}),
       // Só em partes de um registo dividido (coluna da migração 20261202000000).
       ...(groupId ? { group_id: groupId } : {}),
+      // Reembolso de uma compra: categoria de gasto que desce (migração 20261206040000).
+      ...(refundCategoryId ? { refund_category_id: refundCategoryId } : {}),
       note: note || null,
     })
-    .select('*, accounts(name), categories(name)')
+    .select('*, accounts(name), categories!transactions_category_id_fkey(name)')
     .single()
   if (error) throw error
   return data
@@ -369,7 +371,7 @@ export async function listAllAccountTransactions(accountId) {
   return fetchAllPages(() =>
     supabase
       .from('transactions')
-      .select('id, amount, type, occurred_on, created_at, account_id, category_id, note, categories(name)')
+      .select('id, amount, type, occurred_on, created_at, account_id, category_id, note, categories!transactions_category_id_fkey(name)')
       .eq('account_id', accountId)
       .order('id'),
   )

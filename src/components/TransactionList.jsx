@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Pencil, Search, Split, X } from 'lucide-react'
+import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Pencil, Search, Split, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
 import { getDebtStatesForTransactions, getLedgerEntriesForTransactions } from '../lib/friendsDb'
@@ -106,7 +106,7 @@ function LedgerMovementRow({ tx, onOpen }) {
   )
 }
 
-function TransactionRow({ tx, linkedEntry, debts, group, onOpen }) {
+function TransactionRow({ tx, linkedEntry, debts, group, refundOf, onOpen }) {
   const summary = tx.group_id && group?.length > 1 ? groupSummary(group, tx.id) : null
   return (
     <li>
@@ -120,6 +120,12 @@ function TransactionRow({ tx, linkedEntry, debts, group, onOpen }) {
             {tx.occurred_time && ` ${tx.occurred_time.slice(0, 5)}`}
             {tx.note && ` · ${tx.category_name ?? t('common.noCategory')}`} · {tx.account_name ?? t('common.noAccount')}
           </p>
+          {refundOf && (
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
+              <Undo2 size={11} aria-hidden="true" />
+              {t('tx.refundRow', { name: refundOf })}
+            </p>
+          )}
           {summary && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
               <Split size={11} aria-hidden="true" />
@@ -643,6 +649,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
                   tx={tx}
                   linkedEntry={linkedEntries.get(tx.id)}
                   debts={debtStates.get(tx.id)}
+                  refundOf={tx.refund_category_id ? categories.find((c) => c.id === tx.refund_category_id)?.name : undefined}
                   group={tx.group_id ? groups.get(tx.group_id) : undefined}
                   onOpen={setModalTx}
                 />

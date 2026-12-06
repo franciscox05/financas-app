@@ -1149,4 +1149,13 @@ export default {
   'sheet.noLendingCategory': 'The loans/repayments category is missing. Create it in Manage (Categories) and mark it with the loan icon.',
   'pay.stale': 'The accounts with this person changed in the meantime. I refreshed them: check the amounts and try again.',
   'parts.err.dateConnected': "Some parts belong to people linked to a Stingy account: their date is shared and is changed on that person's page. Change it here only if you leave the date alone.",
+  'cat.refunds': 'Refunds',
+  'qe.refundOn': 'Is it a refund for a purchase?',
+  'qe.refundOff': 'Not a refund after all',
+  'qe.refundOf': 'Refund of which spending?',
+  'qe.refundPick': 'Pick the purchase category',
+  'qe.err.refundCategory': 'Pick the category of the refunded purchase: the refund lowers that category’s spending.',
+  'tx.refundOf': 'Refund for {name}: lowers that category’s spending, not counted as income.',
+  'tx.refundRow': 'Refund for {name}',
+  'tx.notRefund': 'Not a refund (counts as income)',
 }

@@ -27,6 +27,7 @@ import { usePrivacy } from '../context/privacyContext'
 import HiddenChartNotice from '../components/HiddenChartNotice'
 import { eur, eurSigned } from '../lib/format'
 import { applyFriendShares, applyLendingKinds, monthTotals } from '../lib/monthTotals'
+import { applyRefunds, restoreRefunds } from '../lib/refunds'
 import { listForgivenessInRange, listFriendSharesByTransaction, listLendingKinds, listOwedExpensesInRange } from '../lib/friendsDb'
 import { owedExpensesAsTransactions } from '../lib/owedExpenses'
 import { forgivenessAsTransactions } from '../lib/forgiveness'
@@ -86,7 +87,7 @@ function CategoryBars({ items, color, onSelectCategory }) {
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-fill">
               <div
                 className="h-full rounded-full"
-                style={{ width: `${(c.amount / max) * 100}%`, backgroundColor: color }}
+                style={{ width: `${max > 0 ? (Math.max(0, c.amount) / max) * 100 : 0}%`, backgroundColor: color }}
               />
             </div>
           </button>
@@ -171,7 +172,7 @@ export default function Balance() {
           byMonth.set(monthKey(d), { date: d, txs: [] })
         }
         // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
-        for (const tx of [...applyFriendShares(applyLendingKinds(txs, kinds), shares, cats), ...(splitFriendShares() ? [...forgivenessAsTransactions(forgiven), ...owedExpensesAsTransactions(owed, rawCats)] : [])]) {
+        for (const tx of [...applyFriendShares(applyLendingKinds(applyRefunds(txs, rawCats), kinds), shares, cats), ...(splitFriendShares() ? [...forgivenessAsTransactions(forgiven), ...owedExpensesAsTransactions(owed, rawCats)] : [])]) {
           const d = new Date(`${tx.occurred_on}T00:00:00`)
           const bucket = byMonth.get(monthKey(d))
           if (!bucket) continue
@@ -255,7 +256,7 @@ export default function Balance() {
       savingsAmount,
       expenseByCategory: categoryBreakdown,
       incomeByCategory: incomeBreakdown,
-      transactions: selectedBucket?.txs ?? [],
+      transactions: restoreRefunds(selectedBucket?.txs ?? []),
       evolution: sixMonthData.map((b) => ({
         label: shortMonthLabel(b.date),
         income: b.income,

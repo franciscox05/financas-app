@@ -1,10 +1,10 @@
 import { t } from '../i18n'
-import { Split, Users } from 'lucide-react'
+import { Split, Undo2, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
 import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
-import { createTransaction, createTransfer, supportsTransactionGroups } from '../lib/db'
+import { createCategory, createTransaction, createTransfer, listCategories, supportsTransactionGroups } from '../lib/db'
 import { eur } from '../lib/format'
 import { createFriend, listFriendsWithBalance } from '../lib/friendsDb'
 import { emptyPart, toCents, validateParts } from '../lib/parts'
@@ -49,6 +49,10 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
   const [parts, setParts] = useState([])
   // Registar um pagamento de/para um amigo sem sair do Registo: 'in' | 'out' | null.
   const [friendPayment, setFriendPayment] = useState(null)
+  // Ganho que é o reembolso de uma compra (a loja devolveu o dinheiro): desce o gasto dessa
+  // categoria em vez de contar como ganho (lib/refunds.js).
+  const [refundOn, setRefundOn] = useState(false)
+  const [refundCategoryId, setRefundCategoryId] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -262,7 +266,12 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       return
     }
 
-    if (!effectiveCategoryId) {
+    const isRefund = type === 'income' && refundOn
+    if (isRefund && !refundCategoryId) {
+      setError(t('qe.err.refundCategory'))
+      return
+    }
+    if (!isRefund && !effectiveCategoryId) {
       setError(t('qe.err.category'))
       return
     }
@@ -270,11 +279,29 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     setSubmitting(true)
     setError('')
     try {
+      // O ganho do reembolso fica numa categoria de ganhos "Reembolsos" (criada à primeira vez).
+      let incomeCategoryId = effectiveCategoryId
+      if (isRefund) {
+        const name = t('cat.refunds')
+        const find = (list) => list.find((c) => c.type === 'income' && !c.is_lending && c.name === name)
+        let existing = find(categories)
+        if (!existing) {
+          try {
+            existing = await createCategory({ name, type: 'income' })
+          } catch (err) {
+            // Já existia (a lista deste ecrã estava desatualizada): usa-a.
+            existing = find(await listCategories())
+            if (!existing) throw err
+          }
+        }
+        incomeCategoryId = existing.id
+      }
       const created = await createTransaction({
         amount: numericAmount,
         type,
         accountId,
-        categoryId: effectiveCategoryId,
+        categoryId: incomeCategoryId,
+        refundCategoryId: isRefund ? refundCategoryId : undefined,
         occurredOn,
         occurredTime,
         note: note.trim(),
@@ -287,6 +314,8 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       setCategoryId('')
       setSuggested(false)
       setAmountSuggested(false)
+      setRefundOn(false)
+      setRefundCategoryId('')
       categoryTouchedRef.current = false
       amountTouchedRef.current = false
       onCreated(created)
@@ -420,7 +449,26 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
         </>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          {!partsOn && (
+          {!partsOn && type === 'income' && refundOn && (
+          <div className="min-w-0">
+            <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('qe.refundOf')}</label>
+            <select
+              value={refundCategoryId}
+              onChange={(e) => setRefundCategoryId(e.target.value)}
+              className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
+            >
+              <option value="">{t('qe.refundPick')}</option>
+              {categories
+                .filter((c) => c.type === 'expense' && !c.is_lending)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          )}
+          {!partsOn && !(type === 'income' && refundOn) && (
           <div className="min-w-0">
             <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.category')}</label>
             <select
@@ -520,6 +568,16 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
       {type !== 'transfer' && !partsOn && (
       <div>
         <div className="flex flex-wrap gap-x-4">
+          {type === 'income' && (
+            <button
+              type="button"
+              onClick={() => setRefundOn((v) => !v)}
+              aria-pressed={refundOn}
+              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
+            >
+              <Undo2 size={16} strokeWidth={2.2} aria-hidden="true" /> {refundOn ? t('qe.refundOff') : t('qe.refundOn')}
+            </button>
+          )}
           {type === 'income' && (
             <button
               type="button"

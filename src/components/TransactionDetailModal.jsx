@@ -116,6 +116,8 @@ function TransactionBody({
   const [splitting, setSplitting] = useState(Boolean(startSplitting))
   const [amount, setAmount] = useState(tx.amount)
   const [categoryId, setCategoryId] = useState(tx.category_id)
+  // Reembolso de uma compra: a categoria de gasto que desce (vazio = deixa de ser reembolso).
+  const [refundCategoryId, setRefundCategoryId] = useState(tx.refund_category_id ?? '')
   const [accountId, setAccountId] = useState(tx.account_id)
   const [note, setNote] = useState(tx.note ?? '')
   const [occurredOn, setOccurredOn] = useState(tx.occurred_on)
@@ -157,6 +159,7 @@ function TransactionBody({
         occurred_on: occurredOn,
         note: note.trim() || null,
       }
+      if (tx.refund_category_id) patch.refund_category_id = refundCategoryId || null
       // Só mexe na hora se mudou (e a coluna só existe depois da migração).
       const before = tx.occurred_time ? tx.occurred_time.slice(0, 5) : ''
       if (occurredTime !== before) patch.occurred_time = occurredTime || null
@@ -313,6 +316,27 @@ function TransactionBody({
           className={inputClass}
         />
       </div>
+
+      {tx.refund_category_id && (
+        <div>
+          <label htmlFor="modal-refund" className="mb-1 block text-xs font-medium text-label-2">
+            {t('qe.refundOf')}
+          </label>
+          <select id="modal-refund" value={refundCategoryId} onChange={(e) => setRefundCategoryId(e.target.value)} className={inputClass}>
+            <option value="">{t('tx.notRefund')}</option>
+            {categories
+              .filter((c) => c.type === 'expense' && !c.is_lending)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+          <p className="mt-1 text-xs text-label-2">
+            {t('tx.refundOf', { name: categories.find((c) => c.id === refundCategoryId)?.name ?? '' })}
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <div>
