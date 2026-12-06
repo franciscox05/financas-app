@@ -126,8 +126,8 @@ function TransactionRow({ tx, linkedEntry, debts, group, onOpen }) {
               {t('parts.rowBadge', { index: summary.index, count: summary.count, total: eur(summary.total) })}
             </p>
           )}
-          {debts?.length > 0 ? (
-            <DebtChips debts={debts} className="mt-0.5" />
+          {openDebts(debts).length > 0 ? (
+            <DebtChips debts={openDebts(debts)} className="mt-0.5" />
           ) : (
             linkedEntry && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
@@ -137,7 +137,7 @@ function TransactionRow({ tx, linkedEntry, debts, group, onOpen }) {
               </p>
             )
           )}
-          {debts?.length > 0 && LINKED_BADGE_TEXT[linkedEntry?.status] && (
+          {openDebts(debts).length > 0 && LINKED_BADGE_TEXT[linkedEntry?.status] && (
             <p className="text-xs text-label-2">{t(LINKED_BADGE_TEXT[linkedEntry.status])}</p>
           )}
         </div>
@@ -148,6 +148,11 @@ function TransactionRow({ tx, linkedEntry, debts, group, onOpen }) {
     </li>
   )
 }
+
+// Na lista só se avisa o que ainda falta receber ("Avó deve-te 6,20 €"). O que já
+// foi pago, e a que dívidas cada pagamento corresponde, vê-se ao abrir o registo
+// (senão cada linha repetia "já pagou" e a lista ficava carregada).
+const openDebts = (debts) => (debts ?? []).filter((d) => !d.covers && !d.settled)
 
 // Dívidas de todas as partes de um registo dividido, somadas por pessoa, para a
 // linha fechada mostrar "Avó deve-te 6,90 €" sem ser preciso abrir as partes.
@@ -164,7 +169,7 @@ function groupDebts(parts, debtStates) {
       } else byKey.set(key, { ...d })
     }
   }
-  return [...byKey.values()]
+  return openDebts([...byKey.values()])
 }
 
 // Registo dividido: uma linha com o total; ao tocar abre as partes por baixo.
@@ -203,9 +208,9 @@ function GroupRow({ row, expanded, onToggle, categories, linkedEntries, debtStat
                     <p className="truncate text-sm text-label">{p.note || catName(p) || t('common.noNote')}</p>
                     <p className="truncate text-xs text-label-2">
                       {p.note && (catName(p) ?? t('common.noCategory'))}
-                      {linked && !debtStates.get(p.id)?.length && `${p.note ? ' · ' : ''}${linked.friendName}`}
+                      {linked && !openDebts(debtStates.get(p.id)).length && `${p.note ? ' · ' : ''}${linked.friendName}`}
                     </p>
-                    <DebtChips debts={debtStates.get(p.id)} />
+                    <DebtChips debts={openDebts(debtStates.get(p.id))} />
                   </div>
                   <span className="shrink-0 text-sm text-label-2">
                     <Money>{formatAmount(p.amount, p.type)}</Money>
@@ -653,6 +658,7 @@ export default function TransactionList({ categories, accounts, refreshToken, on
         categories={categories}
         accounts={accounts}
         linkedEntry={modalTx ? linkedEntries.get(modalTx.id) : undefined}
+        debts={modalTx ? debtStates.get(modalTx.id) : undefined}
         group={modalTx?.group_id ? groups.get(modalTx.group_id) : undefined}
         canSplit={canSplit}
         startSplitting={editingGroup}

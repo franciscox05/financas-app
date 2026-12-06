@@ -10,6 +10,7 @@ import { currencySymbol, eur } from '../lib/format'
 import ConfirmDialog from './ConfirmDialog'
 import OptionalTimeField from './OptionalTimeField'
 import LedgerEntryRow from './LedgerEntryRow'
+import DebtChips from './DebtChips'
 import PartsPanel from './PartsPanel'
 import { groupSummary } from '../lib/parts'
 import Modal from './Modal'
@@ -51,6 +52,7 @@ export default function TransactionDetailModal({
   categories,
   accounts,
   linkedEntry,
+  debts,
   group,
   canSplit,
   startSplitting = false,
@@ -72,6 +74,7 @@ export default function TransactionDetailModal({
           categories={categories}
           accounts={accounts}
           linkedEntry={linkedEntry}
+          debts={debts}
           group={group}
           canSplit={canSplit}
           startSplitting={startSplitting}
@@ -98,6 +101,7 @@ function TransactionBody({
   categories,
   accounts,
   linkedEntry,
+  debts,
   group,
   canSplit,
   startSplitting,
@@ -279,6 +283,8 @@ function TransactionBody({
           </button>
         </div>
       )}
+
+      <DebtChips debts={debts} />
 
       {linkedEntry && (
         <p className="rounded-control bg-warning/10 p-2 text-xs text-warning">
