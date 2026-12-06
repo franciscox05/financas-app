@@ -27,7 +27,8 @@ import { usePrivacy } from '../context/privacyContext'
 import HiddenChartNotice from '../components/HiddenChartNotice'
 import { eur, eurSigned } from '../lib/format'
 import { applyFriendShares, monthTotals } from '../lib/monthTotals'
-import { listFriendSharesByTransaction } from '../lib/friendsDb'
+import { listForgivenessInRange, listFriendSharesByTransaction } from '../lib/friendsDb'
+import { forgivenessAsTransactions } from '../lib/forgiveness'
 import { categoryInsights } from '../lib/insights'
 import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
 import { t } from '../i18n'
@@ -124,9 +125,10 @@ export default function Balance() {
       try {
         const rangeStart = addMonths(selectedMonth, -5)
         const rangeEnd = addMonths(selectedMonth, 1)
-        const [txs, rawCats] = await Promise.all([
+        const [txs, rawCats, forgiven] = await Promise.all([
           listTransactionsInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
           listCategories(),
+          listForgivenessInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
         ])
         // Definições > Empréstimos: com "conta tudo", empréstimos e devoluções
         // entram nos ganhos e gastos como os outros movimentos (appSettings.js).
@@ -145,7 +147,8 @@ export default function Balance() {
           const d = addMonths(rangeStart, i)
           byMonth.set(monthKey(d), { date: d, txs: [] })
         }
-        for (const tx of applyFriendShares(txs, shares, cats)) {
+        // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
+        for (const tx of [...applyFriendShares(txs, shares, cats), ...forgivenessAsTransactions(forgiven)]) {
           const d = new Date(`${tx.occurred_on}T00:00:00`)
           const bucket = byMonth.get(monthKey(d))
           if (!bucket) continue

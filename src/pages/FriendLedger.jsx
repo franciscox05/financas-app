@@ -17,7 +17,9 @@ import RepaymentSheet from '../components/RepaymentSheet'
 import ShareSummaryButtons from '../components/ShareSummaryButtons'
 import { useToast } from '../context/toastContext'
 import { getCurrentUserId } from '../lib/db'
-import { deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
+import { createRepayment, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
+import { today } from '../lib/dates'
+import { eur } from '../lib/format'
 import { formatPhoneDisplay } from '../lib/contactMessage'
 import { hasOpenBalance } from '../lib/friendsLogic'
 import { balanceOf, describeBalance, entryStates, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
@@ -61,6 +63,7 @@ export default function FriendLedger() {
   const [nameError, setNameError] = useState('')
   const [savingName, setSavingName] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [confirmForgive, setConfirmForgive] = useState(false)
   const [confirmFriendDelete, setConfirmFriendDelete] = useState(false)
   const [showLifetime, setShowLifetime] = useState(true)
 
@@ -147,6 +150,31 @@ export default function FriendLedger() {
       setNameError(err.message || t('fl.saveFailed'))
     } finally {
       setSavingName(false)
+    }
+  }
+
+  // Perdoar tudo o que falta: zera a ficha sem mexer em contas. Perdoar o que
+  // te devem conta como gasto teu hoje; ser perdoado conta como ganho.
+  async function handleForgive() {
+    const suggestion = suggestedRepayment(balanceOf(entries))
+    setConfirmForgive(false)
+    if (!suggestion) return
+    try {
+      await createRepayment({
+        friendId: friend.id,
+        kind: suggestion.kind,
+        amount: suggestion.amount,
+        note: t('forgive.button'),
+        occurredOn: today(),
+        settlement: 'offset',
+        accountId: null,
+        categoryId: null,
+        isForgiveness: true,
+      })
+      toast.success(t('forgive.done'))
+      await afterChange()
+    } catch (err) {
+      toast.error(t('forgive.failed', { msg: err.message }))
     }
   }
 
@@ -347,6 +375,12 @@ export default function FriendLedger() {
         </div>
       </section>
 
+      {repayment && !connected && (
+        <button type="button" onClick={() => setConfirmForgive(true)} className={`${textButton} w-full`}>
+          {t('forgive.button')}
+        </button>
+      )}
+
       {balance > 0 && <ReminderButtons friend={friend} balance={balance} entries={entries} />}
 
       {(lifetime.lent > 0 || lifetime.borrowed > 0) && (
@@ -478,6 +512,14 @@ export default function FriendLedger() {
         confirmLabel={t('mv.delete')}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleDeleteEntry}
+      />
+      <ConfirmDialog
+        open={confirmForgive}
+        title={t('forgive.confirmTitle', { value: eur(Math.abs(balance)) })}
+        message={t(balance > 0 ? 'forgive.confirmLose' : 'forgive.confirmGain', { name: friend.name, value: eur(Math.abs(balance)) })}
+        confirmLabel={t('forgive.confirmOk')}
+        onCancel={() => setConfirmForgive(false)}
+        onConfirm={handleForgive}
       />
       <ConfirmDialog
         open={confirmFriendDelete}

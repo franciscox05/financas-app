@@ -187,6 +187,7 @@ export async function createRepayment({
   settlement,
   accountId,
   categoryId,
+  isForgiveness = false,
 }) {
   checkRepaymentInput({ settlement, accountId, categoryId })
 
@@ -211,6 +212,8 @@ export async function createRepayment({
       occurred_on: occurredOn,
       settlement,
       transaction_id: transaction?.id ?? null,
+      // Só se envia quando é verdade: assim, sem a coluna, o resto continua a gravar.
+      ...(isForgiveness ? { is_forgiveness: true } : {}),
     })
   } catch (err) {
     if (transaction) {
@@ -223,6 +226,20 @@ export async function createRepayment({
     }
     throw err
   }
+}
+
+// Dívidas perdoadas num intervalo [from, to) (datas ISO): contam nos totais do
+// mês como gasto (perdoaste) ou ganho (perdoaram-te). Falhar (ex.: sem a coluna)
+// devolve vazio, para o Balanço nunca depender disto.
+export async function listForgivenessInRange({ from, to }) {
+  const { data, error } = await supabase
+    .from('ledger_entries')
+    .select('id, kind, amount, note, occurred_on, status, user_id, created_by, cancel_requested_by')
+    .eq('is_forgiveness', true)
+    .gte('occurred_on', from)
+    .lt('occurred_on', to)
+  if (error) return []
+  return data.filter(entryCounts)
 }
 
 // Apaga primeiro a transação (se existir) e só depois o movimento, para que uma falha a meio

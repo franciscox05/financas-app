@@ -220,7 +220,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
           }
           try {
             if (shared) await createSharedEntry(forgiveFields)
-            else await createRepayment(forgiveFields)
+            else await createRepayment({ ...forgiveFields, isForgiveness: forgiveNow && !giftNow })
             successMessage += t('sheet.forgiven', { value: eur(forgive.amount) })
           } catch {
             toast.error(t('sheet.forgiveFailed'))
