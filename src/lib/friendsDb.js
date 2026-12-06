@@ -2,6 +2,7 @@ import { t } from '../i18n/index.js'
 import { supabase } from './supabase'
 import { createTransaction, getCurrentUserId } from './db'
 import { entryCounts, entryStates } from './ledgerMath'
+import { forgivenessByDebtDate } from './forgiveness'
 import { validateName } from './names'
 import { listFriendAvatars, sendFriendRequestByPhone } from './linkedDb'
 import {
@@ -228,18 +229,28 @@ export async function createRepayment({
   }
 }
 
-// Dívidas perdoadas num intervalo [from, to) (datas ISO): contam nos totais do
-// mês como gasto (perdoaste) ou ganho (perdoaram-te). Falhar (ex.: sem a coluna)
-// devolve vazio, para o Balanço nunca depender disto.
+// Dívidas perdoadas cujo registo da dívida cai em [from, to) (datas ISO): contam
+// nos totais desse mês como gasto (perdoaste) ou ganho (perdoaram-te), no dia
+// da dívida (lib/forgiveness.js). Falhar (ex.: sem a coluna) devolve vazio,
+// para o Balanço nunca depender disto.
 export async function listForgivenessInRange({ from, to }) {
-  const { data, error } = await supabase
+  const { data: forgiven, error } = await supabase
     .from('ledger_entries')
-    .select('id, kind, amount, note, occurred_on, status, user_id, created_by, cancel_requested_by')
+    .select('friend_id, status, user_id, created_by, cancel_requested_by')
     .eq('is_forgiveness', true)
-    .gte('occurred_on', from)
-    .lt('occurred_on', to)
-  if (error) return []
-  return data.filter(entryCounts)
+  if (error || !forgiven?.length) return []
+  const friendIds = [...new Set(forgiven.filter(entryCounts).map((e) => e.friend_id))]
+  if (friendIds.length === 0) return []
+  const { data, error: allError } = await supabase
+    .from('ledger_entries')
+    .select('id, friend_id, kind, amount, note, occurred_on, created_at, is_forgiveness, status, user_id, created_by, cancel_requested_by')
+    .in('friend_id', friendIds)
+  if (allError) return []
+  const out = []
+  for (const id of friendIds) {
+    out.push(...forgivenessByDebtDate(data.filter((e) => e.friend_id === id && entryCounts(e))))
+  }
+  return out.filter((e) => e.occurred_on >= from && e.occurred_on < to)
 }
 
 // Apaga primeiro a transação (se existir) e só depois o movimento, para que uma falha a meio
