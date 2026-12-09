@@ -81,7 +81,7 @@ export const HELP = {
         ],
         example: 'Jantar de 30 € a três: três partes, a tua e as dos dois amigos, com "Dividir por igual". Ficam 10 € para cada um e só os teus 10 € contam como gasto.',
         notes: [
-          'Também dá para registar na ficha da pessoa: Amigos, abre a pessoa, "Novo gasto".',
+          'Também dá para registar na ficha da pessoa: Amigos, abre a pessoa, "Nova dívida".',
           'Se essa pessoa usar a Stingy e tiverem ligação, recebe o pedido para confirmar.',
         ],
       },
@@ -305,7 +305,7 @@ export const HELP = {
         ],
         example: '€30 dinner for three: three parts, yours and the two friends’, with "Split equally". €10 each, and only your €10 counts as expense.',
         notes: [
-          'You can also record it on the person’s page: Friends, open the person, "New expense".',
+          'You can also record it on the person’s page: Friends, open the person, "New debt".',
           'If the friend uses Stingy and you are connected, they get a request to confirm.',
         ],
       },

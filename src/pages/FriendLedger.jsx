@@ -268,7 +268,9 @@ export default function FriendLedger() {
   const privateOnly = privateConfirmedEntries(entries)
   const privateBalance = balanceOf(privateOnly)
   const showOpeningOffer = connected && privateBalance !== 0 && !hasPendingOpening(entries)
-  const deleteHasBank = deleteTarget?.settlement === 'bank' && Boolean(deleteTarget?.transaction_id)
+  // Também os empréstimos (emprestei-lhe / emprestou-me) criam uma transação na conta.
+  const deleteHasBank =
+    Boolean(deleteTarget?.transaction_id) && (deleteTarget?.settlement === 'bank' || deleteTarget?.kind === 'paid_for_them' || deleteTarget?.is_loan)
 
   function startEditing(phone) {
     setNameDraft(friend.name)

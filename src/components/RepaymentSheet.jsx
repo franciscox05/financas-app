@@ -166,10 +166,8 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
       setError(t('qe.err.amount'))
       return
     }
-    if (!note.trim()) {
-      setError(t('sheet.noteRequired'))
-      return
-    }
+    // A nota é opcional: sem ela fica "Devolução de/a <nome>".
+    const finalNote = note.trim() || t(kind === 'repaid_to_me' ? 'sheet.repaymentDefaultIn' : 'sheet.repaymentDefaultOut', { name: friend.name })
     if (bankBlocked) {
       setError(bankProblem || t('sheet.loadingAccounts'))
       return
@@ -198,7 +196,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         friendId: friend.id,
         kind,
         amount: repaymentAmount,
-        note: note.trim(),
+        note: finalNote,
         occurredOn: occurredOn || today(),
         settlement,
         accountId: settlement === 'bank' ? accountId : null,
@@ -235,7 +233,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
             occurredOn: occurredOn || today(),
             note: t(kind === 'repaid_to_me' ? 'gap.giftNoteIn' : 'gap.giftNoteOut', {
               name: friend.name,
-              note: note.trim(),
+              note: finalNote,
             }),
           })
           rememberGiftCategory(type, giftCategory)
@@ -255,7 +253,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
             friendId: friend.id,
             kind: forgive.kind,
             amount: forgive.amount,
-            note: t('sheet.forgiveNote', { note: note.trim() }),
+            note: t('sheet.forgiveNote', { note: finalNote }),
             occurredOn: occurredOn || today(),
             settlement: 'offset',
             accountId: null,
@@ -517,7 +515,6 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
           id="repayment-note"
           type="text"
           autoComplete="off"
-          required
           placeholder={t('sheet.repaymentPlaceholder')}
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -555,7 +552,7 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
         </button>
         <button
           type="submit"
-          disabled={saving || bankBlocked || giftBlocked || !note.trim()}
+          disabled={saving || bankBlocked || giftBlocked}
           className={`min-h-11 flex-1 rounded-control bg-accent-fill font-medium text-white transition duration-150 ease-out active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 ${focusRing}`}
         >
           {saving ? t('common.saving') : shared ? t('sheet.sendToConfirm') : t('common.save')}

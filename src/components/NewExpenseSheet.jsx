@@ -107,7 +107,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
           accountId,
           categoryId: lendingCategoryId,
           occurredOn: occurredOn || today(),
-          note: note.trim() || `Conta-corrente: ${friend.name}`,
+          note: note.trim() || t('sheet.defaultNote', { name: friend.name }),
         })
         transactionId = created.id
       }
@@ -139,7 +139,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         toast.success(t('sheet.sentToConfirm', { name: friend.name }))
       } else {
         await createExpense({ ...fields, categoryId: wantsCategory ? spendCategoryId : undefined, isLoan: isBorrowed })
-        toast.success(t('sheet.expenseSaved'))
+        toast.success(t(isBorrowed ? 'sheet.borrowedSaved' : kind === 'lent' ? 'sheet.lentSaved' : 'sheet.expenseSaved'))
       }
       onDone()
     } catch (err) {
