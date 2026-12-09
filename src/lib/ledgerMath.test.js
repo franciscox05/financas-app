@@ -35,7 +35,7 @@ test('suggestedRepayment', () => {
   assert.equal(suggestedRepayment(0), null)
 })
 test('entryLabel', () => {
-  assert.equal(entryLabel('paid_for_them'), 'paguei eu')
+  assert.equal(entryLabel('paid_for_them'), 'emprestei-lhe')
   assert.equal(entryLabel('paid_for_me'), 'pagou por mim')
   assert.equal(entryLabel('repaid_to_me'), 'devolveu-me')
   assert.equal(entryLabel('repaid_to_them'), 'devolvi-lhe')

@@ -13,7 +13,11 @@ import { focusRing, inputClass, labelClass } from './ui/styles'
 import { currencySymbol } from '../lib/format'
 import { errorText } from '../lib/errorText'
 
+// "Emprestei-lhe dinheiro" e "Paguei uma compra dele" gravam o mesmo movimento (`paid_for_them`):
+// sai dinheiro de uma conta tua, fica na categoria de empréstimos e ele fica a dever-te. Só o
+// texto muda, para quem empresta não ter de escolher "paguei por ele".
 const OPTIONS = [
+  { kind: 'lent', titleKey: 'sheet.lent', hintKey: 'sheet.lentHint' },
   { kind: 'paid_for_them', titleKey: 'sheet.paidByMe', hintKey: 'sheet.paidByMeHint' },
   { kind: 'paid_for_me', titleKey: 'sheet.paidForMe', hintKey: 'sheet.paidForMeHint' },
 ]
@@ -24,7 +28,7 @@ const BORROWED_OPTION = { kind: 'borrowed', titleKey: 'sheet.borrowed', hintKey:
 // `prefill` (opcional) repete os valores de um movimento contestado.
 export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onStale }) {
   const toast = useToast()
-  const [kind, setKind] = useState(prefill?.kind ?? 'paid_for_them')
+  const [kind, setKind] = useState(prefill?.kind ?? 'lent')
   const [amount, setAmount] = useState(prefill ? String(prefill.amount).replace('.', ',') : '')
   const [note, setNote] = useState(prefill?.note ?? '')
   const [occurredOn, setOccurredOn] = useState(prefill?.occurredOn || today())
@@ -65,9 +69,9 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
   }, [])
 
   const isBorrowed = kind === 'borrowed'
-  const entryKind = isBorrowed ? 'paid_for_me' : kind
+  const entryKind = isBorrowed ? 'paid_for_me' : kind === 'lent' ? 'paid_for_them' : kind
   const options = friend.status === 'connected' ? OPTIONS : [...OPTIONS, BORROWED_OPTION]
-  const wantsAccount = kind === 'paid_for_them' || isBorrowed
+  const wantsAccount = kind === 'lent' || kind === 'paid_for_them' || isBorrowed
   const wantsCategory = kind === 'paid_for_me'
   const spendCategories = categories.filter((c) => c.type === 'expense' && !c.is_lending)
   // A transação do dinheiro fica na categoria de empréstimos/devoluções: de gastos se saiu de ti,

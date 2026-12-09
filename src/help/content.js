@@ -106,6 +106,20 @@ export const HELP = {
         ],
       },
       {
+        heading: 'Emprestaste dinheiro a um amigo',
+        when: 'Deste dinheiro a um amigo (por exemplo, para uma compra dele) e ele vai devolver-to.',
+        steps: [
+          'Abre Amigos e toca na pessoa.',
+          'Carrega em "Nova dívida" e escolhe "Emprestei-lhe dinheiro".',
+          'Escreve o valor, escolhe a conta de onde saiu o dinheiro e guarda.',
+        ],
+        example: 'Deste 10 € ao Tiago. A conta desce 10 €, mas não é gasto teu: o Tiago fica a dever-te 10 €. Quando ele te devolver, regista a devolução na ficha dele e o dinheiro volta à conta (também não é ganho).',
+        notes: [
+          'No Balanço aparece em "Emprestado" e, quando ele devolve, em "Recebido de volta".',
+          'Se pagaste uma compra dele (um bilhete, um almoço), usa "Paguei uma compra dele": fica igual na tua conta.',
+        ],
+      },
+      {
         heading: 'Um amigo emprestou-te dinheiro',
         when: 'Um amigo transferiu-te dinheiro para ficares com ele (não pagou uma compra tua).',
         steps: [
@@ -313,6 +327,20 @@ export const HELP = {
           'You can also record it from Record: on Income, "Did a friend pay you a debt?" (or, on Expense, "Did you pay a friend you owed?"). Pick the person and the same sheet opens.',
           'When a friend pays something for you ("Paid for me"), that spending counts in your Expenses only on the day you pay them back, in the category you chose. If they forgive the debt, it doesn’t count.',
           'If you forgive what you’re owed ("Forgive debt" on their page), it counts as your expense on the day the debt was recorded.',
+        ],
+      },
+      {
+        heading: 'You lent a friend money',
+        when: 'You gave a friend money (for example for a purchase of theirs) and they will pay you back.',
+        steps: [
+          'Open Friends and tap the person.',
+          'Tap "New debt" and choose "I lent them money".',
+          'Enter the amount, pick the account it came from and save.',
+        ],
+        example: 'You gave Tiago €10. The account goes down €10, but it is not your spending: Tiago owes you €10. When he pays you back, record it on his page and the money returns to the account (not income either).',
+        notes: [
+          'On the Overview it shows as "Lent" and, when they pay back, as "Paid back".',
+          'If you paid for something of theirs (a ticket, lunch), use "I paid for something of theirs": it is the same for your account.',
         ],
       },
       {
