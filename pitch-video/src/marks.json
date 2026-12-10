@@ -7,22 +7,28 @@
       "height": 64
     },
     "equal": {
-      "x": 197,
-      "y": 741,
+      "x": 175,
+      "y": 737,
       "width": 119,
       "height": 44
     },
     "firstFriend": {
       "x": 45,
-      "y": 581,
-      "width": 144,
+      "y": 281,
+      "width": 300,
       "height": 44
     },
     "lastFriend": {
       "x": 45,
-      "y": 685,
-      "width": 144,
+      "y": 628,
+      "width": 300,
       "height": 44
+    },
+    "parts": {
+      "x": 32,
+      "y": 86,
+      "width": 326,
+      "height": 643
     }
   },
   "dividir-igual": {
@@ -33,22 +39,34 @@
       "height": 64
     },
     "equal": {
-      "x": 197,
-      "y": 741,
+      "x": 175,
+      "y": 737,
       "width": 119,
       "height": 44
     },
     "firstFriend": {
       "x": 45,
-      "y": 581,
-      "width": 144,
+      "y": 281,
+      "width": 300,
       "height": 44
     },
     "lastFriend": {
       "x": 45,
-      "y": 685,
-      "width": 144,
+      "y": 628,
+      "width": 300,
       "height": 44
+    },
+    "parts": {
+      "x": 32,
+      "y": 86,
+      "width": 326,
+      "height": 643
+    },
+    "ok": {
+      "x": 32,
+      "y": 813,
+      "width": 155,
+      "height": 20
     }
   },
   "partes": {
@@ -71,8 +89,8 @@
       "height": 44
     },
     "ok": {
-      "x": 203,
-      "y": 603,
+      "x": 32,
+      "y": 599,
       "width": 155,
       "height": 20
     }
@@ -83,6 +101,18 @@
       "y": 418,
       "width": 358,
       "height": 61
+    },
+    "tabBalanco": {
+      "x": 78,
+      "y": 795,
+      "width": 78,
+      "height": 49
+    },
+    "tabPatrimonio": {
+      "x": 156,
+      "y": 795,
+      "width": 78,
+      "height": 49
     }
   },
   "miguel": {
@@ -96,7 +126,7 @@
   "devolveu": {
     "covers": {
       "x": 32,
-      "y": 231,
+      "y": 307,
       "width": 326,
       "height": 20
     },

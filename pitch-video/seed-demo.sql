@@ -3,8 +3,9 @@
 -- é uma amiga LIGADA à Sofia, para mostrar movimentos partilhados a aguardar confirmação.
 -- Idempotente: apaga as duas e recria tudo, com a password atual da Sofia. Só na primeira
 -- vez (sem Sofia na BD) é preciso trocar __DEMO_PASSWORD__.
--- Datas pensadas para "hoje" = 2026-12-04 (João e Miguel atrasados, sushi de ontem
--- dividido por 4 e ainda por confirmar do lado da Rita).
+-- Datas pensadas para dezembro de 2026 (João e Miguel atrasados). O sushi é sempre de
+-- ontem e o café de hoje (current_date), dividido por 4 e por confirmar do lado da Rita.
+-- shortcut: o resto está fixo em dezembro; capturar noutro mês obriga a mexer nas datas.
 -- Sem telefone nas contas demo: um número real aqui apanharia pedidos de amizade alheios.
 -- Corre como postgres: os triggers de guarda deixam passar (só bloqueiam o cliente).
 
@@ -23,6 +24,7 @@ declare
   tx_jantar uuid; tx_rita uuid; tx_ines uuid; tx_sushi uuid;
   e_own uuid; e_mirror uuid;
   pw_hash text;
+  ontem constant date := current_date - 1;
 begin
   -- Reaproveita a password atual da Sofia (se já existir) para as duas contas — assim
   -- dá para repor os dados sem trocar __DEMO_PASSWORD__ nem mexer no .env.demo.
@@ -72,6 +74,9 @@ begin
 
   -- Sem isto a app abria o questionário de boas-vindas em vez do Registo.
   update public.profiles set onboarded_at = now(), locale = 'pt', currency = 'EUR' where id in (uid, rid);
+
+  -- Sem isto o Balanço não separa o dinheiro emprestado e devolvido.
+  update public.categories set is_lending = true where user_id in (uid, rid) and name in ('Devoluções', 'Empréstimos');
 
   -- --- Sofia: contas e categorias ---------------------------------------------
   select id into acc_ordem from public.accounts where user_id = uid and name = 'Conta à Ordem';
@@ -159,7 +164,7 @@ begin
     (uid, acc_ordem, c_transp,          8.40, 'expense', '2026-11-27', 'Uber',              '2026-11-27 23:40'),
     (uid, acc_ordem, c_alim,           52.10, 'expense', '2026-11-28', 'Continente',        '2026-11-28 19:10'),
     (uid, acc_ordem, c_saude,           9.80, 'expense', '2026-11-29', 'Farmácia',          '2026-11-29 18:20'),
-    (uid, acc_ordem, c_alim,            6.50, 'expense', '2026-12-04', 'Café e pastel',     '2026-12-04 10:15');
+    (uid, acc_ordem, c_alim,            6.50, 'expense', current_date, 'Café e pastel',     current_date + time '10:15');
 
   -- --- Rita: conta mínima (só o que aparece no ecrã dela) ----------------------
   select id into r_ordem from public.accounts where user_id = rid and name = 'Conta à Ordem';
@@ -225,18 +230,23 @@ begin
   -- total + uma entrada por amigo, ligadas à transação (como o Registo rápido faz).
   -- A da Rita é partilhada: conta já do lado da Sofia, está "pending" à espera dela.
   insert into public.transactions (user_id, account_id, category_id, amount, type, occurred_on, note, created_at)
-    values (uid, acc_ordem, c_alim, 60.00, 'expense', '2026-12-03', 'Sushi com a malta', '2026-12-03 22:30')
+    values (uid, acc_ordem, c_alim, 60.00, 'expense', ontem, 'Sushi com a malta', ontem + time '22:30')
     returning id into tx_sushi;
   insert into public.ledger_entries (user_id, friend_id, kind, amount, note, occurred_on, transaction_id, created_at) values
-    (uid, f_joao, 'paid_for_them', 15.00, 'Sushi com a malta', '2026-12-03', tx_sushi, '2026-12-03 22:31'),
-    (uid, f_miguel, 'paid_for_them', 15.00, 'Sushi com a malta', '2026-12-03', tx_sushi, '2026-12-03 22:31');
+    (uid, f_joao, 'paid_for_them', 15.00, 'Sushi com a malta', ontem, tx_sushi, ontem + time '22:31'),
+    (uid, f_miguel, 'paid_for_them', 15.00, 'Sushi com a malta', ontem, tx_sushi, ontem + time '22:31');
   insert into public.ledger_entries (user_id, friend_id, kind, amount, note, occurred_on, status, created_by, transaction_id, created_at)
-    values (uid, f_rita, 'paid_for_them', 15.00, 'Sushi com a malta', '2026-12-03', 'pending', uid, tx_sushi, '2026-12-03 22:31')
+    values (uid, f_rita, 'paid_for_them', 15.00, 'Sushi com a malta', ontem, 'pending', uid, tx_sushi, ontem + time '22:31')
     returning id into e_own;
   insert into public.ledger_entries (user_id, friend_id, kind, amount, note, occurred_on, status, created_by, mirror_id, created_at)
-    values (rid, rf_sofia, 'paid_for_me', 15.00, 'Sushi com a malta', '2026-12-03', 'pending', uid, e_own, '2026-12-03 22:31')
+    values (rid, rf_sofia, 'paid_for_me', 15.00, 'Sushi com a malta', ontem, 'pending', uid, e_own, ontem + time '22:31')
     returning id into e_mirror;
   update public.ledger_entries set mirror_id = e_mirror where id = e_own;
+
+  -- O que pagaram por nós é gasto nosso: sem categoria, a ficha mostra "Sem categoria: escolher".
+  update public.ledger_entries set category_id = r_lazer where user_id = rid and note = 'Jantar de aniversário';
+  update public.ledger_entries set category_id = r_alim where user_id = rid and note = 'Sushi com a malta';
+  update public.ledger_entries set category_id = c_lazer where user_id = uid and friend_id = f_joao and kind = 'paid_for_me';
 
   -- --- Perfil da Sofia ------------------------------------------------------------
   insert into public.goals (user_id, title, due_on, done, created_at) values
