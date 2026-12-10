@@ -1,6 +1,6 @@
 import { AbsoluteFill, Audio, Sequence, cancelRender, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import { Mascot } from './Mascot'
-import { Phone } from './Phone'
+import { Phone, pose } from './Phone'
 import { BEAT_FRAMES, CAPTIONS, MUSIC_DROP, SCENES, SCREENS, SFX, TAPS, s } from './timeline'
 import { BLUE, NAVY, SOFT, clamp, easeInOut, easeOut } from './theme'
 
@@ -169,11 +169,26 @@ const Hook = ({ vertical }: { vertical: boolean }) => {
 // --- Legendas -------------------------------------------------------------------
 const Captions = ({ vertical }: { vertical: boolean }) => {
   const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
   if (frame < SCENES.split.from || frame >= SCENES.cta.from) return null
+  // Em vertical o telemóvel passa por trás do texto quando há zoom: a sombra cresce com o
+  // zoom para a legenda (até duas linhas de título) nunca ficar por cima de texto da app.
+  const zoomed = vertical ? interpolate(pose(frame, fps, true).zoomKey, [1.02, 1.25], [0, 1], clamp) : 0
+  const shade = 640 + zoomed * 90
   return (
     <>
-      {/* Em vertical o telemóvel passa por trás do texto quando há zoom: a sombra garante a leitura. */}
-      {vertical && <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 640, background: `linear-gradient(${NAVY} 62%, rgba(0,18,96,0.9) 74%, rgba(0,18,96,0))` }} />}
+      {vertical && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: 0,
+            height: shade,
+            background: `linear-gradient(${NAVY} ${62 + zoomed * 14}%, rgba(0,18,96,0.92) ${74 + zoomed * 10}%, rgba(0,18,96,0))`,
+          }}
+        />
+      )}
       {CAPTIONS.filter((c) => frame >= c.from && frame < c.to).map((c) => (
         <Sequence key={c.from} from={c.from} durationInFrames={c.to - c.from} layout="none">
           <Caption vertical={vertical} side={c.side} heading={c.title} sub={c.sub} />

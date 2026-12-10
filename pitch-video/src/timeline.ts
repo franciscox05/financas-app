@@ -23,7 +23,7 @@ export const CAPTIONS = [
   { from: SCENES.split.from, to: SCENES.split.to, side: 1, title: 'Pagaste o sushi?', sub: 'Um toque e cada um fica com a sua parte' },
   { from: SCENES.confirm.from, to: SCENES.confirm.to, side: -1, title: 'A Rita confirma', sub: 'Os dois veem a mesma conta' },
   { from: SCENES.repay.from, to: SCENES.repay.to, side: 1, title: 'Devolveram-te dinheiro?', sub: 'A Stingy mostra o que ficou pago' },
-  { from: SCENES.parts.from, to: SCENES.parts.to, side: -1, title: 'Uma compra, várias partes', sub: 'A parte dos outros não é gasto teu' },
+  { from: SCENES.parts.from, to: SCENES.parts.to, side: -1, title: 'Uma compra, várias partes', sub: 'Cada parte conta na sua categoria' },
   { from: s(29), to: s(31.5), side: 1, title: 'Quem te deve', sub: 'Saldos de todos os amigos' },
   { from: s(31.5), to: s(34), side: 1, title: 'Como vai o mês', sub: 'Ganhos, gastos e o que sobra' },
   { from: s(34), to: s(36.5), side: 1, title: 'Tudo o que tens', sub: 'Banco, poupança e investimentos' },
@@ -52,117 +52,118 @@ export const SCREENS: { from: number; src: string; how: 'fade' | 'push' | 'sheet
 ]
 
 type Box = { x: number; y: number; width: number; height: number }
-const center = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
-const union = (...boxes: Box[]): Box => {
-  const x = Math.min(...boxes.map((b) => b.x))
-  const y = Math.min(...boxes.map((b) => b.y))
-  return {
-    x,
-    y,
-    width: Math.max(...boxes.map((b) => b.x + b.width)) - x,
-    height: Math.max(...boxes.map((b) => b.y + b.height)) - y,
-  }
-}
+// Alvo de um toque: centro e tamanho da caixa medida (o contorno segue a forma do botão).
+const target = (b: Box, r?: number) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height, r })
 
 // Toques, em px CSS da captura (posições medidas pela captura, ver marks.json).
-export const TAPS: { at: number; x: number; y: number }[] = [
-  { at: s(7), ...center(marks.dividir.equal) },
-  { at: s(12.5), x: 195, y: 24 }, // notificação (por cima da área da captura)
-  { at: s(14.4), ...center(marks['rita-sofia'].accept) },
-  { at: s(18.4), ...center(marks.miguel.repaid) },
-  { at: s(31.35), x: 117, y: 823 }, // separador Balanço
-  { at: s(33.85), x: 195, y: 823 }, // separador Património
-  { at: s(37.2), ...center(marks.patrimonio.eye) },
-  { at: s(40.3), ...center(marks['tema-escuro'].toggle) },
-  { at: s(41.8), ...center(marks['tema-escuro'].toggle) },
+export const TAPS: { at: number; x: number; y: number; w?: number; h?: number; r?: number }[] = [
+  { at: s(7), ...target(marks.dividir.equal) },
+  { at: s(12.5), x: 195, y: 25, w: 372, h: 78, r: 24 }, // notificação (desenhada pelo Phone, por cima da captura)
+  { at: s(14.4), ...target(marks['rita-sofia'].accept) },
+  { at: s(18.4), ...target(marks.miguel.repaid) },
+  // Separadores: um círculo à volta do ícone em vez da caixa inteira do separador.
+  { at: s(31.35), x: marks.amigos.tabBalanco.x + marks.amigos.tabBalanco.width / 2, y: 812, w: 56, h: 44, r: 22 },
+  { at: s(33.85), x: marks.amigos.tabPatrimonio.x + marks.amigos.tabPatrimonio.width / 2, y: 812, w: 56, h: 44, r: 22 },
+  { at: s(37.2), ...target(marks.patrimonio.eye, 22) },
+  { at: s(40.3), ...target(marks['tema-escuro'].toggle, 15.5) },
+  { at: s(41.8), ...target(marks['tema-escuro'].toggle, 15.5) },
 ]
 
-// Contornos que mostram para onde olhar.
-const friendRows: Box = { x: 45, y: 581, width: 267, height: 148 }
+// Contornos que mostram para onde olhar (caixas medidas nas capturas de 10/12/2026).
 export const HIGHLIGHTS: { from: number; to: number; box: Box }[] = [
-  { from: s(7.2), to: s(9.6), box: friendRows },
-  { from: s(15.2), to: s(16.7), box: { x: 30, y: 345, width: 330, height: 48 } }, // sushi já aceite
-  { from: s(19.6), to: s(22.7), box: union(marks.devolveu.covers, { x: 32, y: 255, width: 326, height: 55 }) },
-  { from: s(24), to: s(25.6), box: { x: 33, y: 288, width: 324, height: 122 } },
-  { from: s(26), to: s(27.4), box: { x: 33, y: 418, width: 324, height: 164 } },
+  { from: s(7.3), to: s(9.6), box: { x: 45, y: 99, width: 112, height: 521 } }, // os quatro 15,00 €
+  { from: s(15.2), to: s(16.7), box: { x: 22, y: 326, width: 346, height: 116 } }, // sushi aceite, com categoria
+  { from: s(20.2), to: s(22.7), box: { x: 22, y: 296, width: 347, height: 88 } }, // "Este dinheiro paga"
+  { from: s(24), to: s(25.6), box: { x: 33, y: 288, width: 324, height: 120 } },
+  { from: s(26), to: s(27.4), box: { x: 33, y: 418, width: 324, height: 120 } },
   { from: s(27.6), to: s(28.8), box: marks.partes.ok },
 ]
 
+// Curva com que a câmara chega a cada chave (ver EASES no Phone): 'whip' é uma chicotada
+// rápida entre dois pontos, 'linear' um avanço lento e constante durante uma pausa.
+export type Ease = 'inOut' | 'out' | 'in' | 'linear' | 'whip'
+
 // Câmara sobre o telemóvel: zoom e ponto da captura que fica ao centro da atenção.
-export const CAMERA: { at: number; zoom: number; x: number; y: number }[] = [
+// Cada cena tem um movimento seu, e só se volta ao plano geral quando um separador
+// em baixo tem de se ver ou na troca de telemóvel.
+export const CAMERA: { at: number; zoom: number; x: number; y: number; ease?: Ease }[] = [
   { at: s(4), zoom: 1, x: 195, y: 422 },
-  { at: s(5.4), zoom: 1, x: 195, y: 422 },
-  { at: s(6.3), zoom: 1.42, x: 195, y: 660 }, // lista de amigos e "Dividir por igual"
-  { at: s(9.5), zoom: 1.5, x: 195, y: 650 },
-  { at: s(10), zoom: 1, x: 195, y: 422 },
+  { at: s(5), zoom: 1, x: 195, y: 422 },
+  // Dividir: entra na primeira parte e desce a lista até ao botão, recua para ver os 15 €.
+  { at: s(5.7), zoom: 1.38, x: 195, y: 250, ease: 'out' },
+  { at: s(6.55), zoom: 1.38, x: 215, y: 600 },
+  { at: s(6.85), zoom: 1.45, x: 225, y: 690, ease: 'out' },
+  { at: s(7.6), zoom: 1.12, x: 170, y: 400, ease: 'whip' },
+  { at: s(9.6), zoom: 1.2, x: 170, y: 380, ease: 'linear' },
+  { at: s(10), zoom: 1, x: 195, y: 422, ease: 'in' },
+  // Rita: cai com a notificação, desliza até ao Aceitar, chicotada para o resultado.
   { at: s(11.2), zoom: 1, x: 195, y: 422 },
-  { at: s(11.7), zoom: 1.4, x: 195, y: 90 }, // notificação
-  { at: s(12.5), zoom: 1.4, x: 195, y: 90 },
-  { at: s(13.3), zoom: 1.45, x: 195, y: 400 }, // "Está certo?"
-  { at: s(14.7), zoom: 1.45, x: 195, y: 400 },
-  { at: s(15.2), zoom: 1.35, x: 195, y: 340 }, // totais atualizados e sushi aceite
-  { at: s(16.6), zoom: 1.35, x: 195, y: 340 },
-  { at: s(17.2), zoom: 1, x: 195, y: 422 },
-  { at: s(18.9), zoom: 1, x: 195, y: 422 },
-  { at: s(19.8), zoom: 1.5, x: 195, y: 250 }, // "Este dinheiro paga"
-  { at: s(22.5), zoom: 1.55, x: 195, y: 255 },
-  { at: s(23.1), zoom: 1, x: 195, y: 422 },
-  { at: s(23.5), zoom: 1, x: 195, y: 422 },
-  { at: s(24.2), zoom: 1.45, x: 195, y: 360 },
-  { at: s(25.6), zoom: 1.45, x: 195, y: 360 },
-  { at: s(26.2), zoom: 1.45, x: 195, y: 490 },
-  { at: s(27.4), zoom: 1.45, x: 195, y: 490 },
-  { at: s(27.9), zoom: 1.5, x: 230, y: 590 },
-  { at: s(28.6), zoom: 1.5, x: 230, y: 590 },
-  { at: s(29.2), zoom: 1, x: 195, y: 422 },
-  { at: s(29.6), zoom: 1, x: 195, y: 422 },
-  { at: s(30.2), zoom: 1.3, x: 195, y: 320 }, // quem deve a quem
-  { at: s(30.8), zoom: 1.3, x: 195, y: 320 },
-  { at: s(31.25), zoom: 1, x: 195, y: 422 }, // abre para se ver o separador a ser tocado
-  { at: s(32.05), zoom: 1, x: 195, y: 422 },
-  { at: s(32.65), zoom: 1.35, x: 195, y: 330 }, // saldo do mês
-  { at: s(33.25), zoom: 1.35, x: 195, y: 330 },
-  { at: s(33.75), zoom: 1, x: 195, y: 422 },
-  { at: s(34.55), zoom: 1, x: 195, y: 422 },
-  { at: s(35.15), zoom: 1.3, x: 195, y: 300 }, // total e contas
-  { at: s(36.2), zoom: 1.3, x: 195, y: 300 },
-  { at: s(36.8), zoom: 1, x: 195, y: 422 },
-  { at: s(37.5), zoom: 1, x: 195, y: 422 },
-  { at: s(38.1), zoom: 1.3, x: 195, y: 300 }, // valores escondidos
-  { at: s(38.7), zoom: 1.3, x: 195, y: 300 },
-  { at: s(39.2), zoom: 1, x: 195, y: 422 },
-  { at: s(39.5), zoom: 1, x: 195, y: 422 },
-  { at: s(40), zoom: 1.2, x: 215, y: 390 }, // interruptor
-  { at: s(40.45), zoom: 1.2, x: 215, y: 390 },
-  { at: s(41), zoom: 1, x: 195, y: 422 }, // a app inteira em claro
-  { at: s(43), zoom: 1, x: 195, y: 422 },
+  { at: s(11.9), zoom: 1.38, x: 195, y: 110, ease: 'out' },
+  { at: s(12.6), zoom: 1.4, x: 195, y: 110, ease: 'linear' },
+  { at: s(13.3), zoom: 1.4, x: 150, y: 400 },
+  { at: s(14.3), zoom: 1.5, x: 140, y: 420, ease: 'linear' },
+  { at: s(15), zoom: 1.3, x: 195, y: 300, ease: 'whip' },
+  { at: s(16.7), zoom: 1.36, x: 195, y: 310, ease: 'linear' },
+  // Devolução: chicotada para o saldo do Miguel, desliza ao botão, recua com a folha e avança.
+  { at: s(17.4), zoom: 1.45, x: 195, y: 470, ease: 'whip' },
+  { at: s(18), zoom: 1.45, x: 255, y: 560 },
+  { at: s(18.4), zoom: 1.5, x: 265, y: 575, ease: 'out' },
+  { at: s(19.2), zoom: 1.08, x: 195, y: 380 },
+  { at: s(19.7), zoom: 1.08, x: 195, y: 380 },
+  { at: s(20.3), zoom: 1.5, x: 195, y: 340, ease: 'out' },
+  { at: s(22.6), zoom: 1.62, x: 195, y: 340, ease: 'linear' },
+  { at: s(23.1), zoom: 1, x: 195, y: 422, ease: 'whip' },
+  // Partes: sem zoom; o telemóvel inclina de um lado para o outro e os contornos guiam.
+  { at: s(23.6), zoom: 1.1, x: 195, y: 450, ease: 'out' },
+  { at: s(28.8), zoom: 1.1, x: 195, y: 450 },
+  // Amigos: começa perto dos totais e recua até se ver a lista e o separador.
+  { at: s(29.2), zoom: 1.5, x: 195, y: 225, ease: 'whip' },
+  { at: s(30.9), zoom: 1, x: 195, y: 422 },
+  // Balanço: avanço descentrado para o saldo, chicotada para baixo até ao separador.
+  { at: s(31.6), zoom: 1, x: 195, y: 422 },
+  { at: s(32.2), zoom: 1.45, x: 130, y: 320, ease: 'out' },
+  { at: s(33.2), zoom: 1.5, x: 135, y: 320, ease: 'linear' },
+  { at: s(33.7), zoom: 1.3, x: 195, y: 700, ease: 'whip' },
+  // Património: sobe ao total, vai até ao olho, valores escondidos.
+  { at: s(34.1), zoom: 1.3, x: 195, y: 700 },
+  { at: s(34.8), zoom: 1.35, x: 195, y: 240, ease: 'whip' },
+  { at: s(36.6), zoom: 1.42, x: 215, y: 200, ease: 'linear' },
+  { at: s(37.05), zoom: 1.5, x: 240, y: 120, ease: 'out' },
+  { at: s(38.6), zoom: 1.5, x: 230, y: 140, ease: 'linear' },
+  // Tema: plano geral, a app inteira muda; avanço lento por baixo das trocas.
+  { at: s(39.1), zoom: 1, x: 195, y: 422 },
+  { at: s(42.8), zoom: 1.1, x: 195, y: 422, ease: 'linear' },
 ]
 
-// Ângulo do telemóvel (graus). Fica quase de frente nos zooms, para o texto se ler.
-export const ORBIT: { at: number; y: number; x: number }[] = [
+// Ângulo do telemóvel (graus; z é o rolar). Quase de frente nos zooms, para o texto se ler.
+// Não acompanha o zoom: cada cena tem a sua inclinação.
+export const ORBIT: { at: number; y: number; x: number; z?: number; ease?: Ease }[] = [
   { at: s(4), y: -24, x: 8 },
-  { at: s(5.4), y: -10, x: 4 },
-  { at: s(6.3), y: -2, x: 1 },
-  { at: s(9.5), y: -4, x: 1 },
-  { at: s(11.7), y: 3, x: 1 },
-  { at: s(16.6), y: 5, x: 1 },
-  { at: s(17.4), y: -18, x: 6 },
-  { at: s(19.8), y: -2, x: 1 },
-  { at: s(22.5), y: -3, x: 1 },
-  { at: s(23.3), y: 18, x: 6 },
-  { at: s(24.2), y: 2, x: 1 },
-  { at: s(28.6), y: 3, x: 1 },
-  { at: s(29.5), y: -16, x: 6 },
-  { at: s(30.2), y: -3, x: 1 },
-  { at: s(31.3), y: -10, x: 4 },
-  { at: s(32.65), y: -3, x: 1 },
-  { at: s(34.2), y: -13, x: 5 },
-  { at: s(35.15), y: -3, x: 1 },
-  { at: s(36.9), y: -8, x: 3 },
-  { at: s(38.1), y: -2, x: 1 },
-  { at: s(39.3), y: -12, x: 5 },
-  { at: s(40), y: -2, x: 1 },
-  { at: s(43), y: -7, x: 2 },
+  { at: s(5), y: -10, x: 4 },
+  { at: s(5.7), y: -3, x: 1, ease: 'out' },
+  { at: s(6.6), y: 4, x: 1 },
+  { at: s(7.6), y: -6, x: 2, ease: 'whip' },
+  { at: s(9.6), y: -3, x: 1 },
+  { at: s(11.2), y: 2, x: 1 },
+  { at: s(12.6), y: 4, x: 1 },
+  { at: s(14.3), y: -2, x: 1 },
+  { at: s(16.7), y: 3, x: 1 },
+  { at: s(17.4), y: -4, x: 1, ease: 'whip' },
+  { at: s(19.2), y: -12, x: 4, z: -2 },
+  { at: s(20.3), y: -2, x: 1, z: 0 },
+  { at: s(22.6), y: -3, x: 1 },
+  { at: s(23.6), y: 18, x: 5, z: 1.5, ease: 'out' },
+  { at: s(26.2), y: 2, x: 2, z: 0 },
+  { at: s(28.8), y: -16, x: 5, z: -1.5 },
+  { at: s(29.2), y: -3, x: 1, z: 0, ease: 'whip' },
+  { at: s(30.9), y: -9, x: 3 },
+  { at: s(32.2), y: -2, x: 1 },
+  { at: s(33.7), y: 6, x: 2, ease: 'whip' },
+  { at: s(34.8), y: -2, x: 1 },
+  { at: s(37.05), y: -1, x: 0 },
+  { at: s(39.1), y: -14, x: 5, z: -1 },
+  { at: s(41), y: 10, x: 3, z: 1 },
+  { at: s(43), y: -6, x: 2, z: 0 },
 ]
 
 // Volta de 360° na troca Sofia → Rita.

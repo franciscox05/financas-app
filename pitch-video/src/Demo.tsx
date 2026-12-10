@@ -4,6 +4,7 @@ import { AbsoluteFill, Audio, Img, Loop, Sequence, interpolate, staticFile, useC
 import { Mascot } from './Mascot'
 import { CROP, StatusBar } from './Phone'
 import steps from './demo-steps.json'
+import { TAP_LEAD, TapMark } from './Tap'
 import { BLUE, NAVY, SOFT, clamp, easeOut } from './theme'
 
 const FPS_ = 30
@@ -27,6 +28,8 @@ const TIMED = steps.map((step) => {
   return { ...step, from, to: at }
 })
 export const DEMO_DURATION = at + OUTRO
+// Instante do toque (com o som): pouco antes de o ecrã seguinte entrar.
+const tapAt = (s: { to: number }) => s.to - 4
 
 const Title = ({ vertical, title, sub, size = 1 }: { vertical: boolean; title: string; sub: string; size?: number }) => (
   <>
@@ -68,7 +71,6 @@ const Walkthrough = ({ vertical }: { vertical: boolean }) => {
   const left = vertical ? (1080 - screenW) / 2 - bezel : 1120
   const top = vertical ? 440 : (1080 - screenH) / 2 - bezel
 
-  const tapT = frame - (step.to - 12)
   const full: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' }
 
   return (
@@ -106,22 +108,16 @@ const Walkthrough = ({ vertical }: { vertical: boolean }) => {
           <div style={{ position: 'absolute', left: 0, right: 0, top: (50 - CROP) * k, height: 844 * k }}>
             {fade < 1 && before && <Img src={staticFile(before.src)} style={full} />}
             <Img key={step.src} src={staticFile(step.src)} style={{ ...full, opacity: fade }} />
-            {step.tap && tapT >= 0 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: (step.tap.x - 27) * k,
-                  top: (step.tap.y - 27) * k,
-                  width: 54 * k,
-                  height: 54 * k,
-                  borderRadius: 999,
-                  background: 'rgba(47,107,255,0.45)',
-                  border: `${2.5 * k}px solid #fff`,
-                  opacity: interpolate(tapT, [0, 4], [0, 1], clamp),
-                  transform: `scale(${interpolate(tapT, [0, 6, 9, 12], [1.5, 1, 0.78, 0.95], clamp)})`,
-                }}
+            {/* O toque acaba de abrir já no ecrã seguinte, como o dedo a sair. */}
+            {TIMED.filter((s) => s.tap).map((s) => (
+              <TapMark
+                key={s.src}
+                t={frame - tapAt(s)}
+                target={{ x: s.tap!.x, y: s.tap!.y, w: s.tap!.w, h: s.tap!.h }}
+                k={k}
+                lead={Math.min(TAP_LEAD, tapAt(s) - s.from)}
               />
-            )}
+            ))}
           </div>
           <StatusBar k={k} color="#121214" ink="#fff" />
           <div style={{ position: 'absolute', bottom: 8 * k, left: '50%', width: 134 * k, height: 5 * k, marginLeft: -67 * k, borderRadius: 99, background: '#fff' }} />
@@ -155,7 +151,7 @@ export const Demo = ({ vertical }: { vertical: boolean }) => {
       <Audio src={staticFile('music/groove.wav')} startFrom={10 * FPS_} endAt={42 * FPS_} volume={music} />
     </Loop>
     {TIMED.filter((s) => s.tap).map((s) => (
-      <Sequence key={s.src} from={s.to - 4} durationInFrames={20}>
+      <Sequence key={s.src} from={tapAt(s)} durationInFrames={20}>
         <Audio src={staticFile('sfx/tap.wav')} volume={0.5} />
       </Sequence>
     ))}
