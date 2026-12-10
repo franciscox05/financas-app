@@ -25,7 +25,13 @@ const recorder = (page, who) => {
   const tap = async (locator) => {
     const box = await locator.boundingBox()
     if (!box) throw new Error('sem posição para tocar')
-    steps.at(-1).tap = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+    // Centro e caixa do alvo: o efeito de toque contorna o botão em vez de o tapar.
+    steps.at(-1).tap = {
+      x: Math.round(box.x + box.width / 2),
+      y: Math.round(box.y + box.height / 2),
+      w: Math.round(box.width),
+      h: Math.round(box.height),
+    }
     await locator.click()
   }
   const type = async (locator, text, chunk = 1) => {
@@ -68,28 +74,36 @@ await S.frame(1)
 await S.type(p.locator('#quick-entry-amount'), '48')
 await S.type(p.getByPlaceholder('Ex: supermercado'), NOTE, 2)
 
-// 2. Dividir com amigos
+// 2. Dividir com amigos: em partes, a primeira é a da Sofia e herda a categoria.
 S.chapter('dividir')
-await S.tap(button(p, 'Dividir com amigos?'))
-const pickers = p.locator('select:has(option[value="__new__"])')
-await pickers.first().waitFor()
-await S.scrollTo(p.locator('#quick-entry-amount'), 150)
-await S.frame(1.6)
-for (const [i, name] of ['Rita Ferreira', 'João', 'Miguel'].entries()) {
-  if (i > 0) {
-    await S.tap(button(p, 'Adicionar pessoa'))
-    await S.frame(0.5, { wait: 250 })
-  }
-  await S.tap(pickers.nth(i))
-  await pickers.nth(i).selectOption({ label: name })
-  await S.frame(0.9, { wait: 300 })
-}
-// Escolher um amigo troca a categoria para "Empréstimos": repõe Alimentação.
 const category = p.locator('select', { has: p.locator('option', { hasText: 'Alimentação' }) }).first()
 await S.tap(category)
 await category.selectOption({ label: 'Alimentação' })
 await S.frame(1)
-await S.tap(button(p, 'Dividir por igual'))
+await S.tap(button(p, 'Dividir em partes'))
+const picks = p.locator('select[aria-label^="Categoria ou pessoa da parte"]')
+await picks.nth(1).waitFor()
+const parts = p.locator('ol').filter({ has: p.locator('input[aria-label^="Valor da parte"]') })
+// Cada parte precisa de descrição para gravar; escreve-se sem gravar cada letra.
+const partNotes = p.getByPlaceholder('O que foi')
+await partNotes.first().fill('Pizza')
+await S.scrollTo(parts, 120)
+await S.frame(1.6)
+for (const [i, name] of ['Rita Ferreira', 'João', 'Miguel'].entries()) {
+  if (i > 0) {
+    await S.tap(button(p, 'Adicionar parte'))
+    await S.scrollTo(parts, 120)
+    await S.frame(0.5, { wait: 250 })
+  }
+  await S.tap(picks.nth(i + 1))
+  await picks.nth(i + 1).selectOption({ label: name })
+  await partNotes.nth(i + 1).fill('Pizza')
+  await S.frame(0.9, { wait: 300 })
+}
+const equal = button(p, 'Dividir por igual')
+await S.scrollTo(equal, 600)
+await S.frame(0.8)
+await S.tap(equal)
 await S.frame(2.8)
 const submit = button(p, 'Registar', true)
 await S.scrollTo(submit, 560)
@@ -97,7 +111,7 @@ await S.frame(1.2)
 await S.tap(submit)
 await p.waitForTimeout(900)
 await S.frame(2.2)
-await p.getByText(/registado. Já conta/).waitFor({ state: 'hidden' })
+await p.getByText(/em \d partes/).waitFor({ state: 'hidden' })
 const entry = p.getByText(NOTE).first()
 await entry.waitFor()
 await S.scrollTo(entry, 300)
@@ -109,7 +123,8 @@ await R.go('/dividas')
 R.chapter('confirmar')
 await R.frame(3)
 await R.tap(friend(p, 'Sofia Martins'))
-const pizza = p.getByText(NOTE, { exact: true }).first()
+// Do lado da Rita aparece a descrição da parte dela, não o nome do registo.
+const pizza = p.getByText('Pizza', { exact: true }).first()
 await pizza.waitFor()
 await settle(p, 500)
 await R.scrollTo(pizza, 330)
@@ -122,7 +137,12 @@ await p.evaluate((top) => window.scrollTo(0, top), y)
 await R.frame(1.6, { wait: 500 })
 await p.getByText('Movimento aceite.').waitFor({ state: 'hidden' })
 await p.evaluate((top) => window.scrollTo(0, top), y)
-await R.frame(2.6)
+await R.frame(1.4)
+// Depois de aceitar, a Rita escolhe a categoria do gasto (senão fica "Sem categoria").
+const ritaCategory = p.locator('select', { has: p.locator('option', { hasText: 'Alimentação' }) }).first()
+await R.tap(ritaCategory)
+await ritaCategory.selectOption({ label: 'Alimentação' })
+await R.frame(2.4, { wait: 900 })
 
 // 4. Quando devolvem
 p = sofia.page
@@ -155,7 +175,39 @@ await S.frame(1.4)
 await p.getByText('Devolução guardada.').waitFor({ state: 'hidden' })
 await S.frame(2.4)
 
-// 5. O mês e o património
+// 5. Reembolso de uma compra: desce o gasto da categoria em vez de contar como ganho.
+await S.go('/')
+S.chapter('reembolso')
+await S.frame(1.8)
+await S.scrollTo(p.locator('#quick-entry-amount'), 330)
+await S.frame(0.8)
+await S.tap(button(p, 'Ganho', true))
+await S.frame(1)
+const refundToggle = button(p, 'É o reembolso de uma compra?')
+await S.tap(refundToggle)
+const refundCategory = p.locator('select', { has: p.locator('option', { hasText: 'Escolhe a categoria da compra' }) })
+await refundCategory.waitFor()
+await S.frame(0.8)
+// O valor vai primeiro: escolher a compra só preenche o valor se estiver vazio.
+await S.type(p.locator('#quick-entry-amount'), '8.5')
+await S.type(p.getByPlaceholder('Ex: supermercado'), 'Devolução Lidl', 2)
+await S.tap(refundCategory)
+await refundCategory.selectOption({ label: 'Alimentação' })
+const refundPurchase = p.locator('select', { has: p.locator('option', { hasText: 'Não escolher uma compra' }) })
+await refundPurchase.waitFor()
+await S.frame(1.2)
+await S.tap(refundPurchase)
+await refundPurchase.selectOption(await refundPurchase.locator('option', { hasText: 'Lidl' }).first().getAttribute('value'))
+await S.frame(1.8)
+const refundSubmit = button(p, 'Registar', true)
+await S.scrollTo(refundSubmit, 560)
+await S.frame(1)
+await S.tap(refundSubmit)
+await p.getByText(/Ganho de .* registado/).waitFor()
+await S.frame(2.4, { wait: 900 })
+await p.getByText(/Ganho de .* registado/).waitFor({ state: 'hidden' })
+
+// 6. O mês e o património
 S.chapter('balanco')
 await S.tap(tab(p, '/balanco'))
 await p.waitForURL(/balanco/)

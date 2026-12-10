@@ -2,7 +2,8 @@
 // A câmara (CAMERA) aproxima um ponto da captura; o ângulo vem de ORBIT e de SPIN.
 import { Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import { Mascot } from './Mascot'
-import { CAMERA, CAPTIONS, HIGHLIGHTS, NOTIFICATION, ORBIT, SCENES, SCREENS, SPIN, TAPS, s } from './timeline'
+import { TapMark } from './Tap'
+import { CAMERA, CAPTIONS, type Ease, HIGHLIGHTS, NOTIFICATION, ORBIT, SCENES, SCREENS, SPIN, TAPS, s } from './timeline'
 import { BLUE, NAVY, clamp, easeInOut, easeOut } from './theme'
 
 // Captura: 390x844 px CSS a 3x. Por cima fica a barra de estado, por baixo o indicador.
@@ -34,21 +35,36 @@ const sideAt = (frame: number) => {
   return interpolate(frame, keys.map((k) => k.at), keys.map((k) => k.side), { ...clamp, easing: easeInOut })
 }
 
-function pose(frame: number, fps: number, vertical: boolean) {
+// Curva de cada troço, escolhida na chave de chegada: assim cada movimento tem o seu ritmo
+// (avanço lento, chicotada, aproximação que trava) em vez de todos iguais.
+const EASES: Record<Ease, (t: number) => number> = {
+  inOut: easeInOut,
+  out: easeOut,
+  in: Easing.bezier(0.55, 0, 0.9, 0.4),
+  linear: (t) => t,
+  whip: Easing.bezier(0.7, 0, 0.2, 1),
+}
+function keyed<K extends { at: number; ease?: Ease }>(frame: number, keys: K[], pick: (key: K) => number) {
+  const i = keys.findIndex((key) => key.at > frame)
+  if (i === -1) return pick(keys[keys.length - 1])
+  if (i === 0) return pick(keys[0])
+  const [a, b] = [keys[i - 1], keys[i]]
+  return interpolate(frame, [a.at, b.at], [pick(a), pick(b)], { ...clamp, easing: EASES[b.ease ?? 'inOut'] })
+}
+
+export function pose(frame: number, fps: number, vertical: boolean) {
   const enter = spring({ frame: frame - SCENES.split.from + 2, fps, config: { damping: 17, mass: 1, stiffness: 85 } })
-  const at = CAMERA.map((k) => k.at)
-  const track = (values: number[]) => interpolate(frame, at, values, { ...clamp, easing: easeInOut })
-  const zoomKey = track(CAMERA.map((k) => k.zoom))
+  const track = (pick: (key: (typeof CAMERA)[number]) => number) => keyed(frame, CAMERA, pick)
+  const zoomKey = track((key) => key.zoom)
   // Em vertical o telemóvel já é grande: o zoom é ligeiramente mais contido.
   const zoom = vertical ? 1 + (zoomKey - 1) * 0.9 : zoomKey
   const calm = interpolate(zoomKey, [1, 1.3], [1, 0.12], clamp)
-  const orbitAt = ORBIT.map((k) => k.at)
-  const orbit = (values: number[]) => interpolate(frame, orbitAt, values, { ...clamp, easing: easeInOut })
+  const orbit = (pick: (key: (typeof ORBIT)[number]) => number) => keyed(frame, ORBIT, pick)
   const spin = interpolate(frame, [SPIN.from, SPIN.to], [0, 360], { ...clamp, easing: easeInOut })
   const side = vertical ? 0 : sideAt(frame)
   const lean = vertical ? 0 : (side - sideAt(frame - 1)) * 70
-  const rotY = orbit(ORBIT.map((k) => k.y)) * (vertical ? 0.6 : 1) + Math.sin(frame / 34) * 3 * calm + spin + lean + (1 - enter) * -65
-  const rotX = orbit(ORBIT.map((k) => k.x)) * (vertical ? 0.6 : 1) + Math.sin(frame / 47 + 1) * 1.6 * calm + (1 - enter) * 24
+  const rotY = orbit((key) => key.y) * (vertical ? 0.6 : 1) + Math.sin(frame / 34) * 3 * calm + spin + lean + (1 - enter) * -65
+  const rotX = orbit((key) => key.x) * (vertical ? 0.6 : 1) + Math.sin(frame / 47 + 1) * 1.6 * calm + (1 - enter) * 24
   return {
     enter,
     zoom,
@@ -56,31 +72,20 @@ function pose(frame: number, fps: number, vertical: boolean) {
     side,
     rotY,
     rotX,
-    rotZ: (1 - enter) * -9,
+    rotZ: orbit((key) => key.z ?? 0) + (1 - enter) * -9,
     depth: (1 - enter) * -800,
-    focusX: track(CAMERA.map((k) => k.x)),
-    focusY: track(CAMERA.map((k) => k.y)),
+    focusX: track((key) => key.x),
+    focusY: track((key) => key.y),
   }
 }
 
-export const Phone = ({ vertical }: { vertical: boolean }) => {
-  const frame = useCurrentFrame()
-  const { fps, width, height } = useVideoConfig()
-  if (frame < SCENES.split.from - 2 || frame >= SCENES.cta.from + 2) return null
-
+// Onde fica no ecrã do vídeo um ponto da captura (px CSS), sem contar a rotação 3D.
+// Usado pelo Phone e por check-camera.ts (os toques têm de estar à vista).
+export function placement(frame: number, fps: number, vertical: boolean, width: number, height: number) {
   const p = pose(frame, fps, vertical)
-  const prev = pose(frame - 1, fps, vertical)
-  const speed = Math.hypot(p.rotY - prev.rotY, p.rotX - prev.rotX)
-
   const screenW = vertical ? 570 : 412
   const k = screenW / CAPTURE_W
-  const screenH = TOTAL_H * k
-  const bezel = screenW * 0.032
-  const bodyW = screenW + bezel * 2
-  const bodyH = screenH + bezel * 2
-  const radius = screenW * 0.16
-  const thickness = screenW * 0.055
-
+  const bodyH = TOTAL_H * k + screenW * 0.064
   const home = { x: width * (0.5 + p.side * 0.22), y: vertical ? 505 + bodyH / 2 : height / 2 }
   const focal = { x: home.x, y: vertical ? 1120 : height / 2 }
   const blend = interpolate(p.zoomKey, [1, 1.35], [0, 1], clamp)
@@ -88,6 +93,28 @@ export const Phone = ({ vertical }: { vertical: boolean }) => {
   const dy = (p.focusY + CAPTURE_TOP - TOTAL_H / 2) * k
   const tx = (focal.x - home.x - dx * p.zoom) * blend
   const ty = (focal.y - home.y - dy * p.zoom) * blend
+  const toScreen = (x: number, y: number) => ({
+    x: home.x + tx + (x - CAPTURE_W / 2) * k * p.zoom,
+    y: home.y + ty + (y + CAPTURE_TOP - TOTAL_H / 2) * k * p.zoom,
+  })
+  return { p, k, screenW, home, tx, ty, toScreen }
+}
+
+export const Phone = ({ vertical }: { vertical: boolean }) => {
+  const frame = useCurrentFrame()
+  const { fps, width, height } = useVideoConfig()
+  if (frame < SCENES.split.from - 2 || frame >= SCENES.cta.from + 2) return null
+
+  const { p, k, screenW, home, tx, ty } = placement(frame, fps, vertical, width, height)
+  const prev = pose(frame - 1, fps, vertical)
+  const speed = Math.hypot(p.rotY - prev.rotY, p.rotX - prev.rotX)
+
+  const screenH = TOTAL_H * k
+  const bezel = screenW * 0.032
+  const bodyW = screenW + bezel * 2
+  const bodyH = screenH + bezel * 2
+  const radius = screenW * 0.16
+  const thickness = screenW * 0.055
 
   const facing = (((p.rotY % 360) + 540) % 360) - 180
   const glare = interpolate(speed, [0.4, 1.4, 7], [0, 0.1, 0.24], clamp)
@@ -278,20 +305,9 @@ const Taps = ({ k }: { k: number }) => {
   const frame = useCurrentFrame()
   return (
     <>
-      {TAPS.map((tap) => {
-        const t = frame - tap.at
-        if (t < -9 || t > 18) return null
-        const dot = interpolate(t, [-9, -2, 0, 3, 12], [0, 1, 0.78, 1, 0], clamp)
-        const ring = interpolate(t, [0, 17], [0.7, 2.3], { ...clamp, easing: easeOut })
-        const size = 46 * k
-        const base: React.CSSProperties = { position: 'absolute', left: tap.x * k - size / 2, top: tap.y * k - size / 2, width: size, height: size, borderRadius: 999 }
-        return (
-          <div key={tap.at}>
-            <div style={{ ...base, background: 'rgba(47,107,255,0.42)', border: `${2 * k}px solid #fff`, opacity: dot, transform: `scale(${dot})` }} />
-            <div style={{ ...base, border: `${2.5 * k}px solid ${BLUE}`, opacity: t < 0 ? 0 : interpolate(t, [0, 17], [0.9, 0], clamp), transform: `scale(${ring})` }} />
-          </div>
-        )
-      })}
+      {TAPS.map((tap) => (
+        <TapMark key={tap.at} t={frame - tap.at} target={tap} k={k} />
+      ))}
     </>
   )
 }
