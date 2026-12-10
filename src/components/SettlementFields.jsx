@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { listAccounts, listCategories } from '../lib/db'
-import { defaultCategoryId } from '../lib/repaymentInput'
+import { defaultLendingCategoryId, lendingCategories } from '../lib/repaymentInput'
 import { inputClass, labelClass } from './ui/styles'
 
 const OPTIONS = [
@@ -27,7 +27,8 @@ export default function SettlementFields({ kind, idPrefix, disabled, onChange, i
   const [categoryId, setCategoryId] = useState('')
 
   const type = kind === 'repaid_to_me' ? 'income' : 'expense'
-  const categoryOptions = useMemo(() => categories.filter((c) => c.type === type), [categories, type])
+  // Só categorias de empréstimos/devoluções: noutra, a devolução contava como ganho ou gasto.
+  const categoryOptions = useMemo(() => lendingCategories(categories, type), [categories, type])
 
   // Só carrega contas/categorias quando escolhe "banco".
   const wantsBank = settlement === 'bank'
@@ -42,7 +43,7 @@ export default function SettlementFields({ kind, idPrefix, disabled, onChange, i
         setAccounts(accs)
         setCategories(cats)
         setAccountId((prev) => prev || (accs[0]?.id ?? ''))
-        setCategoryId((prev) => prev || defaultCategoryId(cats, kind))
+        setCategoryId((prev) => defaultLendingCategoryId(cats, kind === 'repaid_to_me' ? 'income' : 'expense', prev))
       })
       .catch(() => {
         if (!cancelled) setListsFailed(true)
@@ -59,9 +60,7 @@ export default function SettlementFields({ kind, idPrefix, disabled, onChange, i
   if (wantsBank && !loadingLists) {
     if (listsFailed) problem = t('sheet.accountsFailed')
     else if (accounts.length === 0) problem = t('sheet.noAccounts')
-    else if (categoryOptions.length === 0) {
-      problem = t(type === 'income' ? 'sheet.noIncomeCategory' : 'sheet.noExpenseCategory')
-    }
+    else if (categoryOptions.length === 0) problem = t('sheet.noLendingCategory')
   }
 
   const ready =

@@ -15,15 +15,17 @@ import { errorText } from '../lib/errorText'
 
 // "Emprestei-lhe dinheiro" e "Paguei uma compra dele" gravam o mesmo movimento (`paid_for_them`):
 // sai dinheiro de uma conta tua, fica na categoria de empréstimos e ele fica a dever-te. Só o
-// texto muda, para quem empresta não ter de escolher "paguei por ele".
+// texto muda, para quem empresta não ter de escolher "paguei por ele". Com um amigo ligado há
+// uma diferença: no empréstimo, o lado dele recebe-o como empréstimo (is_loan), não como consumo.
 const OPTIONS = [
   { kind: 'lent', titleKey: 'sheet.lent', hintKey: 'sheet.lentHint' },
   { kind: 'paid_for_them', titleKey: 'sheet.paidByMe', hintKey: 'sheet.paidByMeHint' },
   { kind: 'paid_for_me', titleKey: 'sheet.paidForMe', hintKey: 'sheet.paidForMeHint' },
+  // "Emprestou-me dinheiro": "pagou por mim" marcado como empréstimo (is_loan). Com um amigo
+  // ligado a marca chega ao outro lado (create_shared_entry com p_is_loan), tal como em
+  // "Emprestei-lhe dinheiro".
+  { kind: 'borrowed', titleKey: 'sheet.borrowed', hintKey: 'sheet.borrowedHint' },
 ]
-// Só com amigos locais: com um amigo ligado o movimento é partilhado e a marca de empréstimo
-// não chega ao outro lado.
-const BORROWED_OPTION = { kind: 'borrowed', titleKey: 'sheet.borrowed', hintKey: 'sheet.borrowedHint' }
 
 // `prefill` (opcional) repete os valores de um movimento contestado.
 export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onStale }) {
@@ -70,7 +72,9 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
 
   const isBorrowed = kind === 'borrowed'
   const entryKind = isBorrowed ? 'paid_for_me' : kind === 'lent' ? 'paid_for_them' : kind
-  const options = friend.status === 'connected' ? OPTIONS : [...OPTIONS, BORROWED_OPTION]
+  // Dinheiro emprestado (num sentido ou no outro), não uma compra: com um amigo ligado, o outro
+  // lado recebe-o como empréstimo e não como consumo.
+  const isLoan = kind === 'lent' || isBorrowed
   const wantsAccount = kind === 'lent' || kind === 'paid_for_them' || isBorrowed
   const wantsCategory = kind === 'paid_for_me'
   const spendCategories = categories.filter((c) => c.type === 'expense' && !c.is_lending)
@@ -122,7 +126,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         transactionId,
       }
       if (friend.status === 'connected') {
-        const entryId = await createSharedEntry(fields)
+        const entryId = await createSharedEntry({ ...fields, isLoan })
         notifyPendingChanged()
         // A categoria do gasto é só tua: guarda-se à parte, no teu lado do movimento.
         if (wantsCategory && entryId) {
@@ -164,7 +168,7 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
 
       <fieldset className="space-y-2">
         <legend className="sr-only">{t('sheet.whoPaid')}</legend>
-        {options.map((opt) => (
+        {OPTIONS.map((opt) => (
           <label
             key={opt.kind}
             className="flex min-h-14 cursor-pointer items-start gap-3 rounded-control border border-separator px-3 py-2.5 transition-colors duration-150 ease-out has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-accent motion-reduce:transition-none"

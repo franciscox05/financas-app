@@ -36,6 +36,21 @@ export function giftCategoryId(categories, type, lastUsedId = null) {
   return ofType.find((c) => c.name === fallback)?.id ?? ofType[0]?.id ?? ''
 }
 
+// Categorias onde pode ficar o dinheiro de uma devolução ou de um empréstimo: só as de
+// empréstimos/devoluções (is_lending) do tipo certo. Noutra categoria contava como ganho ou
+// gasto do mês (o servidor também o recusa).
+export function lendingCategories(categories, type) {
+  return (categories ?? []).filter((c) => c.type === type && c.is_lending)
+}
+
+// Categoria por defeito entre as de `lendingCategories` (a que já estava escolhida, se ainda
+// for válida; senão a primeira); '' se não houver nenhuma.
+export function defaultLendingCategoryId(categories, type, currentId = '') {
+  const options = lendingCategories(categories, type)
+  if (currentId && options.some((c) => c.id === currentId)) return currentId
+  return options[0]?.id ?? ''
+}
+
 // Categoria por defeito para uma devolução: "Devoluções"/"Empréstimos" (dedicadas); se o
 // utilizador ainda não as tiver (criado antes desta categoria existir), cai em
 // "Outros Ganhos"/"Outros Gastos"; por fim a primeira do tipo; senão ''.

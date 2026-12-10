@@ -55,7 +55,9 @@ export async function getOutgoingRequest(friendId) {
 }
 
 // Para movimentos "repaid_*" o settlement é bank|cash|offset; nos "paid_*"
-// tem de ser null.
+// tem de ser null. `isLoan` (só em "paid_*"): é dinheiro emprestado, não uma compra; a
+// marca fica na linha "paid_for_me" (a do amigo em "Emprestei-lhe", a minha em
+// "Emprestou-me"). Só se envia quando é true, para não depender da migração nos outros casos.
 export async function createSharedEntry({
   friendId,
   kind,
@@ -67,6 +69,7 @@ export async function createSharedEntry({
   accountId,
   categoryId,
   transactionId,
+  isLoan = false,
 }) {
   return rpc('create_shared_entry', {
     p_friend_id: friendId,
@@ -79,6 +82,7 @@ export async function createSharedEntry({
     p_account_id: accountId || null,
     p_category_id: categoryId || null,
     p_transaction_id: transactionId || null,
+    ...(isLoan ? { p_is_loan: true } : {}),
   })
 }
 
@@ -142,6 +146,12 @@ export async function shareOpeningBalance(friendId) {
 // pré-selecionar no ecrã de aceitar (continua editável). null se ainda não escolheu.
 export async function getMirrorSettlement(id) {
   return rpc('get_mirror_settlement', { p_id: id })
+}
+
+// A linha do outro lado é um empréstimo de dinheiro (is_loan)? A minha linha "paid_for_them"
+// não o diz e o RLS não me deixa ler a dele.
+export async function getMirrorIsLoan(id) {
+  return Boolean(await rpc('get_mirror_is_loan', { p_id: id }))
 }
 
 // Caminho da foto de cada amigo ligado que já tem uma — {friend_id: avatar_path}.

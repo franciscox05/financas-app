@@ -23,9 +23,9 @@ import { eur } from '../lib/format'
 import { formatPhoneDisplay } from '../lib/contactMessage'
 import { hasOpenBalance } from '../lib/friendsLogic'
 import { balanceOf, describeBalance, entryStates, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
-import { hasPendingOpening, privateConfirmedEntries } from '../lib/linkedLogic'
+import { hasPendingOpening, privateConfirmedEntries, resendKind } from '../lib/linkedLogic'
 import { notifyPendingChanged, onPendingChanged } from '../lib/pendingEvents'
-import { createSharedEntry } from '../lib/linkedDb'
+import { createSharedEntry, getMirrorIsLoan } from '../lib/linkedDb'
 import Modal from '../components/Modal'
 import IconButton from '../components/ui/IconButton'
 import {
@@ -127,10 +127,14 @@ export default function FriendLedger() {
   }
 
   // "Corrigir e reenviar": abre a folha certa com os valores do movimento contestado.
-  function handleResend(entry) {
+  async function handleResend(entry) {
+    // "Emprestei-lhe" e "Paguei uma compra dele" gravam a mesma linha deste lado; só a do amigo
+    // diz se era um empréstimo. Sem resposta, abre como estava (o tipo continua editável).
+    let mirrorIsLoan = false
+    if (entry.kind === 'paid_for_them') mirrorIsLoan = await getMirrorIsLoan(entry.id).catch(() => false)
     setPrefill({
       id: entry.id,
-      kind: entry.kind,
+      kind: resendKind(entry, mirrorIsLoan),
       amount: entry.amount,
       note: entry.note ?? '',
       occurredOn: entry.occurred_on,

@@ -117,6 +117,7 @@ export const HELP = {
         notes: [
           'No Balanço aparece em "Emprestado" e, quando ele devolve, em "Recebido de volta".',
           'Se pagaste uma compra dele (um bilhete, um almoço), usa "Paguei uma compra dele": fica igual na tua conta.',
+          'Se o amigo estiver ligado a uma conta Stingy, recebe o pedido para confirmar e, ao aceitar, escolhe a conta onde o dinheiro entrou. Para ele também não conta como ganho nem como gasto.',
         ],
       },
       {
@@ -131,7 +132,7 @@ export const HELP = {
         notes: [
           'No Balanço aparece em "Emprestaram-te" e, quando pagas, em "Pagaste a amigos".',
           'Se o amigo pagou uma compra tua (um jantar, um bilhete), usa antes "Pagou por mim", que conta como gasto teu quando lhe pagares.',
-          'Só está disponível para amigos que ainda não estão ligados a uma conta Stingy.',
+          'Se o amigo estiver ligado a uma conta Stingy, recebe o pedido para confirmar e, ao aceitar, escolhe a conta de onde saiu o dinheiro.',
         ],
       },
       {
@@ -341,6 +342,7 @@ export const HELP = {
         notes: [
           'On the Overview it shows as "Lent" and, when they pay back, as "Paid back".',
           'If you paid for something of theirs (a ticket, lunch), use "I paid for something of theirs": it is the same for your account.',
+          'If the friend is linked to a Stingy account, they get a request to confirm and, when they accept, pick the account the money went into. For them it is not income or spending either.',
         ],
       },
       {
@@ -355,7 +357,7 @@ export const HELP = {
         notes: [
           'On the Overview it shows as "Borrowed from friends" and, when you pay, as "Paid to friends".',
           'If the friend paid for something of yours (a dinner, a ticket), use "Paid for me" instead: it counts as your spending when you pay them back.',
-          'Only available for friends not yet linked to a Stingy account.',
+          'If the friend is linked to a Stingy account, they get a request to confirm and, when they accept, pick the account the money came from.',
         ],
       },
       {

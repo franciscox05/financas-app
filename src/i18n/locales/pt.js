@@ -538,8 +538,6 @@ export default {
   'sheet.offset': 'Descontado noutra coisa',
   'sheet.offsetHint': 'Abate noutra coisa que pagaste',
   'sheet.noAccounts': 'Ainda não tens nenhuma conta. Cria uma primeiro ou escolhe outra forma.',
-  'sheet.noIncomeCategory': 'Não tens nenhuma categoria de ganhos. Cria uma primeiro ou escolhe outra forma.',
-  'sheet.noExpenseCategory': 'Não tens nenhuma categoria de gastos. Cria uma primeiro ou escolhe outra forma.',
   'sheet.noteRequired': 'Indica uma nota (ex: a que respeita).',
   'sheet.loadingAccounts': 'A carregar as contas...',
   'sheet.repaymentSaved': 'Devolução guardada.',

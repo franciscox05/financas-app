@@ -40,7 +40,7 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, categor
   // Dinheiro emprestado por um amigo entra numa conta tua (verde, +), ao contrário de uma compra
   // que ele pagou por ti.
   const flow = entry.is_forgiveness || entry.settlement === 'offset' ? 0 : entry.is_loan ? 1 : (FLOW[entry.kind] ?? 0)
-  const title = entry.note || (KIND_TITLES[entry.kind] ? t(KIND_TITLES[entry.kind]) : t('kind.expense'))
+  const title = entry.note || (entry.is_loan ? t('sheet.borrowed') : KIND_TITLES[entry.kind] ? t(KIND_TITLES[entry.kind]) : t('kind.expense'))
   const value = eur(Math.abs(Number(entry.amount)))
   const formatted = flow > 0 ? `+${value}` : flow < 0 ? `−${value}` : value
   const status = friend && viewerId ? entryStatusText(entry, viewerId, friend.name) : { text: '', tone: 'none' }

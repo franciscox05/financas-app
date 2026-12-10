@@ -538,8 +538,6 @@ export default {
   'sheet.offset': 'Deducted from something else',
   'sheet.offsetHint': 'Offsets something else you paid',
   'sheet.noAccounts': 'You don\'t have any accounts yet. Create one first or choose another way.',
-  'sheet.noIncomeCategory': 'You don\'t have any income categories. Create one first or choose another way.',
-  'sheet.noExpenseCategory': 'You don\'t have any expense categories. Create one first or choose another way.',
   'sheet.noteRequired': 'Add a note (e.g. what it was for).',
   'sheet.loadingAccounts': 'Loading accounts...',
   'sheet.repaymentSaved': 'Repayment saved.',
