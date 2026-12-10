@@ -16,6 +16,7 @@ const CHAPTERS = {
   dividir: ['Divide com amigos', 'Escolhe quem foi e divide por igual'],
   confirmar: ['O amigo confirma', 'A Rita recebe o pedido e aceita'],
   receber: ['Quando devolvem', 'A app mostra o que fica pago'],
+  reembolso: ['Reembolsos', 'Desce o gasto, não conta como ganho'],
   balanco: ['Vê o teu mês', 'Ganhos, gastos e categorias'],
   patrimonio: ['O teu património', 'Um toque esconde todos os valores'],
 } as const
