@@ -488,6 +488,8 @@ export default {
   'fl.addPhone': 'Add phone',
   'fl.balanceAria': 'Balance',
   'fl.rightNow': 'Right now',
+  'fl.archived': 'Archived ({n})',
+  'fl.archivedHint': 'Cancelled, voided or replaced entries. They no longer count toward the balance.',
   'fl.even': 'You\'re settled',
   'fl.newExpense': "New debt",
   'fl.repaidMe': 'Paid me back ',

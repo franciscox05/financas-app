@@ -488,6 +488,8 @@ export default {
   'fl.addPhone': 'Adicionar telefone',
   'fl.balanceAria': 'Saldo',
   'fl.rightNow': 'Neste momento',
+  'fl.archived': 'Arquivados ({n})',
+  'fl.archivedHint': 'Movimentos cancelados, anulados ou substituídos. Já não contam para o saldo.',
   'fl.even': 'Estão quites',
   'fl.newExpense': 'Nova dívida',
   'fl.repaidMe': 'Devolveu-me ',

@@ -43,6 +43,12 @@ export function entryCounts(entry) {
   return false
 }
 
+// Movimentos que já não interessam na lista: cancelados, anulados e arquivados. Não contam
+// para o saldo (`entryCounts` dá false) e ficam atrás do botão "Arquivados" na ficha do amigo.
+export function isArchivedEntry(entry) {
+  return entry.status === 'cancelled' || entry.status === 'archived'
+}
+
 export function balanceOf(entries) {
   return entries.filter(entryCounts).reduce((sum, e) => sum + signedCents(e.kind, e.amount), 0) / 100
 }

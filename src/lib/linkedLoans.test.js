@@ -71,3 +71,12 @@ test('A1 (antes da correção): o mesmo espelho sem is_loan contava 10 € de co
   const slices = owedPaymentSlices(linkedHistory(false))
   assert.equal(slices.reduce((s, x) => s + Math.round(x.amount * 100), 0), 1000)
 })
+
+test('isArchivedEntry: só cancelados e arquivados saem da lista', async () => {
+  const { isArchivedEntry } = await import('./ledgerMath.js')
+  assert.equal(isArchivedEntry({ status: 'cancelled' }), true)
+  assert.equal(isArchivedEntry({ status: 'archived' }), true)
+  for (const status of ['confirmed', 'pending', 'declined', 'cancel_requested', undefined]) {
+    assert.equal(isArchivedEntry({ status }), false)
+  }
+})

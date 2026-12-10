@@ -22,7 +22,7 @@ import { today } from '../lib/dates'
 import { eur } from '../lib/format'
 import { formatPhoneDisplay } from '../lib/contactMessage'
 import { hasOpenBalance } from '../lib/friendsLogic'
-import { balanceOf, describeBalance, entryStates, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
+import { balanceOf, describeBalance, entryStates, isArchivedEntry, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
 import { hasPendingOpening, privateConfirmedEntries, resendKind } from '../lib/linkedLogic'
 import { notifyPendingChanged, onPendingChanged } from '../lib/pendingEvents'
 import { createSharedEntry, getMirrorIsLoan } from '../lib/linkedDb'
@@ -56,6 +56,7 @@ export default function FriendLedger() {
   const [viewerId, setViewerId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
 
   const [panel, setPanel] = useState(null) // 'expense' | 'repayment' | null
   const [prefill, setPrefill] = useState(null) // valores de um movimento contestado a reenviar
@@ -268,6 +269,9 @@ export default function FriendLedger() {
   const repayment = suggestedRepayment(balance)
   const canDeleteFriend = friend.status === 'local' && !hasOpenBalance(balance)
   const connected = friend.status === 'connected'
+  // Cancelados, anulados e arquivados saem da lista principal e ficam atrás de "Arquivados".
+  const activeEntries = entries.filter((e) => !isArchivedEntry(e))
+  const archivedEntries = entries.filter(isArchivedEntry)
   const lifetime = lifetimeTotals(entries)
   const privateOnly = privateConfirmedEntries(entries)
   const privateBalance = balanceOf(privateOnly)
@@ -511,14 +515,14 @@ export default function FriendLedger() {
       <section className="space-y-3">
         <h2 className="px-4 text-[0.8125rem] font-semibold tracking-wide text-label-2 uppercase">{t('fl.entries')}</h2>
         {entries.length > 0 && <ShareSummaryButtons friend={friend} balance={balance} entries={entries} />}
-        {entries.length === 0 ? (
+        {activeEntries.length === 0 ? (
           <EmptyState
             title={t('fl.noEntries')}
             description={t('fl.noEntriesBody')}
           />
         ) : (
           <ul className="grouped overflow-hidden rounded-group bg-surface">
-            {entries.map((entry) => (
+            {activeEntries.map((entry) => (
               <LedgerEntryRow
                 key={entry.id}
                 entry={entry}
@@ -535,6 +539,32 @@ export default function FriendLedger() {
           </ul>
         )}
       </section>
+
+      {archivedEntries.length > 0 && (
+        <CollapsibleSection
+          title={t('fl.archived', { n: archivedEntries.length })}
+          description={t('fl.archivedHint')}
+          open={showArchived}
+          onToggle={() => setShowArchived((v) => !v)}
+        >
+          <ul className="grouped -mx-4 overflow-hidden">
+            {archivedEntries.map((entry) => (
+              <LedgerEntryRow
+                  key={entry.id}
+                  entry={entry}
+                  friend={friend}
+                  viewerId={viewerId}
+                  state={states.get(entry.id)}
+                  categories={spendCategories}
+                  onSetCategory={handleSetCategory}
+                  onDelete={askDeleteEntry}
+                  onChanged={() => load({ silent: true })}
+                  onResend={handleResend}
+                />
+            ))}
+          </ul>
+        </CollapsibleSection>
+      )}
 
       <section>
         {canDeleteFriend ? (
