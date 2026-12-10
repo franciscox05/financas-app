@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/toastContext'
 import { avatarInitials } from '../lib/avatar'
 import { notifyAvatarChanged } from '../lib/avatarEvents'
-import { getAvatarPath, getFullName, updateFullName, uploadAvatar } from '../lib/profileDb'
+import { getAvatarPath, getFullName, removeAvatar, updateFullName, uploadAvatar } from '../lib/profileDb'
 import { supabase } from '../lib/supabase'
 import AvatarCropModal from './AvatarCropModal'
 import { focusRing, inputClass, primaryButton, secondaryButton } from './ui/styles'
@@ -28,6 +28,7 @@ export default function PersonalInfoSection() {
   const [error, setError] = useState('')
   const [avatarError, setAvatarError] = useState('')
   const [cropFile, setCropFile] = useState(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const mounted = useRef(true)
   const fileInputRef = useRef(null)
 
@@ -97,6 +98,27 @@ export default function PersonalInfoSection() {
     }
   }
 
+  async function handleRemoveAvatar() {
+    if (!confirmRemove) return setConfirmRemove(true)
+    setUploadingAvatar(true)
+    setAvatarError('')
+    try {
+      await removeAvatar()
+      if (mounted.current) {
+        setAvatarPath(null)
+        notifyAvatarChanged()
+        toast.success(t('pi.photoRemoved'))
+      }
+    } catch (err) {
+      if (mounted.current) setAvatarError(errorText(err) || t('pi.photoFailed'))
+    } finally {
+      if (mounted.current) {
+        setUploadingAvatar(false)
+        setConfirmRemove(false)
+      }
+    }
+  }
+
   const avatarUrl =
     avatarPath && `${supabase.storage.from('avatars').getPublicUrl(avatarPath).data.publicUrl}?v=${avatarVersion}`
 
@@ -129,6 +151,18 @@ export default function PersonalInfoSection() {
         </button>
         <input ref={fileInputRef} type="file" accept="image/*" onChange={handleAvatarChange} className="sr-only" />
       </div>
+
+      {avatarPath && (
+        <button
+          type="button"
+          onClick={handleRemoveAvatar}
+          onBlur={() => !uploadingAvatar && setConfirmRemove(false)}
+          disabled={uploadingAvatar}
+          className={`pressable mt-2 min-h-11 rounded-control px-3 text-[0.8125rem] font-medium disabled:opacity-50 ${confirmRemove ? 'text-negative' : 'text-label-2'} ${focusRing}`}
+        >
+          {confirmRemove ? t('pi.removePhotoConfirm') : t('pi.removePhoto')}
+        </button>
+      )}
 
       <div className="mt-3 w-full min-w-0">
         {editing ? (

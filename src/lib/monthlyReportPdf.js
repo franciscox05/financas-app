@@ -182,9 +182,11 @@ function tableDefaults(doc, monthLabel) {
   const startPage = doc.getNumberOfPages()
   return {
     ...TABLE_BASE,
+    rowPageBreak: 'avoid',
     margin: { top: CONTINUATION_TOP, left: MARGIN, right: MARGIN, bottom: FOOTER_ZONE },
-    didDrawPage(hookData) {
-      if (hookData.pageNumber > startPage) drawContinuationHeader(doc, monthLabel)
+    didDrawPage() {
+      // página do documento: hookData.pageNumber conta só as páginas da tabela
+      if (doc.getCurrentPageInfo().pageNumber > startPage) drawContinuationHeader(doc, monthLabel)
     },
   }
 }
@@ -276,7 +278,7 @@ function allMovementsTable(doc, startY, monthLabel, transactions) {
     columnStyles: {
       0: { cellWidth: 18 },
       1: { cellWidth: 20, textColor: MUTED },
-      4: { cellWidth: 26 },
+      4: { cellWidth: 30 },
       5: { halign: 'right', fontStyle: 'bold', cellWidth: 28 },
     },
   })
