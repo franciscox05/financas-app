@@ -41,7 +41,8 @@ export default function ProtectedRoute() {
   // Bloqueio com Face ID (lib/appLock.js): se está bloqueada lê-se do aparelho; isto só distingue
   // "acabou de abrir" de "voltou passado muito tempo".
   const [lockStage, setLockStage] = useState(() => {
-    relockIfAway()
+    if (document.visibilityState === 'hidden') noteAppHidden()
+    else relockIfAway()
     return 'opening' // depois 'open' ou 'returned'
   })
 

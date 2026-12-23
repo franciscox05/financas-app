@@ -74,8 +74,9 @@ export function markUnlocked(userId) {
   safeSet(sessionStorage, UNLOCKED_KEY, userId)
 }
 
+// Fica a hora da primeira vez: uma página recarregada em segundo plano não recomeça a contar.
 export function noteAppHidden() {
-  safeSet(sessionStorage, HIDDEN_KEY, String(Date.now()))
+  if (!safeGet(sessionStorage, HIDDEN_KEY)) safeSet(sessionStorage, HIDDEN_KEY, String(Date.now()))
 }
 
 // Ao abrir a página e ao voltar a ela: bloqueia se passou tempo a mais. true = acabou de bloquear.

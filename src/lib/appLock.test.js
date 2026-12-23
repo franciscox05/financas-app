@@ -33,6 +33,16 @@ test('voltar passado muito tempo bloqueia, mesmo que a página tenha sido carreg
   assert.equal(isUnlockedThisSession('ana'), false)
 })
 
+test('página recarregada em segundo plano: conta desde a primeira saída', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 })
+  markUnlocked('ana')
+  noteAppHidden()
+  t.mock.timers.setTime(1_800_000_000_000 + RELOCK_AFTER_MS)
+  noteAppHidden()
+  t.mock.timers.setTime(1_800_000_000_000 + RELOCK_AFTER_MS + 60_000)
+  assert.equal(relockIfAway(), true)
+})
+
 test('com a hora do telemóvel atrasada também bloqueia', (t) => {
   assert.equal(returnAfter(t, -60_000), true)
 })
