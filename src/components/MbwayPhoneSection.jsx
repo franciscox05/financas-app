@@ -2,10 +2,10 @@ import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { getMyMbwayPhone, saveMbwayPhone } from '../lib/friendsDb'
-import { focusRing } from './ui/styles'
+import { inputClass, primaryButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
-// O número que aparece nos lembretes de WhatsApp/SMS para os amigos pagarem por MB Way.
+// O número que aparece nos lembretes de WhatsApp/SMS para os amigos pagarem por MB WAY.
 export default function MbwayPhoneSection() {
   const toast = useToast()
   const [value, setValue] = useState('')
@@ -65,12 +65,12 @@ export default function MbwayPhoneSection() {
             value={value}
             disabled={!loaded || busy}
             onChange={(e) => setValue(e.target.value)}
-            className={`min-h-11 min-w-0 flex-1 rounded-control border-0 bg-fill px-3.5 text-label focus:ring-2 focus:ring-accent transition-colors duration-150 ease-out disabled:opacity-50 motion-reduce:transition-none ${focusRing}`}
+            className={inputClass}
           />
           <button
             type="submit"
             disabled={busy || !loaded}
-            className={`min-h-11 rounded-control bg-accent-fill px-4 text-sm font-medium text-white transition duration-150 ease-out active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 ${focusRing}`}
+            className={primaryButton}
           >
             {busy ? t('common.saving') : t('common.save')}
           </button>

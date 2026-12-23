@@ -1,5 +1,6 @@
-import { ChevronLeft, Phone, Settings as SettingsIcon, Target, StickyNote } from 'lucide-react'
+import { Phone, Settings as SettingsIcon, Target, StickyNote } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import BackButton from '../components/BackButton'
 import Card from '../components/Card'
 import GoalsSection from '../components/GoalsSection'
 import MbwayPhoneSection from '../components/MbwayPhoneSection'
@@ -8,14 +9,13 @@ import NotesCalendar from '../components/NotesCalendar'
 import PersonalInfoSection from '../components/PersonalInfoSection'
 import Group, { Row } from '../components/ui/Group'
 import SignOutButton from '../components/SignOutButton'
-import { focusRing } from '../components/ui/styles'
-import { t, useT } from '../i18n'
+import { useT } from '../i18n'
 
 // Mesmo contentor e mesma hierarquia de título em todos os blocos da página —
 // antes o Perfil usava cartões sem fundo e a Gestão usava rounded-2xl com
 // fundo, duas caixas diferentes para o mesmo papel.
 const cardTitleClass =
-  'flex items-center gap-2 text-[1.25rem] font-bold tracking-tight text-label [&>svg]:size-5 [&>svg]:text-accent'
+  'flex items-center gap-2 text-lg font-bold tracking-tight text-label [&>svg]:size-5 [&>svg]:text-accent'
 
 // Módulo pessoal: dados do perfil, telefone/MB Way (usados pelos Amigos) e um
 // espaço livre para objetivos e notas, sem ligação a dinheiro.
@@ -23,14 +23,7 @@ export default function Profile() {
   const t = useT()
   return (
     <div className="space-y-8">
-      <header>
-        <Link
-          to="/"
-          className={`pressable -ml-2 inline-flex min-h-11 items-center gap-0.5 rounded-control pr-3 pl-1 text-[1.0625rem] text-accent ${focusRing}`}
-        >
-          <ChevronLeft size={24} strokeWidth={2.1} aria-hidden="true" /> {t('prof.home')}
-        </Link>
-      </header>
+      <BackButton to="/" />
 
       <PersonalInfoSection />
 

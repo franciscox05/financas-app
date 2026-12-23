@@ -9,10 +9,13 @@ let activeCurrency = 'EUR'
 let fmt = build()
 
 function build() {
+  // `always`: por defeito o português só separa os milhares a partir de 10 000, e "10 029,25 €" ficava ao
+  // lado de "4164,25 €".
+  const money = { style: 'currency', currency: activeCurrency, useGrouping: 'always' }
   return {
-    currency: new Intl.NumberFormat(activeLocale, { style: 'currency', currency: activeCurrency }),
-    cents: new Intl.NumberFormat(activeLocale, { style: 'currency', currency: activeCurrency, minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    whole: new Intl.NumberFormat(activeLocale, { style: 'currency', currency: activeCurrency, minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+    currency: new Intl.NumberFormat(activeLocale, money),
+    cents: new Intl.NumberFormat(activeLocale, { ...money, minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    whole: new Intl.NumberFormat(activeLocale, { ...money, minimumFractionDigits: 0, maximumFractionDigits: 0 }),
   }
 }
 
@@ -37,6 +40,11 @@ export function getFormat() {
 // Símbolo da moeda ativa ("€", "$", "R$"), para rótulos como "Valor (€)".
 export function currencySymbol() {
   return fmt.currency.formatToParts(0).find((p) => p.type === 'currency')?.value ?? activeCurrency
+}
+
+// Separador decimal do idioma ativo ("," em português, "." em inglês), para os campos de valor.
+export function decimalSeparator() {
+  return fmt.cents.formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? ','
 }
 
 export function eur(value) {
@@ -84,4 +92,10 @@ export function shortDate(iso, { withYear = false } = {}) {
       ? MONTHS[month - 1]
       : new Date(2000, month - 1, 1).toLocaleDateString(languageInfo().locale, { month: 'short' }).replace('.', '')
   return `${day} ${monthName}${withYear ? ` ${year}` : ''}`
+}
+
+// Data de uma linha de lista: "22 dez 15:30", com o ano só quando não é o atual.
+export function listDate(iso, time, now = new Date()) {
+  const day = shortDate(iso, { withYear: !iso.startsWith(`${now.getFullYear()}-`) })
+  return time ? `${day} ${time.slice(0, 5)}` : day
 }

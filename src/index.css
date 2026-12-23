@@ -15,8 +15,8 @@
   --fill: rgb(118 118 128 / 0.12); /* fundo de segmentos, barras, campos */
   --fill-strong: rgb(118 118 128 / 0.2);
   --label: #1c1c1e; /* texto principal */
-  --label-2: rgb(60 60 67 / 0.62); /* texto secundário */
-  --label-3: rgb(60 60 67 / 0.34); /* texto terciário, setas, ícones inativos */
+  --label-2: rgb(60 60 67 / 0.78); /* texto secundário: pelo menos 4,5:1 em todos os fundos */
+  --label-3: rgb(60 60 67 / 0.58); /* só setas, ícones inativos e exemplos dentro de campos (3:1) */
   --separator: rgb(60 60 67 / 0.2);
   /* Azul-cobalto em vez do azul de sistema do iOS (#007aff): esse só tem
      4,0:1 de contraste sobre branco, abaixo do mínimo de 4,5:1 para texto
@@ -25,6 +25,7 @@
   --accent-fill: #1f55e0; /* fundo de botões principais (texto branco por cima) */
   --positive: #1a7f37; /* ganho / devem-te */
   --negative: #d1242f; /* gasto / deves */
+  --negative-fill: #d1242f; /* fundo vermelho com texto branco, igual nos dois temas */
   --warning: #b25e00;
   --bar: #f9f9fb; /* cabeçalho e barra de separadores, opacos */
   --bar-translucent: rgb(249 249 251 / 0.78);
@@ -41,8 +42,8 @@
     --fill: rgb(118 118 128 / 0.24);
     --fill-strong: rgb(118 118 128 / 0.36);
     --label: #ffffff;
-    --label-2: rgb(235 235 245 / 0.62);
-    --label-3: rgb(235 235 245 / 0.32);
+    --label-2: rgb(235 235 245 / 0.66);
+    --label-3: rgb(235 235 245 / 0.46);
     --separator: rgb(84 84 88 / 0.65);
     /* No escuro o texto de ação tem de ser claro (6,6:1 sobre o cartão) e o
        fundo dos botões escuro o bastante para texto branco (5,5:1): por isso
@@ -65,8 +66,8 @@
   --fill: rgb(118 118 128 / 0.24);
   --fill-strong: rgb(118 118 128 / 0.36);
   --label: #ffffff;
-  --label-2: rgb(235 235 245 / 0.62);
-  --label-3: rgb(235 235 245 / 0.32);
+  --label-2: rgb(235 235 245 / 0.66);
+  --label-3: rgb(235 235 245 / 0.46);
   --separator: rgb(84 84 88 / 0.65);
   /* No escuro o texto de ação tem de ser claro (6,6:1 sobre o cartão) e o
      fundo dos botões escuro o bastante para texto branco (5,5:1): por isso
@@ -101,6 +102,31 @@
   }
 }
 
+/* Escala de letra, a única da app: 11 px (calendário, separadores), 13 apoio, 15 texto corrente, 17 nome e
+   valor de uma linha, 20 e 22 títulos de secção e de folha, 28 e 34 títulos de ecrã, 40 o número principal.
+   Os tamanhos de origem do Tailwind estão apagados para ninguém criar um novo sem querer. */
+@theme {
+  --text-*: initial;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 0.8125rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.3125rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.4375rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.5625rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.125rem;
+  --text-3xl--line-height: 2.5625rem;
+  --text-4xl: 2.5rem;
+  --text-4xl--line-height: 2.75rem;
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -115,6 +141,7 @@
   --color-accent-fill: var(--accent-fill);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
+  --color-negative-fill: var(--negative-fill);
   --color-warning: var(--warning);
   --radius-group: 1.25rem; /* 20px: cartões e grupos */
   --radius-control: 0.75rem; /* 12px: botões, campos, segmentos */
@@ -340,6 +367,16 @@ select,
 textarea,
 button {
   transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+
+/* Avisos em baixo, por cima da barra de separadores. Com uma folha aberta vão para o topo do ecrã, que
+   ela nunca ocupa (88dvh no máximo): em baixo tapavam os botões da folha. */
+.toast-bar {
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+body:has(.modal-overlay) .toast-bar {
+  bottom: auto;
+  top: calc(0.75rem + env(safe-area-inset-top));
 }
 
 /* Entrada dos toasts: sobe e desvanece, curta (180ms) para não atrasar a leitura. */

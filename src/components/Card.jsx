@@ -14,8 +14,6 @@
 // Redesenho 2026-11: a caixa passa a ser uma superfície agrupada ao estilo iOS
 // — sem borda, raio maior, e as cores vêm dos tokens de index.css (página
 // --canvas < cartão --surface), que já trazem o par claro/escuro.
-export const CARD_CLASS = 'rounded-group bg-surface p-4'
-
 const CARD = 'rounded-group bg-surface'
 
 const PADDING = { none: '', sm: 'p-3', md: 'p-4' }
@@ -25,24 +23,5 @@ export default function Card({ as: Tag = 'div', padding = 'md', className = '', 
     <Tag className={`${CARD} ${PADDING[padding]} ${className}`.trim()} {...rest}>
       {children}
     </Tag>
-  )
-}
-
-// Cartão com cabeçalho: título à esquerda, valor/ação opcional à direita e uma
-// linha de explicação opcional por baixo. Mantém a mesma hierarquia tipográfica
-// em todas as páginas — título `text-sm font-semibold` em neutral-500, apoio
-// em `text-xs` neutral-400 — em vez de cada secção escolher a sua.
-export function SectionCard({ title, hint, aside, padding = 'md', className = '', children, ...rest }) {
-  return (
-    <Card padding={padding} className={className} as="section" {...rest}>
-      {(title || aside) && (
-        <div className="flex items-baseline justify-between gap-2">
-          {title && <h3 className="text-sm font-semibold text-label-2">{title}</h3>}
-          {aside}
-        </div>
-      )}
-      {hint && <p className="mt-1 text-xs leading-relaxed text-label-3">{hint}</p>}
-      {children && <div className={title || hint ? 'mt-3' : ''}>{children}</div>}
-    </Card>
   )
 }

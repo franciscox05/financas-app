@@ -6,7 +6,7 @@ import { t } from '../i18n'
 
 // Sem isto, um erro ao desenhar qualquer componente deixava o ecrã todo em branco (o React
 // desmonta a árvore inteira). Aqui só cai a parte envolvida e mostra-se como recuperar.
-// O AppLayout dá-lhe `key={location.pathname}`, por isso mudar de página limpa o erro sozinho.
+// Há uma por página (ver Pages.jsx).
 export default class ErrorBoundary extends Component {
   state = { error: null }
 
@@ -36,7 +36,7 @@ export default class ErrorBoundary extends Component {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="inline-flex items-center gap-1.5 rounded-control bg-negative px-3 py-2 font-medium text-white transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-negative"
+          className="inline-flex items-center gap-1.5 rounded-control bg-negative-fill px-3 py-2 font-medium text-white transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-negative"
         >
           <RotateCw size={14} aria-hidden="true" />
           {t('err.page.reload')}

@@ -1,6 +1,6 @@
-import { Clock, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { t } from '../i18n'
-import { focusRing } from './ui/styles'
+import { focusRing, inputClass, labelClass } from './ui/styles'
 
 // Hora atual 'HH:MM' (hora local do dispositivo).
 function nowHHMM() {
@@ -12,7 +12,7 @@ function nowHHMM() {
 // sempre); com hora mostra o campo e um "x" para voltar a automático. Mesmo
 // padrão do OptionalDateField, porque o <input type="time"> do iOS também não
 // volta a vazio sozinho.
-export default function OptionalTimeField({ id, label, value, onChange, inputClass, labelClass = "mb-1.5 block text-[0.8125rem] font-medium text-label-2" }) {
+export default function OptionalTimeField({ id, label, value, onChange }) {
   return (
     <div className="min-w-0">
       <label htmlFor={id} className={labelClass}>
@@ -31,7 +31,7 @@ export default function OptionalTimeField({ id, label, value, onChange, inputCla
             type="button"
             onClick={() => onChange('')}
             aria-label={t('time.clear')}
-            className={`grid min-h-11 min-w-11 shrink-0 place-items-center rounded-control bg-fill text-label-2 ${focusRing}`}
+            className={`pressable grid size-11 shrink-0 place-items-center rounded-control text-label-2 ${focusRing}`}
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -41,10 +41,10 @@ export default function OptionalTimeField({ id, label, value, onChange, inputCla
           id={id}
           type="button"
           onClick={() => onChange(nowHHMM())}
-          className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control bg-fill px-3 text-sm text-label-2 ${focusRing}`}
+          className={`pressable flex min-h-11 w-full items-center gap-1.5 rounded-control bg-fill px-3.5 text-sm font-medium text-accent ${focusRing}`}
         >
-          <Clock size={16} aria-hidden="true" />
-          {t('time.now')}
+          <Plus size={16} aria-hidden="true" />
+          {t('time.set')}
         </button>
       )}
     </div>

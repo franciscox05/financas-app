@@ -21,7 +21,7 @@ export default function BrandMark({ size = 24, text = 'Stingy', className = '' }
     <span className={`inline-flex min-w-0 items-center gap-2 ${className}`}>
       {/* A chave muda a cada sucesso: o mascote volta a fazer a festa. */}
       <MascotTile key={pops} size={size} motion={pops > 0 ? 'cheer' : 'idle'} />
-      <span className="truncate text-[1.0625rem] font-bold tracking-tight text-label">{text}</span>
+      <span className="truncate text-base font-bold tracking-tight text-label">{text}</span>
     </span>
   )
 }

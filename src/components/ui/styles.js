@@ -14,9 +14,12 @@ export const focusRing =
 export const inputClass =
   'min-h-11 w-full min-w-0 rounded-control border-0 bg-fill px-3.5 text-label placeholder:text-label-3 focus:ring-2 focus:ring-accent disabled:opacity-50'
 
-export const labelClass = 'mb-1.5 block text-[0.8125rem] font-medium text-label-2'
+// Caixa de marcar: 20 px, na cor de ação. Quem dá o alvo de toque de 44 px é a <label> à volta.
+export const checkboxClass = 'size-5 min-h-0! shrink-0 accent-accent'
 
-export const buttonBase = `min-h-11 rounded-control px-4 text-[0.9375rem] font-semibold transition-opacity duration-150 active:opacity-70 disabled:opacity-50 ${focusRing}`
+export const labelClass = 'mb-1.5 block text-xs font-medium text-label-2'
+
+export const buttonBase = `min-h-11 rounded-control px-4 text-sm font-semibold transition-opacity duration-150 active:opacity-70 disabled:opacity-50 ${focusRing}`
 
 // Ação principal do ecrã ou da folha: uma por contexto.
 export const primaryButton = `${buttonBase} bg-accent-fill text-white`

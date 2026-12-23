@@ -1,138 +1,100 @@
-import { languageInfo, t } from '../i18n'
 import { TriangleAlert, Upload } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import CollapsibleSection from './CollapsibleSection'
+import { useState } from 'react'
 import { useToast } from '../context/toastContext'
-import { applyCategoryRules } from '../lib/categoryRules'
+import { t } from '../i18n'
 import { normalize, suggestCategoryId } from '../lib/categorySuggest'
+import { monthLabel, monthText, today } from '../lib/dates'
 import { createTransactionsBulk, listCategoryRules, listTransactionsInRange } from '../lib/db'
-import { endOfMonth, toIsoDate } from '../lib/dates'
-import { buildImportRows, detectMonthHeader, parseMonthText } from '../lib/importParser'
-import { eur } from '../lib/format'
+import { defaultAccountId } from '../lib/defaultAccount'
 import { errorText } from '../lib/errorText'
+import { eur } from '../lib/format'
+import { importableCategories, startingCategoryId } from '../lib/importCategories'
+import { buildImportRows, detectMonthHeader, parseMonthText, unreadLines } from '../lib/importParser'
+import { createSaveOnce } from '../lib/saveOnce'
+import MonthYearFields from './MonthYearFields'
+import Field from './ui/Field'
+import Group from './ui/Group'
+import PageHeader from './ui/PageHeader'
+import { checkboxClass, inputClass, primaryButton, secondaryButton } from './ui/styles'
 
-// Nomes dos meses no idioma ativo (ex.: "Janeiro" / "January").
-function monthNames() {
-  return Array.from({ length: 12 }, (_, i) => {
-    const s = new Date(2000, i, 1).toLocaleDateString(languageInfo().locale, { month: 'long' })
-    return s.charAt(0).toUpperCase() + s.slice(1)
-  })
+// Primeiro dia do mês (1 a 12) e do mês seguinte, em ISO.
+function monthRange(year, month) {
+  const iso = (y, m) => `${y}-${String(m).padStart(2, '0')}-01`
+  return { from: iso(year, month), to: month === 12 ? iso(year + 1, 1) : iso(year, month + 1) }
 }
 
-export default function ImportSection({ accounts, categories }) {
+// Gestão → Importar histórico: cola-se o texto de um mês ("Dia N -valor€ descrição") e revê-se por nota
+// antes de gravar.
+export default function ImportSection({ accounts, categories: allCategories }) {
   const toast = useToast()
-  const [showSection, setShowSection] = useState(false)
-  const [year, setYear] = useState(new Date().getFullYear())
-  const [month, setMonth] = useState(new Date().getMonth() + 1)
+  const categories = importableCategories(allCategories)
+  const [year, setYear] = useState(() => Number(today().slice(0, 4)))
+  const [month, setMonth] = useState(() => Number(today().slice(5, 7)))
   const [text, setText] = useState('')
-  const [groups, setGroups] = useState(null)
-  const [analyzing, setAnalyzing] = useState(false)
-  const [importing, setImporting] = useState(false)
+  const [groups, setGroups] = useState(null) // por nota: { key, type, note, unnamed, occurrences, ... }
+  const [busy, setBusy] = useState(false)
+  const [saveOnce] = useState(createSaveOnce)
   const [error, setError] = useState('')
   const [monthNotice, setMonthNotice] = useState('')
-
-  const yearOptions = useMemo(() => {
-    const current = new Date().getFullYear()
-    return [current, current - 1, current - 2]
-  }, [])
-
-  const defaultAccountId = accounts.find((a) => a.type === 'cash')?.id ?? accounts[0]?.id ?? ''
-
-  function defaultCategoryFor(type, existingTransactions, rules, note) {
-    const byRule = applyCategoryRules(note, type, rules)
-    if (byRule) return byRule
-    const suggested = suggestCategoryId(note, type, existingTransactions)
-    if (suggested) return suggested
-    const fallbackName = type === 'income' ? 'Outros Ganhos' : 'Outros Gastos'
-    const fallback = categories.find((c) => c.type === type && c.name === fallbackName)
-    return fallback?.id ?? categories.find((c) => c.type === type)?.id ?? ''
-  }
+  const [unread, setUnread] = useState([]) // linhas "Dia N" que não se conseguiram ler
 
   async function handleAnalyze() {
     setError('')
-    setMonthNotice('')
     const parsed = parseMonthText(text)
     if (parsed.length === 0) {
       setError(t('imp.noLines'))
       return
     }
 
-    // O dropdown pode ter voltado ao mês atual sem dar por isso (ex. a app
-    // recarregou entretanto) — o cabeçalho do próprio texto colado ("Maio
-    // 25") é a fonte de verdade sempre que existir, para nunca mais
-    // importar para o mês errado silenciosamente.
-    let effectiveYear = year
-    let effectiveMonth = month
-    const detected = detectMonthHeader(text)
-    if (detected && (detected.year !== year || detected.month !== month)) {
-      effectiveYear = detected.year
-      effectiveMonth = detected.month
-      setYear(detected.year)
-      setMonth(detected.month)
-      setMonthNotice(
-        t('imp.detected', { found: `${monthNames()[detected.month - 1]} ${detected.year}`, was: `${monthNames()[month - 1]} ${year}` }),
-      )
-    } else if (detected) {
-      setMonthNotice(t('imp.confirmed', { found: `${monthNames()[detected.month - 1]} ${detected.year}` }))
-    } else {
-      setMonthNotice(
-        t('imp.noHeader', { month: `${monthNames()[month - 1]} ${year}` }),
-      )
-    }
+    // O cabeçalho do próprio texto ("Maio 25") manda sobre o mês escolhido, para nunca importar para o
+    // mês errado sem se dar por isso.
+    const found = detectMonthHeader(text)
+    const target = found ?? { year, month }
+    const label = (v) => monthText(new Date(v.year, v.month - 1, 1))
+    if (!found) setMonthNotice(t('imp.noHeader', { month: label(target) }))
+    else if (found.year !== year || found.month !== month) setMonthNotice(t('imp.detected', { found: label(found), was: label({ year, month }) }))
+    else setMonthNotice(t('imp.confirmed', { found: label(found) }))
+    setYear(target.year)
+    setMonth(target.month)
+    setUnread(unreadLines(text, target.year, target.month))
 
-    setAnalyzing(true)
+    setBusy(true)
     try {
-      const rows = buildImportRows(parsed, effectiveYear, effectiveMonth)
-      const rangeStart = toIsoDate(new Date(effectiveYear, effectiveMonth - 1, 1))
-      const rangeEnd = toIsoDate(endOfMonth(new Date(effectiveYear, effectiveMonth - 1, 1)))
-      const [existingThisMonth, existingAll, rules] = await Promise.all([
-        listTransactionsInRange({
-          from: rangeStart,
-          to: toIsoDate(new Date(effectiveYear, effectiveMonth, 1)),
-        }),
-        listTransactionsInRange({ from: '2000-01-01', to: rangeEnd }),
-        listCategoryRules(),
-      ])
-
-      const existingKeys = new Set(
-        existingThisMonth.map((t) => `${t.occurred_on}|${Number(t.amount)}|${normalize(t.note || '')}`),
+      const range = monthRange(target.year, target.month)
+      const [history, rules] = await Promise.all([listTransactionsInRange({ from: '2000-01-01', to: range.to }), listCategoryRules()])
+      const existing = new Set(
+        history.filter((tx) => tx.occurred_on >= range.from).map((tx) => `${tx.occurred_on}|${Number(tx.amount)}|${normalize(tx.note || '')}`),
       )
 
-      const byGroup = new Map()
-      for (const row of rows) {
+      const byNote = new Map()
+      for (const row of buildImportRows(parsed, target.year, target.month)) {
         const key = `${row.type}|${normalize(row.note)}`
-        if (!byGroup.has(key)) {
-          byGroup.set(key, {
-            key,
-            type: row.type,
-            note: row.note,
-            occurrences: [],
-          })
-        }
-        byGroup.get(key).occurrences.push(row)
+        if (!byNote.has(key)) byNote.set(key, { key, type: row.type, note: row.note, unnamed: !row.note.trim(), occurrences: [] })
+        byNote.get(key).occurrences.push(row)
       }
-
-      const builtGroups = [...byGroup.values()].map((g) => {
-        const total = g.occurrences.reduce((s, o) => s + o.amount, 0)
-        const duplicateCount = g.occurrences.filter((o) =>
-          existingKeys.has(`${o.occurredOn}|${o.amount}|${normalize(o.note)}`),
-        ).length
-        return {
-          ...g,
-          total,
-          duplicateCount,
-          included: true,
-          categoryId: defaultCategoryFor(g.type, existingAll, rules, g.note),
-          accountId: defaultAccountId,
-        }
-      })
-
-      builtGroups.sort((a, b) => b.occurrences.length - a.occurrences.length)
-      setGroups(builtGroups)
+      const accountId = defaultAccountId(accounts, 'expense')
+      setGroups(
+        [...byNote.values()]
+          .map((g) => ({
+            ...g,
+            total: g.occurrences.reduce((sum, o) => sum + o.amount, 0),
+            duplicateCount: g.occurrences.filter((o) => existing.has(`${o.occurredOn}|${o.amount}|${normalize(o.note)}`)).length,
+            included: true,
+            categoryId: startingCategoryId({
+              categories,
+              rules,
+              type: g.type,
+              note: g.note,
+              suggest: (note, type) => suggestCategoryId(note, type, history),
+            }),
+            accountId,
+          }))
+          .sort((a, b) => b.occurrences.length - a.occurrences.length),
+      )
     } catch (err) {
       setError(errorText(err))
     } finally {
-      setAnalyzing(false)
+      setBusy(false)
     }
   }
 
@@ -146,7 +108,12 @@ export default function ImportSection({ accounts, categories }) {
       setError(t('imp.pickOne'))
       return
     }
-    setImporting(true)
+    // A nota é o nome do registo na lista.
+    if (included.some((g) => !g.note.trim())) {
+      setError(t('imp.noNote'))
+      return
+    }
+    setBusy(true)
     setError('')
     try {
       const rows = included.flatMap((g) =>
@@ -154,184 +121,163 @@ export default function ImportSection({ accounts, categories }) {
           occurredOn: o.occurredOn,
           type: o.type,
           amount: o.amount,
-          note: o.note,
+          note: g.unnamed ? g.note.trim() : o.note,
           categoryId: g.categoryId,
           accountId: g.accountId,
         })),
       )
-      await createTransactionsBulk(rows)
+      await saveOnce(rows, (id) => createTransactionsBulk(rows, id))
       toast.success(t('imp.imported', { n: rows.length }))
       setGroups(null)
       setText('')
     } catch (err) {
-      toast.error(t('imp.failed', { msg: errorText(err) }))
+      setError(t('imp.failed', { msg: errorText(err) }))
     } finally {
-      setImporting(false)
+      setBusy(false)
     }
   }
 
+  const errorLine = error && (
+    <p role="alert" className="px-1 text-sm text-negative">
+      {error}
+    </p>
+  )
+
+  if (!groups) {
+    return (
+      <>
+        <PageHeader title={t('imp.title')} subtitle={t('imp.desc')} />
+        <Group>
+          <div className="space-y-4">
+            <MonthYearFields month={month} year={year} onMonth={setMonth} onYear={setYear} disabled={busy} />
+            <Field id="import-text" label={t('imp.text')}>
+              <textarea
+                id="import-text"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={t('imp.textPh')}
+                rows={8}
+                className={`${inputClass} py-2.5`}
+              />
+            </Field>
+            <button type="button" onClick={handleAnalyze} disabled={busy || !text.trim()} className={`${primaryButton} w-full`}>
+              {busy ? t('imp.analyzing') : t('imp.analyze')}
+            </button>
+          </div>
+        </Group>
+        {errorLine}
+      </>
+    )
+  }
+
+  const selected = groups.filter((g) => g.included).reduce((sum, g) => sum + g.occurrences.length, 0)
   return (
-    <CollapsibleSection
-      title={t('imp.title')}
-      icon={Upload}
-      description={t('imp.desc')}
-      open={showSection}
-      onToggle={() => setShowSection((v) => !v)}
-    >
-      <div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-label-2">{t('rc.month')}</label>
-            <select
-              value={month}
-              onChange={(e) => setMonth(Number(e.target.value))}
-              className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-            >
-              {monthNames().map((name, idx) => (
-                <option key={name} value={idx + 1}>
-                  {name}
-                </option>
+    <>
+      <PageHeader title={t('imp.title')} subtitle={monthLabel(new Date(year, month - 1, 1))} />
+      <div data-unsaved className="space-y-4">
+        <p className="rounded-control bg-warning/10 px-3 py-2.5 text-sm leading-snug text-label">{monthNotice}</p>
+        {unread.length > 0 && (
+          <div className="rounded-control bg-warning/10 px-3 py-2.5 text-sm leading-snug text-label">
+            <p>{t(unread.length === 1 ? 'imp.unread1' : 'imp.unreadN', { n: unread.length })}</p>
+            <ul className="mt-1 text-label-2">
+              {unread.map((line, i) => (
+                <li key={i} className="break-words">
+                  {line}
+                </li>
               ))}
-            </select>
+            </ul>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-label-2">{t('rc.year')}</label>
-            <select
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
-              className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </div>
+        )}
+        <p className="px-1 text-sm leading-snug text-label-2">
+          {t('imp.found', { n: groups.reduce((sum, g) => sum + g.occurrences.length, 0), groups: groups.length })}
+        </p>
+
+        <ul className="space-y-2">
+          {groups.map((g) => (
+            <li key={g.key} className="space-y-2 rounded-group bg-surface p-4">
+              <label className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={g.included}
+                  onChange={(e) => updateGroup(g.key, { included: e.target.checked })}
+                  className={`${checkboxClass} mt-0.5`}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-3 text-base">
+                    <span className="min-w-0 truncate text-label">{g.unnamed ? t('rc.noNote') : g.note}</span>
+                    <span className={`amount shrink-0 font-semibold ${g.type === 'income' ? 'text-positive' : 'text-negative'}`}>{eur(g.total)}</span>
+                  </span>
+                  <span className="block text-xs text-label-2">{t(g.occurrences.length === 1 ? 'imp.times1' : 'imp.timesN', { n: g.occurrences.length })}</span>
+                  {g.duplicateCount > 0 && (
+                    <span className="mt-0.5 flex items-center gap-1 text-xs text-warning">
+                      <TriangleAlert size={14} aria-hidden="true" className="shrink-0" />
+                      {t(g.duplicateCount === 1 ? 'imp.dup1' : 'imp.dupN', { n: g.duplicateCount })}
+                    </span>
+                  )}
+                </span>
+              </label>
+              {g.unnamed && (
+                <input
+                  type="text"
+                  autoComplete="off"
+                  aria-label={t('common.note')}
+                  placeholder={t('imp.notePh')}
+                  value={g.note}
+                  disabled={!g.included}
+                  onChange={(e) => updateGroup(g.key, { note: e.target.value })}
+                  className={inputClass}
+                />
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  aria-label={t('common.category')}
+                  value={g.categoryId}
+                  disabled={!g.included}
+                  onChange={(e) => updateGroup(g.key, { categoryId: e.target.value })}
+                  className={inputClass}
+                >
+                  {categories
+                    .filter((c) => c.type === g.type)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+                <select
+                  aria-label={t('common.account')}
+                  value={g.accountId}
+                  disabled={!g.included}
+                  onChange={(e) => updateGroup(g.key, { accountId: e.target.value })}
+                  className={inputClass}
+                >
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        {errorLine}
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setGroups(null)} disabled={busy} className={secondaryButton}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleImport}
+            disabled={busy || selected === 0}
+            className={`${primaryButton} flex flex-1 items-center justify-center gap-1.5`}
+          >
+            <Upload size={16} aria-hidden="true" />
+            {busy ? t('imp.importing') : t('imp.importN', { n: selected })}
+          </button>
         </div>
       </div>
-
-      <div>
-        <label className="mb-1 block text-xs font-medium text-label-2">{t('imp.text')}</label>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={'Dia 3 -100€ aparelho\nDia 4 -20€ gasóleo\n...'}
-          rows={8}
-          className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-        />
-      </div>
-
-      {error && <p className="text-sm text-negative">{error}</p>}
-
-      {!groups && (
-            <button
-              onClick={handleAnalyze}
-              disabled={analyzing || !text.trim()}
-              className="w-full min-h-11 rounded-control bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-50"
-            >
-              {analyzing ? t('imp.analyzing') : t('imp.analyze')}
-            </button>
-          )}
-
-          {groups && (
-            <div className="space-y-3">
-              {monthNotice && (
-                <p className="rounded-control border border-warning/30 bg-warning/10 p-2 text-xs text-warning">
-                  {monthNotice}
-                </p>
-              )}
-              <p className="text-xs text-label-2">
-                {t('imp.importingInto')} <strong>{monthNames()[month - 1]} {year}</strong> ·{' '}
-                {t('imp.found', { n: groups.reduce((s, g) => s + g.occurrences.length, 0), groups: groups.length })}
-              </p>
-
-              <ul className="space-y-2">
-                {groups.map((g) => {
-                  const categoriesForType = categories.filter((c) => c.type === g.type)
-                  return (
-                    <li
-                      key={g.key}
-                      className="space-y-1.5 rounded-control border border-separator p-2"
-                    >
-                      <label className="flex items-start gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={g.included}
-                          onChange={(e) => updateGroup(g.key, { included: e.target.checked })}
-                          className="mt-0.5"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="font-medium text-label">
-                            {g.note || t('rc.noNote')}
-                          </span>
-                          <span className="text-label-3">
-                            {' '}
-                            · {g.occurrences.length}x ·{' '}
-                            <span className={g.type === 'income' ? 'text-positive' : 'text-negative'}>
-                              {eur(g.total)}
-                            </span>
-                          </span>
-                          {g.duplicateCount > 0 && (
-                            <span className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-warning">
-                              <TriangleAlert size={12} />
-                              {t(g.duplicateCount === 1 ? 'imp.dup1' : 'imp.dupN', { n: g.duplicateCount })}
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                      <div className="grid grid-cols-2 gap-2 pl-6">
-                        <select
-                          value={g.categoryId}
-                          onChange={(e) => updateGroup(g.key, { categoryId: e.target.value })}
-                          disabled={!g.included}
-                          className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-                        >
-                          {categoriesForType.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          value={g.accountId}
-                          onChange={(e) => updateGroup(g.key, { accountId: e.target.value })}
-                          disabled={!g.included}
-                          className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-                        >
-                          {accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-
-              <div className="flex gap-2">
-                <button
-                  onClick={handleImport}
-                  disabled={importing}
-                  className="flex flex-1 items-center justify-center gap-1.5 min-h-11 rounded-control bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-50"
-                >
-                  <Upload size={15} />
-                  {importing
-                    ? t('imp.importing')
-                    : t('imp.importN', { n: groups.filter((g) => g.included).reduce((s, g) => s + g.occurrences.length, 0) })}
-                </button>
-                <button
-                  onClick={() => setGroups(null)}
-                  disabled={importing}
-                  className="min-h-11 rounded-control bg-fill px-4 text-[0.9375rem] font-semibold text-label"
-                >
-                  {t('common.cancel')}
-                </button>
-              </div>
-            </div>
-          )}
-    </CollapsibleSection>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 // Blocos de feedback partilhados: skeletons de carregamento, estados vazios com
 // call-to-action e aviso de erro. A animação respeita prefers-reduced-motion.
 import { X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import MascotTile from './MascotTile'
 import { t } from '../i18n'
 
@@ -62,18 +63,22 @@ export function PageSkeleton() {
   )
 }
 
-export function EmptyState({ title, description, actionLabel, onAction }) {
+// `onAction` = o que faz o botão; ou `actionTo` = página para onde leva.
+export function EmptyState({ title, description, actionLabel, onAction, actionTo }) {
+  const actionClass =
+    'mt-5 inline-flex min-h-11 items-center rounded-control bg-accent-fill px-5 text-sm font-semibold text-white transition-opacity duration-150 active:opacity-70'
   return (
-    <div className="rounded-group bg-fill px-5 py-9 text-center">
+    <div className="rounded-group bg-surface px-5 py-9 text-center">
       <MascotTile size={96} motion="idle" className="mx-auto mb-3" />
-      <p className="text-[1.0625rem] font-semibold tracking-tight text-label">{title}</p>
-      {description && <p className="mx-auto mt-1 max-w-xs text-[0.8125rem] leading-snug text-label-2">{description}</p>}
+      <p className="text-base font-semibold tracking-tight text-label">{title}</p>
+      {description && <p className="mx-auto mt-1 max-w-xs text-xs leading-snug text-label-2">{description}</p>}
+      {actionTo && (
+        <Link to={actionTo} className={actionClass}>
+          {actionLabel}
+        </Link>
+      )}
       {actionLabel && onAction && (
-        <button
-          type="button"
-          onClick={onAction}
-          className="mt-5 min-h-11 rounded-control bg-accent-fill px-5 text-[0.9375rem] font-semibold text-white transition-opacity duration-150 active:opacity-70"
-        >
+        <button type="button" onClick={onAction} className={actionClass}>
           {actionLabel}
         </button>
       )}
@@ -91,18 +96,18 @@ export function Pager({ page, totalPages, onChange }) {
         type="button"
         onClick={() => onChange(page - 1)}
         disabled={page <= 1}
-        className="pressable min-h-11 rounded-control px-3 text-[0.9375rem] font-medium text-accent disabled:text-label-3"
+        className="pressable min-h-11 rounded-control px-3 text-sm font-medium text-accent disabled:text-label-3"
       >
         {t('common.prev')}
       </button>
-      <span className="amount text-[0.8125rem] text-label-2">
+      <span className="amount text-xs text-label-2">
         {t('common.page', { page, total: totalPages })}
       </span>
       <button
         type="button"
         onClick={() => onChange(page + 1)}
         disabled={page >= totalPages}
-        className="pressable min-h-11 rounded-control px-3 text-[0.9375rem] font-medium text-accent disabled:text-label-3"
+        className="pressable min-h-11 rounded-control px-3 text-sm font-medium text-accent disabled:text-label-3"
       >
         {t('common.next')}
       </button>
@@ -115,7 +120,7 @@ export function ErrorNotice({ message, onRetry, onDismiss }) {
   return (
     <div
       role="alert"
-      className="flex items-center justify-between gap-3 rounded-control bg-negative/10 px-4 py-2 text-[0.9375rem] leading-snug text-negative"
+      className="flex items-center justify-between gap-3 rounded-control bg-negative/10 px-4 py-2 text-sm leading-snug text-negative"
     >
       <span>{message}</span>
       <span className="flex shrink-0 gap-2">

@@ -87,7 +87,7 @@ export default function NotificationToggle({ variant = 'icon' }) {
   }
 
   if (!supported) {
-    return variant === 'row' ? <p className="text-[0.9375rem] text-label-2">{t('set.notifUnsupported')}</p> : null
+    return variant === 'row' ? <p className="text-sm text-label-2">{t('set.notifUnsupported')}</p> : null
   }
 
   const title = blocked
@@ -100,13 +100,13 @@ export default function NotificationToggle({ variant = 'icon' }) {
     return (
       <div className="flex min-h-11 items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[1.0625rem] text-label">{t('set.notifPush')}</p>
+          <p className="text-base text-label">{t('set.notifPush')}</p>
           {busy ? (
-            <p className="text-[0.8125rem] text-label-2" aria-live="polite">
+            <p className="text-xs text-label-2" aria-live="polite">
               {t(busy === 'on' ? 'notif.turningOn' : 'notif.turningOff')}
             </p>
           ) : (
-            blocked && <p className="text-[0.8125rem] text-negative">{t('notif.blocked')}</p>
+            blocked && <p className="text-xs text-negative">{t('notif.blocked')}</p>
           )}
         </div>
         <Switch checked={busy ? busy === 'on' : subscribed} disabled={Boolean(busy)} onChange={handleToggle} label={t('set.notifPush')} />

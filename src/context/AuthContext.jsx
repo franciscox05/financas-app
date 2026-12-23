@@ -1,24 +1,45 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { clearAccountsAndCategoriesCache } from '../lib/db'
-import { supabase } from '../lib/supabase'
+import { clearEntryDraft } from '../lib/entryDraft'
+import { unsubscribeFromPush } from '../lib/push'
+import { clearSaved, setSavedOwner } from '../lib/savedState'
+import { storedSession, supabase } from '../lib/supabase'
 
 const AuthContext = createContext(null)
 
+// O que esta conta deixou no aparelho: leituras guardadas, rascunho do Registo e listas em memória.
+function forgetLocalData() {
+  clearAccountsAndCategoriesCache()
+  clearEntryDraft()
+  clearSaved()
+}
+
 export function AuthProvider({ children }) {
-  const [session, setSession] = useState(undefined) // undefined = ainda a carregar
+  // Começa com a sessão guardada, para a app abrir logo; `getSession` confirma-a a seguir.
+  // undefined = ainda a carregar.
+  const [session, setSession] = useState(() => storedSession() ?? undefined)
 
   useEffect(() => {
     supabase.auth
       .getSession()
-      .then(({ data }) => setSession(data.session))
-      .catch(() => setSession(null))
+      .then(({ data, error }) => {
+        // Sem rede para renovar o token fica a sessão guardada: dá para ver a última leitura.
+        if (error?.name !== 'AuthRetryableFetchError') setSession(data.session)
+        else setSession((current) => current ?? null)
+      })
+      .catch(() => setSession((current) => current ?? null))
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (event === 'INITIAL_SESSION') return // já tratado por getSession
+      if (event === 'SIGNED_OUT') forgetLocalData()
       setSession(newSession)
     })
 
     return () => subscription.subscription.unsubscribe()
   }, [])
+
+  // Antes de desenhar as páginas, que leem logo o que ficou guardado deste utilizador.
+  setSavedOwner(session?.user.id)
 
   const value = {
     session,
@@ -31,9 +52,14 @@ export function AuthProvider({ children }) {
         options: { data: { full_name: fullName } },
       }),
     signIn: (email, password) => supabase.auth.signInWithPassword({ email, password }),
-    signOut: () => {
-      clearAccountsAndCategoriesCache()
-      return supabase.auth.signOut()
+    // Só neste aparelho: os outros continuam com a sessão aberta. As notificações desta conta deixam
+    // de chegar aqui (tem de ser antes de sair: depois já não há permissão para apagar a subscrição).
+    signOut: async () => {
+      if (window.Notification?.permission === 'granted') {
+        const giveUp = new Promise((resolve) => setTimeout(resolve, 4000)) // rede fraca: sai na mesma
+        await Promise.race([unsubscribeFromPush().catch(() => {}), giveUp])
+      }
+      return supabase.auth.signOut({ scope: 'local' })
     },
   }
 

@@ -50,7 +50,7 @@ export default function MonthPicker({ value, onChange, disableFuture = false }) 
           type="button"
           onClick={openJump}
           aria-expanded={showJump}
-          className="pressable flex min-h-11 items-center gap-1 rounded-control px-3 text-[1.0625rem] font-semibold tracking-tight text-label"
+          className="pressable flex min-h-11 items-center gap-1 rounded-control px-3 text-base font-semibold tracking-tight text-label"
         >
           {monthLabel(value)}
           <ChevronDown
@@ -102,7 +102,7 @@ export default function MonthPicker({ value, onChange, disableFuture = false }) 
           </select>
           <button
             type="submit"
-            className="min-h-11 rounded-[0.5625rem] bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white"
+            className="min-h-11 rounded-[0.5625rem] bg-accent-fill px-4 text-sm font-semibold text-white"
           >
             {t('mp.go')}
           </button>

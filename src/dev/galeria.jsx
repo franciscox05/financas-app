@@ -45,8 +45,8 @@ function Gallery() {
         />
 
         <section className="px-1">
-          <p className="text-[0.9375rem] text-label-2">Património total</p>
-          <p className="amount display mt-1 text-[2.75rem] leading-none font-bold tracking-tight text-label">
+          <p className="text-sm text-label-2">Património total</p>
+          <p className="amount display mt-1 text-4xl leading-none font-bold tracking-tight text-label">
             <Money value={12480.37} />
           </p>
         </section>
@@ -59,13 +59,13 @@ function Gallery() {
         <Group list inset="3rem" header="Insights">
           <li className="flex items-start gap-3 px-4 py-3">
             <TrendingUp size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-warning" />
-            <p className="text-[0.9375rem] leading-snug text-label">Linha de texto com ícone de aviso.</p>
+            <p className="text-sm leading-snug text-label">Linha de texto com ícone de aviso.</p>
           </li>
         </Group>
 
         <section className="rounded-group bg-surface p-5">
-          <p className="text-[0.8125rem] font-medium text-label-2">Saldo do mês</p>
-          <p className="amount display mt-1 text-[2.5rem] leading-none font-bold tracking-tight text-positive">+915,54 €</p>
+          <p className="text-xs font-medium text-label-2">Saldo do mês</p>
+          <p className="amount display mt-1 text-4xl leading-none font-bold tracking-tight text-positive">+915,54 €</p>
           <div className="mt-5 grid grid-cols-2 gap-4 border-t-[0.5px] border-separator pt-4">
             <p className="text-negative">Gasto −34,46 €</p>
             <p className="text-accent">Ação / ligação</p>
@@ -106,7 +106,7 @@ function Gallery() {
         <MonthCalendar monthDate={month} transactions={TXS} />
 
         <CollapsibleSection title="Secção recolhível" icon={TrendingUp} open={open} onToggle={() => setOpen((v) => !v)}>
-          <p className="text-[0.9375rem] text-label">Conteúdo.</p>
+          <p className="text-sm text-label">Conteúdo.</p>
         </CollapsibleSection>
 
         <ErrorNotice message="Aviso de erro de exemplo." onRetry={() => {}} />

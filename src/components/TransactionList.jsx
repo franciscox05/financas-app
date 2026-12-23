@@ -1,164 +1,41 @@
+import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Pencil, Search, SlidersHorizontal, Split, Undo2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMoneyText } from '../context/privacyContext'
 import { t } from '../i18n'
-import { ArrowRightLeft, ArrowUpDown, ChevronDown, Link2, Pencil, Search, Split, Undo2, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { getRefundTotals, listGroupTransactions, listMovementsPage, supportsManualOrder, supportsTransactionGroups } from '../lib/db'
-import { getDebtStatesForTransactions, getLedgerEntriesForTransactions } from '../lib/friendsDb'
-import { addMonths, monthLabel, monthStart, toIsoDate } from '../lib/dates'
+import { addMonths, monthKey, monthStart, monthText, toIsoDate } from '../lib/dates'
+import { getRefundTotals, listGroupTransactions, listMovementsPage } from '../lib/db'
+import { errorText } from '../lib/errorText'
+import { eur, listDate } from '../lib/format'
+import { listAllEntries, listFriendNames } from '../lib/friendsDb'
 import { entryLabel } from '../lib/ledgerMath'
+import { debtsByTransaction, linkedByTransaction } from '../lib/ledgerViews'
 import { collapseGroups, fromCents, groupSummary, toCents } from '../lib/parts'
+import { readSaved, useSavedState, writeSaved } from '../lib/savedState'
 import { parseSmartQuery } from '../lib/smartSearch'
-import { EmptyState, ErrorNotice, ListSkeleton, Pager } from './Feedback'
-import Money from './Money'
-import MonthPicker from './MonthPicker'
-import TransactionDetailModal from './TransactionDetailModal'
 import DayOrderList from './DayOrderList'
 import DebtChips from './DebtChips'
+import { EmptyState, ErrorNotice, ListSkeleton, Pager } from './Feedback'
+import MonthPicker from './MonthPicker'
+import MovementButton from './MovementButton'
+import TransactionDetailModal from './TransactionDetailModal'
 import Segmented from './ui/Segmented'
-import { eur, ptDate } from '../lib/format'
-import { errorText } from '../lib/errorText'
+import { focusRing } from './ui/styles'
 
 const PAGE_SIZE = 25
+const NO_FILTERS = { query: '', type: 'all', accountId: '', categoryId: '' }
 
-function formatAmount(amount, type) {
-  const sign = type === 'income' ? '+' : '-'
-  return `${sign}${eur(amount)}`
-}
+const signed = (amount, type) => `${type === 'income' ? '+' : '-'}${eur(amount)}`
+const toneOf = (type) => (type === 'income' ? 'text-positive' : 'text-negative')
+const isFiltered = (view) => view.query.trim() !== '' || view.type !== 'all' || view.accountId !== '' || view.categoryId !== ''
+const monthRange = (month) => ({ from: toIsoDate(month), to: toIsoDate(addMonths(month, 1)) })
 
-// Texto extra junto ao nome do amigo na ligação — só para estados que valem a pena
-// destacar; confirmado/cancelado não precisam de aviso (fica só o nome).
-const LINKED_BADGE_TEXT = {
+const dayText = (tx) => listDate(tx.occurred_on, tx.occurred_time)
+
+// Estado da ligação a um amigo que vale a pena dizer; confirmado e cancelado não precisam de aviso.
+const LINK_STATUS = {
   pending: 'linked.pending',
   declined: 'linked.declined',
   cancel_requested: 'linked.cancelRequested',
-}
-
-const rowButtonClass =
-  'flex w-full min-h-14 items-center justify-between gap-3 rounded-control py-2 text-left transition-colors duration-150 ease-out hover:bg-fill active:bg-fill'
-
-// Todas as linhas são só de leitura e clicáveis: abrem o modal de detalhe, que
-// trata de edição/apagar com as regras certas para cada tipo de movimento.
-function TransferRow({ tx, onOpen }) {
-  // "Conta como gasto" (ex. investimentos): mesma transferência, mas lê-se como
-  // um gasto normal — vermelho, categoria em vez da seta de conta a conta.
-  if (tx.counts_as_expense) {
-    return (
-      <li>
-        <button type="button" onClick={() => onOpen(tx)} className={rowButtonClass}>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-label">
-              {tx.note || tx.category_name || t('common.investment')}
-            </p>
-            <p className="flex items-center gap-1 truncate text-xs text-label-2">
-              {ptDate(tx.occurred_on)}
-              {tx.note && ` · ${tx.category_name ?? t('common.noCategory')}`} · {tx.account_name ?? t('common.account')}
-              <ArrowRightLeft size={11} aria-hidden="true" className="shrink-0" />
-              {tx.counter_account_name ?? t('common.account')}
-            </p>
-          </div>
-          <span className="shrink-0 text-sm font-semibold text-negative">
-            <Money>{formatAmount(tx.amount, 'expense')}</Money>
-          </span>
-        </button>
-      </li>
-    )
-  }
-
-  return (
-    <li>
-      <button type="button" onClick={() => onOpen(tx)} className={rowButtonClass}>
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 truncate text-sm font-medium text-label">
-            <ArrowRightLeft size={13} className="shrink-0 text-accent" />
-            {tx.note || t('kind.transfer')}
-          </p>
-          <p className="truncate text-xs text-label-2">
-            {ptDate(tx.occurred_on)} · {tx.account_name ?? t('common.account')} → {tx.counter_account_name ?? t('common.account')}
-          </p>
-        </div>
-        <span className="shrink-0 text-sm font-semibold text-accent">
-          <Money>{eur(tx.amount)}</Money>
-        </span>
-      </button>
-    </li>
-  )
-}
-
-function LedgerMovementRow({ tx, onOpen }) {
-  return (
-    <li>
-      <button type="button" onClick={() => onOpen(tx)} className={rowButtonClass}>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-label">
-            {tx.note || entryLabel(tx.ledger_kind)}
-          </p>
-          <p className="flex items-center gap-1 text-xs text-label-2">
-            {ptDate(tx.occurred_on)}
-            <Link2 size={11} aria-hidden="true" className="shrink-0" />
-            {tx.friend_name}
-            {LINKED_BADGE_TEXT[tx.ledger_status] ? ` · ${t(LINKED_BADGE_TEXT[tx.ledger_status])}` : ''}
-          </p>
-        </div>
-        <span className={`shrink-0 text-sm font-semibold ${tx.type === 'income' ? 'text-positive' : 'text-negative'}`}>
-          <Money>{formatAmount(tx.amount, tx.type)}</Money>
-        </span>
-      </button>
-    </li>
-  )
-}
-
-function TransactionRow({ tx, linkedEntry, debts, group, refundOf, refunded, onOpen }) {
-  const summary = tx.group_id && group?.length > 1 ? groupSummary(group, tx.id) : null
-  return (
-    <li>
-      <button type="button" onClick={() => onOpen(tx)} className={rowButtonClass}>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-label">
-            {tx.note || tx.category_name || t('common.noNote')}
-          </p>
-          <p className="truncate text-xs text-label-2">
-            {ptDate(tx.occurred_on)}
-            {tx.occurred_time && ` ${tx.occurred_time.slice(0, 5)}`}
-            {tx.note && ` · ${tx.category_name ?? t('common.noCategory')}`} · {tx.account_name ?? t('common.noAccount')}
-          </p>
-          {refunded > 0 && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-positive">
-              <Undo2 size={11} aria-hidden="true" />
-              {t('tx.refunded', { value: eur(refunded) })}
-            </p>
-          )}
-          {refundOf && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
-              <Undo2 size={11} aria-hidden="true" />
-              {t('tx.refundRow', { name: refundOf })}
-            </p>
-          )}
-          {summary && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
-              <Split size={11} aria-hidden="true" />
-              {t('parts.rowBadge', { index: summary.index, count: summary.count, total: eur(summary.total) })}
-            </p>
-          )}
-          {openDebts(debts).length > 0 ? (
-            <DebtChips debts={openDebts(debts)} className="mt-0.5" />
-          ) : (
-            linkedEntry && (
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
-                <Link2 size={11} aria-hidden="true" />
-                {linkedEntry.friendName}
-                {LINKED_BADGE_TEXT[linkedEntry.status] ? ` · ${t(LINKED_BADGE_TEXT[linkedEntry.status])}` : ''}
-              </p>
-            )
-          )}
-          {openDebts(debts).length > 0 && LINKED_BADGE_TEXT[linkedEntry?.status] && (
-            <p className="text-xs text-label-2">{t(LINKED_BADGE_TEXT[linkedEntry.status])}</p>
-          )}
-        </div>
-        <span className={`shrink-0 text-sm font-semibold ${tx.type === 'income' ? 'text-positive' : 'text-negative'}`}>
-          <Money>{formatAmount(tx.amount, tx.type)}</Money>
-        </span>
-      </button>
-    </li>
-  )
 }
 
 // Na lista só se avisa o que ainda falta receber ("Avó deve-te 6,20 €"). O que já
@@ -168,10 +45,10 @@ const openDebts = (debts) => (debts ?? []).filter((d) => !d.covers && !d.settled
 
 // Dívidas de todas as partes de um registo dividido, somadas por pessoa, para a
 // linha fechada mostrar "Avó deve-te 6,90 €" sem ser preciso abrir as partes.
-function groupDebts(parts, debtStates) {
+function groupDebts(parts, debts) {
   const byKey = new Map()
   for (const p of parts) {
-    for (const d of debtStates.get(p.id) ?? []) {
+    for (const d of debts.get(p.id) ?? []) {
       const key = `${d.friendId}:${d.kind}`
       const sum = byKey.get(key)
       if (sum) {
@@ -184,519 +61,486 @@ function groupDebts(parts, debtStates) {
   return openDebts([...byKey.values()])
 }
 
-// Registo dividido: uma linha com o total; ao tocar abre as partes por baixo.
-function GroupRow({ row, expanded, onToggle, categories, linkedEntries, debtStates, onOpen, onEdit }) {
-  const catName = (p) => p.category_name ?? categories.find((c) => c.id === p.category_id)?.name
-  const totalCents = row.parts.reduce((s, p) => s + toCents(p.amount), 0)
-  const title = row.title || row.parts.map((p) => p.note || catName(p)).filter(Boolean).join(' + ') || t('common.noNote')
+function RowNote({ Icon, tone = 'text-label-2', children }) {
   return (
-    <li>
-      <button type="button" onClick={onToggle} aria-expanded={expanded} className={rowButtonClass}>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-label">{title}</p>
-          <p className="flex items-center gap-1 truncate text-xs text-label-2">
-            {ptDate(row.occurred_on)}
-            {row.occurred_time && ` ${row.occurred_time.slice(0, 5)}`} · {row.account_name ?? t('common.noAccount')}
-          </p>
-          <DebtChips debts={groupDebts(row.parts, debtStates)} className="mt-0.5" />
-          <p className="mt-0.5 flex items-center gap-1 text-xs text-label-2">
-            <Split size={11} aria-hidden="true" />
-            {t('parts.groupCount', { n: row.parts.length })}
-            <ChevronDown size={12} aria-hidden="true" className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} />
-          </p>
-        </div>
-        <span className={`shrink-0 text-sm font-semibold ${row.type === 'income' ? 'text-positive' : 'text-negative'}`}>
-          <Money>{formatAmount(fromCents(totalCents), row.type)}</Money>
+    <span className={`flex items-center gap-1 text-xs ${tone}`}>
+      <Icon size={12} aria-hidden="true" className="shrink-0" />
+      <span className="truncate">{children}</span>
+    </span>
+  )
+}
+
+function TransferRow({ tx, onOpen }) {
+  const route = `${tx.account_name ?? t('common.account')} → ${tx.counter_account_name ?? t('common.account')}`
+  // "Conta como gasto" (ex. investimentos): lê-se como um gasto normal, com a categoria.
+  if (tx.counts_as_expense) {
+    return (
+      <MovementButton
+        title={tx.note || tx.category_name || t('common.investment')}
+        meta={[dayText(tx), tx.note && (tx.category_name ?? t('common.noCategory')), route]}
+        amount={signed(tx.amount, 'expense')}
+        tone="text-negative"
+        onClick={() => onOpen(tx)}
+      />
+    )
+  }
+  return (
+    <MovementButton title={tx.note || t('kind.transfer')} meta={[dayText(tx)]} amount={eur(tx.amount)} tone="text-accent" onClick={() => onOpen(tx)}>
+      <RowNote Icon={ArrowRightLeft}>{route}</RowNote>
+    </MovementButton>
+  )
+}
+
+function LedgerRow({ tx, onOpen }) {
+  const status = LINK_STATUS[tx.ledger_status]
+  return (
+    <MovementButton
+      title={tx.note || entryLabel({ kind: tx.ledger_kind })}
+      meta={[dayText(tx)]}
+      amount={signed(tx.amount, tx.type)}
+      tone={toneOf(tx.type)}
+      onClick={() => onOpen(tx)}
+    >
+      <RowNote Icon={Link2}>{[tx.friend_name, status && t(status)].filter(Boolean).join(' · ')}</RowNote>
+    </MovementButton>
+  )
+}
+
+function TransactionRow({ tx, linked, debts, group, refundOf, refunded, onOpen }) {
+  const money = useMoneyText()
+  const summary = group?.length > 1 ? groupSummary(group, tx.id) : null
+  const open = openDebts(debts)
+  const status = LINK_STATUS[linked?.status]
+  return (
+    <MovementButton
+      title={tx.note || tx.category_name || t('common.noNote')}
+      meta={[dayText(tx), tx.note && (tx.category_name ?? t('common.noCategory')), tx.account_name ?? t('common.noAccount')]}
+      amount={signed(tx.amount, tx.type)}
+      tone={toneOf(tx.type)}
+      onClick={() => onOpen(tx)}
+    >
+      {refunded > 0 && (
+        <RowNote Icon={Undo2} tone="font-medium text-positive">
+          {t('tx.refunded', { value: money(refunded) })}
+        </RowNote>
+      )}
+      {refundOf && <RowNote Icon={Undo2}>{t('tx.refundRow', { name: refundOf })}</RowNote>}
+      {summary && (
+        <RowNote Icon={Split}>{t('parts.rowBadge', { index: summary.index, count: summary.count, total: money(summary.total) })}</RowNote>
+      )}
+      {open.length > 0 && <DebtChips debts={open} />}
+      {linked && (open.length === 0 || status) && (
+        <RowNote Icon={Link2}>{[open.length === 0 && linked.friendName, status && t(status)].filter(Boolean).join(' · ')}</RowNote>
+      )}
+    </MovementButton>
+  )
+}
+
+// Registo dividido: uma linha com o total; ao tocar abre as partes por baixo.
+function GroupRow({ row, expanded, onToggle, categories, linked, debts, onOpen, onEdit }) {
+  const categoryOf = (p) => p.category_name ?? categories.find((c) => c.id === p.category_id)?.name ?? t('common.noCategory')
+  const total = fromCents(row.parts.reduce((sum, p) => sum + toCents(p.amount), 0))
+  return (
+    <>
+      <MovementButton
+        title={row.title || row.parts.map((p) => p.note || categoryOf(p)).join(' + ')}
+        meta={[dayText(row), row.account_name ?? t('common.noAccount')]}
+        amount={signed(total, row.type)}
+        tone={toneOf(row.type)}
+        expanded={expanded}
+        onClick={onToggle}
+      >
+        <DebtChips debts={groupDebts(row.parts, debts)} />
+        <span className="flex items-center gap-1 text-xs text-label-2">
+          <Split size={12} aria-hidden="true" />
+          {t('parts.groupCount', { n: row.parts.length })}
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={`transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
+          />
         </span>
-      </button>
+      </MovementButton>
       {expanded && (
-        <ul className="mb-2 ml-3 space-y-0.5 border-l-2 border-separator pl-3">
+        <ul className="mb-2 ml-3 border-l-2 border-separator pl-3">
           {row.parts.map((p) => {
-            const linked = linkedEntries.get(p.id)
+            const open = openDebts(debts.get(p.id))
             return (
               <li key={p.id}>
-                <button type="button" onClick={() => onOpen(p)} className={rowButtonClass}>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-label">{p.note || catName(p) || t('common.noNote')}</p>
-                    <p className="truncate text-xs text-label-2">
-                      {p.note && (catName(p) ?? t('common.noCategory'))}
-                      {linked && !openDebts(debtStates.get(p.id)).length && `${p.note ? ' · ' : ''}${linked.friendName}`}
-                    </p>
-                    <DebtChips debts={openDebts(debtStates.get(p.id))} />
-                  </div>
-                  <span className="shrink-0 text-sm text-label-2">
-                    <Money>{formatAmount(p.amount, p.type)}</Money>
-                  </span>
-                </button>
+                <MovementButton
+                  part
+                  title={p.note || categoryOf(p)}
+                  meta={[p.note && categoryOf(p), open.length === 0 && linked.get(p.id)?.friendName]}
+                  amount={signed(p.amount, p.type)}
+                  tone="text-label-2"
+                  onClick={() => onOpen(p)}
+                >
+                  <DebtChips debts={open} />
+                </MovementButton>
               </li>
             )
           })}
           <li>
-            <button type="button" onClick={() => onEdit(row)} className="flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-accent">
-              <Pencil size={14} aria-hidden="true" /> {t('parts.editEntry')}
+            <button
+              type="button"
+              onClick={() => onEdit(row)}
+              className={`flex min-h-11 items-center gap-1.5 rounded-control px-1 text-sm font-semibold text-accent ${focusRing}`}
+            >
+              <Pencil size={15} aria-hidden="true" /> {t('parts.editEntry')}
             </button>
           </li>
         </ul>
       )}
-    </li>
+    </>
   )
 }
 
-const TYPE_OPTIONS = [
+const TYPES = [
   { value: 'all', labelKey: 'list.all' },
   { value: 'expense', labelKey: 'list.expenses' },
   { value: 'income', labelKey: 'list.incomes' },
 ]
+const SEARCH_DELAY_MS = 300
 
-const fieldClass =
-  'w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent text-sm'
+// Pesquisa enquanto se escreve, em todo o histórico, e um botão que abre os filtros.
+function SearchBar({ view, onChange, categories, accounts }) {
+  const [text, setText] = useState(view.query)
+  const [applied, setApplied] = useState(view.query)
+  const [showFilters, setShowFilters] = useState(false)
+  if (view.query !== applied) {
+    // Mudou por fora ("Limpar filtros"): o campo acompanha.
+    setApplied(view.query)
+    if (view.query.trim() !== text.trim()) setText(view.query)
+  }
 
-function TransactionFilters({ filters, onChange, categories, accounts }) {
-  const categoryOptions =
-    filters.type === 'all' ? categories : categories.filter((c) => c.type === filters.type)
+  useEffect(() => {
+    if (text === view.query) return undefined
+    const timer = setTimeout(() => onChange({ query: text }), SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [text, view.query, onChange])
+
+  const activeFilters = [view.type !== 'all', view.accountId, view.categoryId].filter(Boolean).length
+  const options = view.type === 'all' ? categories : categories.filter((c) => c.type === view.type)
 
   function setType(type) {
-    const stillValid =
-      type === 'all' ||
-      !filters.categoryId ||
-      categories.find((c) => c.id === filters.categoryId)?.type === type
-    onChange({ ...filters, type, categoryId: stillValid ? filters.categoryId : '' })
+    const keep = type === 'all' || categories.find((c) => c.id === view.categoryId)?.type === type
+    onChange({ type, categoryId: keep ? view.categoryId : '' })
   }
 
-  // O texto só vira pesquisa ao carregar Enter (ou ao limpar) — pesquisar a cada
-  // pausa recarregava a lista e fazia a página saltar enquanto se escrevia.
-  const [draft, setDraft] = useState(filters.query)
-  useEffect(() => {
-    setDraft(filters.query)
-  }, [filters.query])
-
-  function submitSearch(e) {
-    e.preventDefault()
-    onChange({ ...filters, query: draft })
-  }
+  const selectClass = 'min-h-11 w-full min-w-0 rounded-control border-0 bg-fill px-3 text-base text-label focus:ring-2 focus:ring-accent'
 
   return (
     <div className="space-y-2.5">
-      <form onSubmit={submitSearch} className="relative">
-        <Search
-          size={17}
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-label-2"
-        />
-        <input
-          type="search"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            // Apagar tudo (inclui o "x" nativo do type=search) repõe a lista de imediato.
-            if (e.target.value === '' && filters.query !== '') onChange({ ...filters, query: '' })
-          }}
-          enterKeyHint="search"
-          placeholder={t('list.search')}
-          aria-label={t('list.searchAria')}
-          className={`w-full rounded-control border-0 bg-fill py-2 pl-9 text-label placeholder:text-label-2 focus:ring-2 focus:ring-accent ${draft ? 'pr-11' : 'pr-3'}`}
-        />
-        {draft && (
-          <button
-            type="button"
-            onClick={() => {
-              setDraft('')
-              onChange({ ...filters, query: '' })
-            }}
-            aria-label={t('list.clearSearch')}
-            className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-label-2"
-          >
-            <X size={15} aria-hidden="true" />
-          </button>
-        )}
+      <form
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onChange({ query: text })
+          e.currentTarget.querySelector('input').blur() // fecha o teclado para se ver a lista
+        }}
+        className="flex gap-2"
+      >
+        <div className="relative min-w-0 flex-1">
+          <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-label-2" />
+          <input
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('list.search')}
+            aria-label={t('list.search')}
+            className={`min-h-11 w-full rounded-control border-0 bg-fill py-2 pl-9 text-base text-label placeholder:text-label-2 focus:ring-2 focus:ring-accent ${text ? 'pr-11' : 'pr-3'}`}
+          />
+          {text && (
+            <button
+              type="button"
+              onClick={() => {
+                setText('')
+                onChange({ query: '' })
+              }}
+              aria-label={t('list.clearSearch')}
+              className={`absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-label-2 ${focusRing}`}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowFilters(!showFilters)}
+          aria-expanded={showFilters}
+          aria-label={activeFilters > 0 ? t('list.filtersOn', { n: activeFilters }) : t('list.filters')}
+          className={`flex size-11 shrink-0 items-center justify-center rounded-control ${activeFilters > 0 ? 'bg-accent-fill text-white' : 'bg-fill text-label'} ${focusRing}`}
+        >
+          <SlidersHorizontal size={19} aria-hidden="true" />
+        </button>
       </form>
 
-      <Segmented label={t('list.filterType')} options={TYPE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))} value={filters.type} onChange={setType} />
-
-      <div className="grid grid-cols-2 gap-2.5">
-        <select
-          value={filters.accountId}
-          onChange={(e) => onChange({ ...filters, accountId: e.target.value })}
-          aria-label={t('list.filterAccount')}
-          className={fieldClass}
-        >
-          <option value="">{t('list.allAccounts')}</option>
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={filters.categoryId}
-          onChange={(e) => onChange({ ...filters, categoryId: e.target.value })}
-          aria-label={t('list.filterCategory')}
-          className={fieldClass}
-        >
-          <option value="">{t('list.allCategories')}</option>
-          {categoryOptions.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {showFilters && (
+        <>
+          <Segmented label={t('list.filterType')} options={TYPES.map((o) => ({ value: o.value, label: t(o.labelKey) }))} value={view.type} onChange={setType} />
+          <select value={view.accountId} onChange={(e) => onChange({ accountId: e.target.value })} aria-label={t('list.filterAccount')} className={selectClass}>
+            <option value="">{t('list.allAccounts')}</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <select value={view.categoryId} onChange={(e) => onChange({ categoryId: e.target.value })} aria-label={t('list.filterCategory')} className={selectClass}>
+            <option value="">{t('list.allCategories')}</option>
+            {options.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
     </div>
   )
 }
 
-const EMPTY_FILTERS = { query: '', type: 'all', accountId: '', categoryId: '' }
+async function readPage({ query, type, accountId, categoryId, month, page }) {
+  const { rows, totalCount } = await listMovementsPage({
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+    type,
+    accountId,
+    categoryId,
+    month: monthRange(month),
+    search: query.trim() ? parseSmartQuery(query) : null,
+  })
+  const transactions = rows.filter((r) => r.source === 'transaction')
+  const [parts, refunds] = await Promise.all([
+    listGroupTransactions(transactions.map((r) => r.group_id)),
+    getRefundTotals(transactions.map((r) => r.id)),
+  ])
+  return { rows, totalCount, parts, refunds: [...refunds] }
+}
 
+// Movimentos do mês (ou de todo o histórico, ao pesquisar). `refreshToken` muda quando o Registo grava
+// alguma coisa; `onRowChanged` avisa-o do que mudou aqui.
 export default function TransactionList({ categories, accounts, refreshToken, onAddFirst, onRowChanged }) {
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
-  const [selectedMonth, setSelectedMonth] = useState(() => monthStart(new Date()))
-  const [rows, setRows] = useState([])
-  const [totalCount, setTotalCount] = useState(0)
-  const [page, setPage] = useState(1)
+  // Filtros, mês e página no mesmo estado: mudar um filtro volta à primeira página num só pedido.
+  const [view, setView] = useState(() => ({ ...NO_FILTERS, month: monthStart(new Date()), page: 1 }))
+  // { rows, totalCount, parts, refunds }. Abre com a primeira página do mês guardada da última vez.
+  const [data, setData] = useState(() => {
+    const saved = readSaved('movements')
+    return saved?.month === monthKey(new Date()) ? saved : null
+  })
+  const [friends, setFriends] = useSavedState('friendEntries') // { entries, names }
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  // Um só modal de cada vez: abrir outro fecha o anterior (é só trocar o tx).
-  const [modalTx, setModalTx] = useState(null)
+  const [pageError, setPageError] = useState('')
+  const [friendsError, setFriendsError] = useState('')
+  const [reload, setReload] = useState(0)
+  const [openTx, setOpenTx] = useState(null)
   // Abrir o registo dividido direto no editor (nome + partes), sem passar por uma parte.
   const [editingGroup, setEditingGroup] = useState(false)
-  // {transactionId: entry} para a página atual — um só pedido por página, não um por linha.
-  const [linkedEntries, setLinkedEntries] = useState(new Map())
-  const [debtStates, setDebtStates] = useState(new Map())
-  const [refundTotals, setRefundTotals] = useState(new Map())
-  // Modo "Ordenar" (arrastar dentro do dia). Só aparece se a base de dados já
-  // tiver a coluna da ordem manual (migração 20261201000000).
-  const [ordering, setOrdering] = useState(false)
-  const [canOrder, setCanOrder] = useState(false)
-  const [orderToken, setOrderToken] = useState(0)
-  // "Dividir em partes" (migração 20261202000000) e as partes de cada grupo
-  // visível na página: {group_id: [transações]}.
-  const [canSplit, setCanSplit] = useState(false)
-  const [groups, setGroups] = useState(new Map())
-  const [expandedGroups, setExpandedGroups] = useState(new Set())
+  const [ordering, setOrdering] = useState(false) // arrastar dentro do dia
+  const [expanded, setExpanded] = useState(() => new Set())
+
+  const change = useCallback((patch) => setView((v) => ({ ...v, page: 1, ...patch })), [])
 
   useEffect(() => {
     let cancelled = false
-    supportsTransactionGroups()
-      .then((ok) => {
-        if (!cancelled) setCanSplit(ok)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    const ids = [...new Set(rows.map((r) => r.group_id).filter(Boolean))]
-    if (ids.length === 0) {
-      setGroups(new Map())
-      return
-    }
-    let cancelled = false
-    listGroupTransactions(ids)
-      .then((list) => {
+    setLoading(true)
+    readPage(view)
+      .then((next) => {
         if (cancelled) return
-        const map = new Map()
-        for (const tx of list) map.set(tx.group_id, [...(map.get(tx.group_id) ?? []), tx])
-        setGroups(map)
+        setData(next)
+        setPageError('')
+        if (!isFiltered(view) && view.page === 1 && monthKey(view.month) === monthKey(new Date())) {
+          writeSaved('movements', { ...next, month: monthKey(view.month) })
+        }
       })
-      .catch(() => {
-        if (!cancelled) setGroups(new Map())
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [rows])
-
-  useEffect(() => {
-    let cancelled = false
-    supportsManualOrder()
-      .then((ok) => {
-        if (!cancelled) setCanOrder(ok)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const parsedSmart = useMemo(() => parseSmartQuery(filters.query), [filters.query])
-
-  // Por omissão a lista fica presa ao mês selecionado (como o resto da app),
-  // em vez de mostrar tudo desde sempre. Uma pesquisa com data explícita (ex.
-  // "maio 2025") é mais específica, por isso tem prioridade sobre o mês.
-  const smart = useMemo(() => {
-    if (parsedSmart.dateFrom || parsedSmart.dateTo) return parsedSmart
-    return {
-      ...parsedSmart,
-      dateFrom: toIsoDate(selectedMonth),
-      dateTo: toIsoDate(addMonths(selectedMonth, 1)),
-    }
-  }, [parsedSmart, selectedMonth])
-
-  // Ligações a amigos da página atual, visíveis sempre (não só ao editar/apagar) — só
-  // para transações reais ligadas (os próprios movimentos "ledger" já se mostram a si
-  // mesmos, não precisam de ir buscar mais nada).
-  useEffect(() => {
-    const groupIds = [...groups.values()].flat().map((g) => g.id)
-    const ids = [...new Set([...rows.filter((r) => r.source === 'transaction').map((r) => r.id), ...groupIds])]
-    if (ids.length === 0) {
-      setLinkedEntries(new Map())
-      setDebtStates(new Map())
-      setRefundTotals(new Map())
-      return
-    }
-    let cancelled = false
-    getRefundTotals(ids)
-      .then((map) => {
-        if (!cancelled) setRefundTotals(map)
-      })
-      .catch(() => {
-        if (!cancelled) setRefundTotals(new Map())
-      })
-    getDebtStatesForTransactions(ids)
-      .then((map) => {
-        if (!cancelled) setDebtStates(map)
-      })
-      .catch(() => {
-        if (!cancelled) setDebtStates(new Map())
-      })
-    getLedgerEntriesForTransactions(ids)
-      .then((map) => {
-        if (!cancelled) setLinkedEntries(map)
-      })
-      .catch(() => {
-        if (!cancelled) setLinkedEntries(new Map())
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [rows, groups])
-
-  async function loadPage(offset) {
-    const { rows: pageRows, totalCount: count } = await listMovementsPage({
-      limit: PAGE_SIZE,
-      offset,
-      type: filters.type,
-      accountId: filters.accountId,
-      categoryId: filters.categoryId,
-      smart,
-    })
-    return { pageRows, count }
-  }
-
-  // Mudar filtros, mês ou pesquisa volta sempre à primeira página e fecha o modal aberto.
-  useEffect(() => {
-    setPage(1)
-    setModalTx(null)
-  }, [filters.type, filters.accountId, filters.categoryId, filters.query, selectedMonth, refreshToken])
-
-  useEffect(() => {
-    let cancelled = false
-    async function run() {
-      setLoading(true)
-      setError('')
-      try {
-        const { pageRows, count } = await loadPage((page - 1) * PAGE_SIZE)
+      .catch((err) => {
         if (cancelled) return
-        setRows(pageRows)
-        setTotalCount(count)
-      } catch (err) {
-        if (!cancelled) setError(errorText(err))
-      } finally {
+        // A página deixou de existir (apagou-se a última linha dela): vai para a anterior.
+        if (err?.code === 'PGRST103' && view.page > 1) setView((v) => ({ ...v, page: v.page - 1 }))
+        else setPageError(errorText(err))
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false)
-      }
-    }
-    run()
+      })
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.type, filters.accountId, filters.categoryId, filters.query, selectedMonth, refreshToken, page, orderToken])
+  }, [view, refreshToken, reload])
 
-  function handleUpdated(updatedTx) {
-    setRows((prev) => prev.map((r) => (r.id === updatedTx.id ? updatedTx : r)))
-    onRowChanged?.()
-  }
-
-  function handleDeleted(id) {
-    setRows((prev) => prev.filter((r) => r.id !== id))
-    setTotalCount((prev) => Math.max(0, prev - 1))
-    onRowChanged?.()
-  }
-
-  // Após "Desfazer" recriar a transação (com novo id), a forma mais simples e
-  // correta de a voltar a mostrar é recarregar a primeira página — evita ter
-  // de adivinhar a posição de ordenação certa entre as linhas já carregadas.
-  async function handleRestored() {
-    try {
-      const { pageRows, count } = await loadPage(0)
-      setPage(1)
-      setRows(pageRows)
-      setTotalCount(count)
-    } catch (err) {
-      setError(errorText(err))
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([listAllEntries(), listFriendNames()])
+      .then(([entries, names]) => {
+        if (cancelled) return
+        setFriends({ entries, names: [...names] })
+        setFriendsError('')
+      })
+      .catch((err) => !cancelled && setFriendsError(errorText(err)))
+    return () => {
+      cancelled = true
     }
+  }, [refreshToken, reload, setFriends])
+
+  const refreshList = () => setReload((n) => n + 1)
+  function handleChanged() {
+    refreshList()
     onRowChanged?.()
   }
 
-  const hasActiveFilters =
-    filters.query.trim() !== '' || filters.type !== 'all' || filters.accountId !== '' || filters.categoryId !== ''
+  const rows = useMemo(() => data?.rows ?? [], [data])
+  const groups = useMemo(() => {
+    const map = new Map()
+    for (const tx of data?.parts ?? []) map.set(tx.group_id, [...(map.get(tx.group_id) ?? []), tx])
+    return map
+  }, [data])
+  const refunds = useMemo(() => new Map(data?.refunds), [data])
+  const { linked, debts } = useMemo(() => {
+    const names = new Map(friends?.names)
+    return { linked: linkedByTransaction(friends?.entries, names), debts: debtsByTransaction(friends?.entries ?? [], names) }
+  }, [friends])
 
+  const searching = view.query.trim() !== ''
+  const filtered = isFiltered(view)
   // Com pesquisa ou filtro de categoria só aparecem algumas partes: mostram-se
   // soltas, senão o total da linha não bateria com o que se filtrou.
-  const collapse = filters.query.trim() === '' && filters.categoryId === ''
-  const displayRows = useMemo(() => (collapse ? collapseGroups(rows, groups) : rows), [collapse, rows, groups])
+  const displayRows = useMemo(
+    () => (searching || view.categoryId ? rows : collapseGroups(rows, groups)),
+    [searching, view.categoryId, rows, groups],
+  )
 
   function toggleGroup(id) {
-    setExpandedGroups((prev) => {
+    setExpanded((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      if (!next.delete(id)) next.add(id)
       return next
     })
+  }
+
+  function open(tx, asGroup = false) {
+    setEditingGroup(asGroup)
+    setOpenTx(tx)
   }
 
   if (ordering) {
     return (
       <div className="space-y-3">
-        <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
+        <MonthPicker value={view.month} onChange={(month) => change({ month })} />
         <DayOrderList
-          dateFrom={toIsoDate(selectedMonth)}
-          dateTo={toIsoDate(addMonths(selectedMonth, 1))}
+          month={monthRange(view.month)}
           onDone={(changed) => {
             setOrdering(false)
-            if (changed) setOrderToken((n) => n + 1)
+            if (changed) refreshList()
           }}
         />
       </div>
     )
   }
 
+  const error = pageError || friendsError
+  const ready = data && friends
+  const count = data?.totalCount ?? 0
+
   return (
     <div className="space-y-3">
-      <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
+      <SearchBar view={view} onChange={change} categories={categories} accounts={accounts} />
 
-      <TransactionFilters
-        filters={filters}
-        onChange={setFilters}
-        categories={categories}
-        accounts={accounts}
-      />
+      {!searching && <MonthPicker value={view.month} onChange={(month) => change({ month })} />}
 
-      <div className="flex min-h-6 items-center justify-between text-[0.8125rem] text-label-2" aria-live="polite">
-        <span className="amount">{t(totalCount === 1 ? 'list.count1' : 'list.countN', { n: totalCount })}</span>
-        {hasActiveFilters ? (
-          <button
-            type="button"
-            onClick={() => setFilters(EMPTY_FILTERS)}
-            className="-my-2 min-h-11 px-1 font-medium text-accent"
-          >
-            {t('list.clearFilters')}
-          </button>
-        ) : (
-          canOrder &&
-          totalCount > 1 && (
-            <button
-              type="button"
-              onClick={() => {
-                setModalTx(null)
-                setOrdering(true)
-              }}
-              className="-my-2 flex min-h-11 items-center gap-1 px-1 font-medium text-accent"
-            >
-              <ArrowUpDown size={15} aria-hidden="true" /> {t('order.button')}
+      <ErrorNotice message={error} onRetry={refreshList} />
+
+      {/* Sem resultados, o aviso em baixo já o diz e já tem o botão: aqui fica só para o leitor de ecrã. */}
+      {ready && (
+        <div className={count === 0 ? 'sr-only' : 'flex min-h-6 items-center justify-between text-xs text-label-2'}>
+          <span className="amount" role="status">
+            {t(searching ? (count === 1 ? 'list.found1' : 'list.foundN') : count === 1 ? 'list.count1' : 'list.countN', { n: count })}
+          </span>
+          {count > 0 && filtered ? (
+            <button type="button" onClick={() => change(NO_FILTERS)} className={`-my-2 min-h-11 rounded-control px-1 font-medium text-accent ${focusRing}`}>
+              {t('list.clearFilters')}
             </button>
+          ) : (
+            count > 1 && (
+              <button
+                type="button"
+                onClick={() => setOrdering(true)}
+                className={`-my-2 flex min-h-11 items-center gap-1 rounded-control px-1 font-medium text-accent ${focusRing}`}
+              >
+                <ArrowUpDown size={15} aria-hidden="true" /> {t('order.button')}
+              </button>
+            )
+          )}
+        </div>
+      )}
+
+      {/* Ao pesquisar, a lista ocupa pelo menos o ecrã: com poucos resultados a página encolhia e o
+          campo fugia do sítio enquanto se escrevia. */}
+      <div className={searching ? 'min-h-dvh' : ''}>
+        {!ready ? (
+          !error && <ListSkeleton rows={5} />
+        ) : rows.length === 0 ? (
+          !loading && (
+            <EmptyState
+              title={filtered ? t('list.noMatch') : t('list.emptyMonth', { month: monthText(view.month) })}
+              description={t(filtered ? 'list.searchHelp' : 'list.emptyHelp')}
+              actionLabel={t(filtered ? 'list.clearFilters' : 'list.addFirst')}
+              onAction={filtered ? () => change(NO_FILTERS) : onAddFirst}
+            />
           )
+        ) : (
+          <>
+            <ul className={`divide-y divide-separator transition-opacity duration-150 ${loading ? 'opacity-60' : ''}`}>
+              {displayRows.map((tx) => (
+                <li key={`${tx.source}:${tx.id}`}>
+                  {tx.source === 'group' ? (
+                    <GroupRow
+                      row={tx}
+                      expanded={expanded.has(tx.group_id)}
+                      onToggle={() => toggleGroup(tx.group_id)}
+                      categories={categories}
+                      linked={linked}
+                      debts={debts}
+                      onOpen={open}
+                      onEdit={(g) => open(g.parts[0], true)}
+                    />
+                  ) : tx.source === 'transfer' ? (
+                    <TransferRow tx={tx} onOpen={open} />
+                  ) : tx.source === 'ledger' ? (
+                    <LedgerRow tx={tx} onOpen={open} />
+                  ) : (
+                    <TransactionRow
+                      tx={tx}
+                      linked={linked.get(tx.id)}
+                      debts={debts.get(tx.id)}
+                      refunded={refunds.get(tx.id)}
+                      refundOf={tx.refund_category_id && categories.find((c) => c.id === tx.refund_category_id)?.name}
+                      group={tx.group_id && groups.get(tx.group_id)}
+                      onOpen={open}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Pager page={view.page} totalPages={Math.ceil(count / PAGE_SIZE)} onChange={(page) => change({ page })} />
+          </>
         )}
       </div>
 
-      {/* Skeleton só no primeiro carregamento: a trocar a lista por 5 linhas a cada
-          recarga a página encolhia e o scroll saltava. */}
-      {loading && rows.length === 0 ? (
-        <ListSkeleton rows={5} />
-      ) : error ? (
-        <ErrorNotice message={error} />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title={hasActiveFilters ? t('list.noMatch') : t('list.emptyMonth', { month: monthLabel(selectedMonth) })}
-          description={
-            hasActiveFilters
-              ? t('list.searchHelp')
-              : t('list.emptyHelp')
-          }
-          actionLabel={hasActiveFilters ? t('list.clearFilters') : t('list.addFirst')}
-          onAction={hasActiveFilters ? () => setFilters(EMPTY_FILTERS) : onAddFirst}
-        />
-      ) : (
-        <>
-          <ul
-            className={`divide-y divide-separator transition-opacity duration-150 ${
-              loading ? 'opacity-60' : ''
-            }`}
-          >
-            {displayRows.map((tx) =>
-              tx.source === 'group' ? (
-                <GroupRow
-                  key={tx.id}
-                  row={tx}
-                  expanded={expandedGroups.has(tx.group_id)}
-                  onToggle={() => toggleGroup(tx.group_id)}
-                  categories={categories}
-                  linkedEntries={linkedEntries}
-                  debtStates={debtStates}
-                  onOpen={(p) => {
-                    setEditingGroup(false)
-                    setModalTx(p)
-                  }}
-                  onEdit={(g) => {
-                    setEditingGroup(true)
-                    setModalTx(g.parts[0])
-                  }}
-                />
-              ) : tx.source === 'transfer' ? (
-                <TransferRow key={tx.id} tx={tx} onOpen={setModalTx} />
-              ) : tx.source === 'ledger' ? (
-                <LedgerMovementRow key={tx.id} tx={tx} onOpen={setModalTx} />
-              ) : (
-                <TransactionRow
-                  key={tx.id}
-                  tx={tx}
-                  linkedEntry={linkedEntries.get(tx.id)}
-                  debts={debtStates.get(tx.id)}
-                  refunded={refundTotals.get(tx.id)}
-                  refundOf={tx.refund_category_id ? categories.find((c) => c.id === tx.refund_category_id)?.name : undefined}
-                  group={tx.group_id ? groups.get(tx.group_id) : undefined}
-                  onOpen={setModalTx}
-                />
-              ),
-            )}
-          </ul>
-          <Pager page={page} totalPages={Math.ceil(totalCount / PAGE_SIZE)} onChange={setPage} />
-        </>
-      )}
-
       <TransactionDetailModal
-        tx={modalTx}
+        tx={openTx}
         categories={categories}
         accounts={accounts}
-        linkedEntry={modalTx ? linkedEntries.get(modalTx.id) : undefined}
-        debts={modalTx ? debtStates.get(modalTx.id) : undefined}
-        group={modalTx?.group_id ? groups.get(modalTx.group_id) : undefined}
-        canSplit={canSplit}
+        linkedEntry={openTx ? linked.get(openTx.id) : undefined}
+        debts={openTx ? debts.get(openTx.id) : undefined}
+        group={openTx?.group_id ? groups.get(openTx.group_id) : undefined}
         startSplitting={editingGroup}
-        onPartsSaved={() => {
-          setOrderToken((n) => n + 1)
-          onRowChanged?.()
-        }}
         onClose={() => {
-          setModalTx(null)
+          setOpenTx(null)
           setEditingGroup(false)
         }}
-        onUpdated={handleUpdated}
-        onDeleted={handleDeleted}
-        onRestored={handleRestored}
-        onRowChanged={onRowChanged}
+        onChanged={handleChanged}
       />
     </div>
   )

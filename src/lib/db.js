@@ -1,11 +1,14 @@
 import { t } from '../i18n/index.js'
 import { supabase } from './supabase'
 
-// Id do utilizador autenticado, para as tabelas que guardam user_id/owner_id.
+// Id do utilizador autenticado, para as tabelas que guardam user_id/owner_id. Vem da sessão guardada
+// neste aparelho (`getUser()` ia ao servidor antes de cada gravação); quem decide o que cada pessoa
+// pode ler e gravar é a base de dados (RLS), com o token do pedido.
 export async function getCurrentUserId() {
-  const { data, error } = await supabase.auth.getUser()
+  const { data, error } = await supabase.auth.getSession()
   if (error) throw error
-  return data.user.id
+  if (!data.session) throw new Error(t('err.noSession'))
+  return data.session.user.id
 }
 
 // Contas e categorias mudam raramente mas são lidas em quase todas as páginas (Dashboard,
@@ -45,88 +48,39 @@ export function invalidateAccountsCache() {
   accountsCache = null
 }
 
-export async function listTransactions({ limit = 50 } = {}) {
+// Registos mais recentes, só com o que as sugestões do formulário e a escolha da compra de um
+// reembolso precisam.
+const HISTORY_ROWS = 300
+export async function listEntryHistory() {
   const { data, error } = await supabase
     .from('transactions')
-    .select('*, accounts(name), categories!transactions_category_id_fkey(name)')
+    .select('id, type, amount, note, category_id, occurred_on')
     .order('occurred_on', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(limit)
+    .limit(HISTORY_ROWS)
   if (error) throw error
   return data
 }
 
-// Paginação + filtros aplicados no servidor (não em memória), para a
-// pesquisa/paginação funcionar sobre todo o histórico, não só sobre um
-// bocado já carregado. `smart` vem de lib/smartSearch.js.
-export async function listTransactionsPage({
-  limit,
-  offset,
-  type,
-  accountId,
-  categoryId,
-  smart,
-}) {
-  let q = supabase
-    .from('transactions')
-    .select('*, accounts(name), categories!transactions_category_id_fkey(name)', { count: 'exact' })
+const MOVEMENT_COLUMNS =
+  'id, source, type, amount, account_id, account_name, counter_account_id, counter_account_name, category_id, category_name, counts_as_expense, note, occurred_on, occurred_time, created_at, friend_id, friend_name, ledger_status, ledger_kind, group_id, refund_category_id, refund_of_transaction_id'
 
-  if (type && type !== 'all') q = q.eq('type', type)
-  if (accountId) q = q.eq('account_id', accountId)
-  if (categoryId) q = q.eq('category_id', categoryId)
-
-  if (smart?.dateFrom) q = q.gte('occurred_on', smart.dateFrom)
-  if (smart?.dateTo) q = q.lt('occurred_on', smart.dateTo)
-
-  if (smart?.amountOp === '>') q = q.gt('amount', smart.amountValue)
-  else if (smart?.amountOp === '>=') q = q.gte('amount', smart.amountValue)
-  else if (smart?.amountOp === '<') q = q.lt('amount', smart.amountValue)
-  else if (smart?.amountOp === '<=') q = q.lte('amount', smart.amountValue)
-  else if (smart?.amountOp === '=') q = q.eq('amount', smart.amountValue)
-
-  for (const term of smart?.textTerms ?? []) {
-    q = q.ilike('note', `%${term}%`)
-  }
-
-  // O `id` é o desempate final e tem de estar aqui: um insert em bloco (o
-  // importador de CSV, via createTransactionsBulk) dá o MESMO created_at a
-  // todas as linhas, e com (occurred_on, created_at) empatados a ordem entre
-  // páginas não é determinada — uma linha podia aparecer duas vezes ou nunca.
-  q = q
-    .order('occurred_on', { ascending: false })
-    .order('created_at', { ascending: false })
-    .order('id')
-    .range(offset, offset + limit - 1)
-
-  const { data, error, count } = await q
-  if (error) throw error
-  return { rows: data, totalCount: count }
-}
-
-// Como listTransactionsPage, mas sobre a view `movements` (transações +
-// transferências entre contas), para a lista de "Transações recentes" do
-// Registo mostrar tudo o que mexeu nas contas num só sítio — a transferência
-// continua a não contar como Gasto/Ganho (o Balanço/Dashboard lê sempre de
-// `transactions` diretamente, nunca desta view).
-export async function listMovementsPage({ limit, offset, type, accountId, categoryId, smart }) {
-  let q = supabase.from('movements').select('*', { count: 'exact' })
+// Uma página da lista do Registo, da vista `movements` (transações, transferências e movimentos de
+// amigos sem conta). Filtros e pesquisa são aplicados no servidor, sobre todo o histórico. `month` =
+// { from, to } (datas ISO); `search` vem de lib/smartSearch.js e, se existir, manda no período.
+export async function listMovementsPage({ limit, offset = 0, type, accountId, categoryId, month, search }) {
+  let q = supabase.from('movements').select(MOVEMENT_COLUMNS, { count: 'exact' })
 
   if (type && type !== 'all') q = q.eq('type', type)
   if (accountId) q = q.or(`account_id.eq.${accountId},counter_account_id.eq.${accountId}`)
   if (categoryId) q = q.eq('category_id', categoryId)
 
-  if (smart?.dateFrom) q = q.gte('occurred_on', smart.dateFrom)
-  if (smart?.dateTo) q = q.lt('occurred_on', smart.dateTo)
-
-  if (smart?.amountOp === '>') q = q.gt('amount', smart.amountValue)
-  else if (smart?.amountOp === '>=') q = q.gte('amount', smart.amountValue)
-  else if (smart?.amountOp === '<') q = q.lt('amount', smart.amountValue)
-  else if (smart?.amountOp === '<=') q = q.lte('amount', smart.amountValue)
-  else if (smart?.amountOp === '=') q = q.eq('amount', smart.amountValue)
-
-  for (const term of smart?.textTerms ?? []) {
-    q = q.ilike('note', `%${term}%`)
-  }
+  const period = search ? search.dates : month
+  if (period) q = q.gte('occurred_on', period.from).lt('occurred_on', period.to)
+  for (const { op, value } of search?.compare ?? []) q = q.filter('amount', op, value)
+  for (const options of search?.anyOf ?? []) q = q.or(options)
+  // `search_text` já vem em minúsculas e sem acentos (migração 20261222030000).
+  for (const term of search?.terms ?? []) q = q.like('search_text', `%${term.replace(/[\\%_]/g, '\\$&')}%`)
 
   // O `id` é o desempate final e tem de estar aqui: um insert em bloco (o
   // importador de CSV, via createTransactionsBulk) dá o MESMO created_at a
@@ -134,37 +88,21 @@ export async function listMovementsPage({ limit, offset, type, accountId, catego
   // páginas não é determinada — uma linha podia aparecer duas vezes ou nunca.
   // `sort_at` (migração 20261128000000): hora indicada pelo utilizador ou, sem
   // hora, o momento do registo — põe os movimentos do mesmo dia na ordem certa.
-  q = q
+  const { data, error, count } = await q
     .order('occurred_on', { ascending: false })
     .order('sort_at', { ascending: false })
     .order('created_at', { ascending: false })
     .order('id')
     .range(offset, offset + limit - 1)
-
-  const { data, error, count } = await q
   if (error) throw error
   return { rows: data, totalCount: count }
 }
 
-// Ordem manual dentro do dia (migração 20261201000000_manual_sort.sql). Antes
-// de a migração estar aplicada a coluna não existe: a app esconde o botão
-// "Ordenar" em vez de falhar.
-let manualOrderSupport = null
-export async function supportsManualOrder() {
-  if (manualOrderSupport !== null) return manualOrderSupport
-  const { error } = await supabase.from('transactions').select('manual_sort_at').limit(1)
-  manualOrderSupport = !error
-  return manualOrderSupport
-}
-
-// "Dividir em partes" precisa da coluna group_id (migração 20261202000000):
-// sem ela o botão não aparece.
-let groupSupport = null
-export async function supportsTransactionGroups() {
-  if (groupSupport !== null) return groupSupport
-  const { error } = await supabase.from('transactions').select('group_id').limit(1)
-  groupSupport = !error
-  return groupSupport
+// Um movimento, com as mesmas colunas da lista. null se já não existe.
+export async function getMovement(source, id) {
+  const { data, error } = await supabase.from('movements').select(MOVEMENT_COLUMNS).eq('source', source).eq('id', id).maybeSingle()
+  if (error) throw error
+  return data
 }
 
 // Todas as partes dos grupos pedidos (para a linha "1 de 2 · 15,20 €" e para
@@ -201,23 +139,27 @@ export async function saveManualOrder(updates) {
 export async function listTransactionsInRange({ from, to }) {
   // Em páginas: o PostgREST corta nas 1000 linhas e o Balanço de vários meses
   // ficava truncado em silêncio.
-  const [data, { data: trData, error: trError }] = await Promise.all([
+  const [data, trData] = await Promise.all([
     fetchAllPages(() =>
       supabase
         .from('transactions')
-        .select('*, accounts(name), categories!transactions_category_id_fkey(name)')
+        .select(
+          'id, type, amount, account_id, category_id, note, occurred_on, occurred_time, created_at, group_id, refund_category_id, accounts(name), categories!transactions_category_id_fkey(name)',
+        )
         .gte('occurred_on', from)
         .lt('occurred_on', to)
         .order('id'),
     ),
-    supabase
-      .from('transfers')
-      .select('*, accounts:accounts!from_account_id(name), categories(name)')
-      .eq('counts_as_expense', true)
-      .gte('occurred_on', from)
-      .lt('occurred_on', to),
+    fetchAllPages(() =>
+      supabase
+        .from('transfers')
+        .select('id, amount, from_account_id, category_id, note, occurred_on, occurred_time, created_at, accounts:accounts!from_account_id(name), categories(name)')
+        .eq('counts_as_expense', true)
+        .gte('occurred_on', from)
+        .lt('occurred_on', to)
+        .order('id'),
+    ),
   ])
-  if (trError) throw trError
 
   const transfersAsExpense = trData.map((t) => ({
     id: t.id,
@@ -229,6 +171,7 @@ export async function listTransactionsInRange({ from, to }) {
     categories: t.categories,
     note: t.note,
     occurred_on: t.occurred_on,
+    occurred_time: t.occurred_time,
     created_at: t.created_at,
     source: 'transfer',
   }))
@@ -243,14 +186,15 @@ export async function listTransactionsInRange({ from, to }) {
   })
 }
 
-export async function createTransaction({ amount, type, accountId, categoryId, occurredOn, occurredTime, note, groupId, refundCategoryId, refundOfTransactionId }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+// `id` (opcional): ver lib/saveOnce.js.
+export async function createTransaction({ id, amount, type, accountId, categoryId, occurredOn, occurredTime, note, refundCategoryId, refundOfTransactionId }) {
+  const userId = await getCurrentUserId()
 
   const { data, error } = await supabase
     .from('transactions')
     .insert({
-      user_id: userData.user.id,
+      id,
+      user_id: userId,
       amount,
       type,
       account_id: accountId,
@@ -258,8 +202,6 @@ export async function createTransaction({ amount, type, accountId, categoryId, o
       occurred_on: occurredOn,
       // Só se envia quando há hora (a coluna é da migração 20261128000000).
       ...(occurredTime ? { occurred_time: occurredTime } : {}),
-      // Só em partes de um registo dividido (coluna da migração 20261202000000).
-      ...(groupId ? { group_id: groupId } : {}),
       // Reembolso de uma compra: categoria de gasto que desce (migração 20261206040000).
       ...(refundCategoryId ? { refund_category_id: refundCategoryId } : {}),
       // Compra concreta que o reembolso devolve (migração 20261206060000); a categoria vem dela.
@@ -272,15 +214,17 @@ export async function createTransaction({ amount, type, accountId, categoryId, o
   return data
 }
 
-export async function createTransactionsBulk(rows) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+// Todas ou nenhuma (é um só INSERT). `id`: o da primeira linha, para o mesmo pedido repetido ser recusado
+// por inteiro (lib/saveOnce.js).
+export async function createTransactionsBulk(rows, id) {
+  const userId = await getCurrentUserId()
 
   const { data, error } = await supabase
     .from('transactions')
     .insert(
-      rows.map((r) => ({
-        user_id: userData.user.id,
+      rows.map((r, i) => ({
+        id: i === 0 ? id : crypto.randomUUID(),
+        user_id: userId,
         amount: r.amount,
         type: r.type,
         account_id: r.accountId,
@@ -294,8 +238,18 @@ export async function createTransactionsBulk(rows) {
   return data
 }
 
+// Apaga e devolve a linha inteira, para o "Desfazer" a repor tal e qual (`restoreTransaction`).
+// null = já não existia (apagada noutro aparelho).
 export async function deleteTransaction(id) {
-  const { error } = await supabase.from('transactions').delete().eq('id', id)
+  const { data, error } = await supabase.from('transactions').delete().eq('id', id).select().maybeSingle()
+  if (error) throw error
+  return data
+}
+
+// Repõe o registo com o mesmo id, hora de criação e ligações. Criar outro igual mudava o saldo
+// quando havia um acerto no mesmo dia (conta a hora de criação) e soltava o reembolso da compra.
+export async function restoreTransaction(row) {
+  const { error } = await supabase.from('transactions').insert(row)
   if (error) throw error
 }
 
@@ -355,13 +309,12 @@ export async function updateTransactionsBulk(ids, fields) {
 }
 
 export async function upsertPushSubscription({ endpoint, p256dh, auth }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+  const userId = await getCurrentUserId()
 
   const { error } = await supabase
     .from('push_subscriptions')
     .upsert(
-      { user_id: userData.user.id, endpoint, p256dh, auth },
+      { user_id: userId, endpoint, p256dh, auth },
       { onConflict: 'user_id,endpoint' },
     )
   if (error) throw error
@@ -391,7 +344,7 @@ export async function listAllAccountTransactions(accountId) {
   return fetchAllPages(() =>
     supabase
       .from('transactions')
-      .select('id, amount, type, occurred_on, created_at, account_id, category_id, note, categories!transactions_category_id_fkey(name)')
+      .select('id, amount, type, occurred_on, occurred_time, created_at, account_id, category_id, note, categories!transactions_category_id_fkey(name)')
       .eq('account_id', accountId)
       .order('id'),
   )
@@ -433,13 +386,12 @@ export async function listNetWorthSnapshots() {
 }
 
 export async function createSnapshot({ accountId, value, snapshotDate }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+  const userId = await getCurrentUserId()
 
   const { data, error } = await supabase
     .from('net_worth_snapshots')
     .insert({
-      user_id: userData.user.id,
+      user_id: userId,
       account_id: accountId,
       value,
       snapshot_date: snapshotDate,
@@ -461,8 +413,7 @@ export async function deleteSnapshot(id) {
 const FK_VIOLATION = '23503'
 
 export async function createAccount({ name, type }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+  const userId = await getCurrentUserId()
 
   // Entra no fim da ordem manual, não no início (o default 0 da coluna punha
   // cada conta nova à frente de todas as outras).
@@ -471,7 +422,7 @@ export async function createAccount({ name, type }) {
 
   const { data, error } = await supabase
     .from('accounts')
-    .insert({ user_id: userData.user.id, name, type, sort_order: nextOrder })
+    .insert({ user_id: userId, name, type, sort_order: nextOrder })
     .select()
     .single()
   if (error) throw error
@@ -498,31 +449,55 @@ export async function reorderAccounts(orderedAccounts) {
   accountsCache = null
 }
 
-export async function renameAccount(id, name) {
-  const { data, error } = await supabase.from('accounts').update({ name }).eq('id', id).select().single()
+export async function updateAccount(id, { name, type }) {
+  const { error } = await supabase.from('accounts').update({ name, type }).eq('id', id)
   if (error) throw error
   accountsCache = null
+}
+
+// Recorrentes que usam a conta ou a categoria: apagavam-se com ela, sem aviso.
+async function hasRecurring(column, id) {
+  const { count, error } = await supabase
+    .from('recurring_transactions')
+    .select('id', { count: 'exact', head: true })
+    .eq(column, id)
+  if (error) throw error
+  return (count ?? 0) > 0
+}
+
+export async function listAccountSnapshots(accountId) {
+  const { data, error } = await supabase.from('net_worth_snapshots').select('*').eq('account_id', accountId)
+  if (error) throw error
   return data
 }
 
+// Só apaga contas sem movimentos nem recorrentes. Os saldos registados nela vão atrás (ON DELETE CASCADE):
+// são lidos antes e devolvidos com a linha, para `restoreAccount` repor tudo.
 export async function deleteAccount(id) {
-  const { error } = await supabase.from('accounts').delete().eq('id', id)
-  if (error?.code === FK_VIOLATION) {
-    throw new Error(
-      t('db.accountInUse'),
-    )
-  }
+  if (await hasRecurring('account_id', id)) throw new Error(t('db.accountInUse'))
+  const snapshots = await listAccountSnapshots(id)
+  const { data, error } = await supabase.from('accounts').delete().eq('id', id).select().maybeSingle()
+  if (error?.code === FK_VIOLATION) throw new Error(t('db.accountInUse'))
   if (error) throw error
   accountsCache = null
+  return data && { row: data, snapshots }
 }
 
-export async function createCategory({ name, type }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+export async function restoreAccount({ row, snapshots }) {
+  const { error } = await supabase.from('accounts').insert(row)
+  if (error) throw error
+  accountsCache = null
+  if (snapshots.length === 0) return
+  const { error: snapshotsError } = await supabase.from('net_worth_snapshots').insert(snapshots)
+  if (snapshotsError) throw snapshotsError
+}
+
+export async function createCategory({ name, type, isLending = false, isSavings = false }) {
+  const userId = await getCurrentUserId()
 
   const { data, error } = await supabase
     .from('categories')
-    .insert({ user_id: userData.user.id, name, type })
+    .insert({ user_id: userId, name, type, is_lending: isLending, is_savings: isSavings })
     .select()
     .single()
   if (error) throw error
@@ -530,17 +505,11 @@ export async function createCategory({ name, type }) {
   return data
 }
 
-export async function renameCategory(id, name) {
-  const { data, error } = await supabase.from('categories').update({ name }).eq('id', id).select().single()
-  if (error) throw error
-  categoriesCache = null
-  return data
-}
-
-export async function updateCategorySavingsFlag(id, isSavings) {
+// Só muda os campos indicados.
+export async function updateCategory(id, { name, isLending, isSavings }) {
   const { data, error } = await supabase
     .from('categories')
-    .update({ is_savings: isSavings })
+    .update({ name, is_lending: isLending, is_savings: isSavings })
     .eq('id', id)
     .select()
     .single()
@@ -549,32 +518,67 @@ export async function updateCategorySavingsFlag(id, isSavings) {
   return data
 }
 
-export async function updateCategoryLendingFlag(id, isLending) {
-  const { data, error } = await supabase
-    .from('categories')
-    .update({ is_lending: isLending })
-    .eq('id', id)
-    .select()
-    .single()
-  if (error) throw error
+// Categoria de empréstimos ('expense') ou de devoluções ('income'). Se faltar, cria-a: antes a app
+// parava o registo e mandava criá-la em Gestão e marcar um ícone (quem não escolheu "amigos" no
+// arranque não a tem). Se já houver uma com o mesmo nome por marcar, só a marca quando está vazia:
+// marcar uma usada tirava-a dos ganhos e gastos de todos os meses passados.
+export async function ensureLendingCategory(type) {
   categoriesCache = null
-  return data
+  const categories = await listCategories()
+  const existing = categories.find((c) => c.type === type && c.is_lending)
+  if (existing) return existing
+  for (const key of type === 'expense' ? ['cat.loans', 'cat.loansFriends'] : ['cat.repayments', 'cat.repaymentsFriends']) {
+    const name = t(key)
+    const same = categories.find((c) => c.type === type && c.name.trim().toLowerCase() === name.toLowerCase())
+    if (!same) return createCategory({ name, type, isLending: true })
+    if (!(await isCategoryUsed(same.id))) return updateCategory(same.id, { isLending: true })
+  }
+  throw new Error(t('sheet.noLendingCategory'))
 }
 
+async function isCategoryUsed(id) {
+  const results = await Promise.all(
+    ['transactions', 'transfers'].map((table) =>
+      supabase.from(table).select('id', { count: 'exact', head: true }).eq('category_id', id),
+    ),
+  )
+  const failed = results.find((r) => r.error)
+  if (failed) throw failed.error
+  return results.some((r) => (r.count ?? 0) > 0)
+}
+
+// Devolve o que foi apagado (a categoria, o orçamento e as regras dela), para `restoreCategory`.
 export async function deleteCategory(id) {
-  // Movimentos de amigos ("ele pagou por mim") e reembolsos guardam a categoria sem chave
-  // estrangeira: sem esta verificação apagavam-se e perdiam a categoria em silêncio.
-  const [{ count: inEntries }, { count: inRefunds }] = await Promise.all([
+  // Movimentos de amigos ("ele pagou por mim"), reembolsos e transferências guardam a categoria
+  // sem impedir que se apague: sem esta verificação perdiam-na em silêncio.
+  const [entries, refunds, used, recurring, budgets, rules] = await Promise.all([
     supabase.from('ledger_entries').select('id', { count: 'exact', head: true }).eq('category_id', id),
     supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('refund_category_id', id),
+    isCategoryUsed(id),
+    hasRecurring('category_id', id),
+    supabase.from('budgets').select().eq('category_id', id),
+    supabase.from('category_rules').select().eq('category_id', id),
   ])
-  if ((inEntries ?? 0) + (inRefunds ?? 0) > 0) throw new Error(t('db.categoryInUse'))
-  const { error } = await supabase.from('categories').delete().eq('id', id)
-  if (error?.code === FK_VIOLATION) {
-    throw new Error(t('db.categoryInUse'))
-  }
+  // Sem se saber se está em uso não se apaga.
+  const failed = [entries, refunds, budgets, rules].find((r) => r.error)
+  if (failed) throw failed.error
+  if (used || recurring || (entries.count ?? 0) + (refunds.count ?? 0) > 0) throw new Error(t('db.categoryInUse'))
+  const { data, error } = await supabase.from('categories').delete().eq('id', id).select().maybeSingle()
+  if (error?.code === FK_VIOLATION) throw new Error(t('db.categoryInUse'))
   if (error) throw error
   categoriesCache = null
+  return data && { row: data, budgets: budgets.data, rules: rules.data }
+}
+
+export async function restoreCategory({ row, budgets, rules }) {
+  const { error } = await supabase.from('categories').insert(row)
+  if (error) throw error
+  categoriesCache = null
+  for (const [table, rows] of [['budgets', budgets], ['category_rules', rules]]) {
+    if (rows.length === 0) continue
+    const { error: extraError } = await supabase.from(table).insert(rows)
+    if (extraError) throw extraError
+  }
 }
 
 export async function listCategoryRules() {
@@ -587,20 +591,26 @@ export async function listCategoryRules() {
 }
 
 export async function createCategoryRule({ keyword, categoryId }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+  const userId = await getCurrentUserId()
 
   const { data, error } = await supabase
     .from('category_rules')
-    .insert({ user_id: userData.user.id, keyword, category_id: categoryId })
+    .insert({ user_id: userId, keyword, category_id: categoryId })
     .select('*, categories(name, type)')
     .single()
   if (error) throw error
   return data
 }
 
+// Devolve a linha apagada, para `restoreCategoryRule` a repor.
 export async function deleteCategoryRule(id) {
-  const { error } = await supabase.from('category_rules').delete().eq('id', id)
+  const { data, error } = await supabase.from('category_rules').delete().eq('id', id).select().maybeSingle()
+  if (error) throw error
+  return data
+}
+
+export async function restoreCategoryRule(row) {
+  const { error } = await supabase.from('category_rules').insert(row)
   if (error) throw error
 }
 
@@ -627,28 +637,24 @@ export async function listTransfers() {
 }
 
 export async function createTransfer({
+  id,
   fromAccountId,
   toAccountId,
   amount,
   occurredOn,
+  occurredTime,
   note,
   categoryId,
   countsAsExpense,
 }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
+  const userId = await getCurrentUserId()
 
   const { data, error } = await supabase
     .from('transfers')
     .insert({
-      user_id: userData.user.id,
-      from_account_id: fromAccountId,
-      to_account_id: toAccountId,
-      amount,
-      occurred_on: occurredOn,
-      note: note || null,
-      category_id: countsAsExpense ? categoryId : null,
-      counts_as_expense: Boolean(countsAsExpense),
+      id,
+      user_id: userId,
+      ...transferFields({ fromAccountId, toAccountId, amount, occurredOn, occurredTime, note, categoryId, countsAsExpense }),
     })
     .select(
       '*, from_account:accounts!from_account_id(name), to_account:accounts!to_account_id(name), categories(name)',
@@ -658,8 +664,33 @@ export async function createTransfer({
   return data
 }
 
+function transferFields({ fromAccountId, toAccountId, amount, occurredOn, occurredTime, note, categoryId, countsAsExpense }) {
+  return {
+    from_account_id: fromAccountId,
+    to_account_id: toAccountId,
+    amount,
+    occurred_on: occurredOn,
+    occurred_time: occurredTime || null,
+    note: note || null,
+    category_id: countsAsExpense ? categoryId : null,
+    counts_as_expense: Boolean(countsAsExpense),
+  }
+}
+
+export async function updateTransfer(id, values) {
+  const { error } = await supabase.from('transfers').update(transferFields(values)).eq('id', id)
+  if (error) throw error
+}
+
+// Como em deleteTransaction: devolve a linha para o "Desfazer" a repor igual.
 export async function deleteTransfer(id) {
-  const { error } = await supabase.from('transfers').delete().eq('id', id)
+  const { data, error } = await supabase.from('transfers').delete().eq('id', id).select().maybeSingle()
+  if (error) throw error
+  return data
+}
+
+export async function restoreTransfer(row) {
+  const { error } = await supabase.from('transfers').insert(row)
   if (error) throw error
 }
 
@@ -691,7 +722,7 @@ export async function deleteBudget(categoryId) {
 // --- Recorrentes ----------------------------------------------------------------
 // Modelos de movimento mensal (migração 20261120000000). Regras em lib/recurring.js.
 const RECURRING_SELECT =
-  'id, type, amount, account_id, category_id, note, day_of_month, active, last_generated_month, accounts(name), categories(name)'
+  'id, type, amount, account_id, category_id, note, day_of_month, active, last_generated_month, created_at, accounts(name), categories(name)'
 
 export async function listRecurring() {
   const { data, error } = await supabase
@@ -703,11 +734,12 @@ export async function listRecurring() {
   return data
 }
 
-export async function createRecurring({ type, amount, accountId, categoryId, note, dayOfMonth, lastGeneratedMonth }) {
+export async function createRecurring({ id, type, amount, accountId, categoryId, note, dayOfMonth, lastGeneratedMonth }) {
   const userId = await getCurrentUserId()
   const { data, error } = await supabase
     .from('recurring_transactions')
     .insert({
+      id,
       user_id: userId,
       type,
       amount,
@@ -742,52 +774,50 @@ export async function updateRecurring(id, { type, amount, accountId, categoryId,
   return data
 }
 
+// Devolve a linha apagada, para `restoreRecurring` a repor.
 export async function deleteRecurring(id) {
-  const { error } = await supabase.from('recurring_transactions').delete().eq('id', id)
+  const { data, error } = await supabase.from('recurring_transactions').delete().eq('id', id).select().maybeSingle()
+  if (error) throw error
+  return data
+}
+
+export async function restoreRecurring(row) {
+  const { error } = await supabase.from('recurring_transactions').insert(row)
   if (error) throw error
 }
 
-// "Reserva" o mês do recorrente: só atualiza se `last_generated_month` ainda for
-// o valor que a app conhece, por isso dois toques, ou dois dispositivos, nunca
-// lançam duas vezes. Devolve false se outro já o reservou.
-async function claimRecurringMonth(rec, monthIso) {
+// Lança o recorrente no mês `monthIso` (dia 1) com a data `occurredOn`: marca o mês e cria o movimento de
+// uma vez (função launch_recurring, migração 20261222110000). `alreadyLaunched`: esse mês já estava tratado,
+// aqui ou noutro aparelho.
+export async function launchRecurring(rec, monthIso, occurredOn) {
+  const { data, error } = await supabase.rpc('launch_recurring', {
+    p_id: rec.id,
+    p_month: monthIso,
+    p_occurred_on: occurredOn,
+    p_amount: Number(rec.amount),
+  })
+  if (error) throw error
+  return { alreadyLaunched: data === null }
+}
+
+// "Já registei este mês": marca o mês como tratado sem criar movimento (o utilizador já o tinha lançado à
+// mão no Registo). Só atualiza se `last_generated_month` ainda for o valor que a app conhece.
+export async function markRecurringDone(rec, monthIso) {
   const previous = rec.last_generated_month ?? null
   let claim = supabase.from('recurring_transactions').update({ last_generated_month: monthIso }).eq('id', rec.id)
   claim = previous === null ? claim.is('last_generated_month', null) : claim.eq('last_generated_month', previous)
   const { data: claimed, error } = await claim.select('id')
   if (error) throw error
-  return Boolean(claimed && claimed.length > 0)
+  return { alreadyLaunched: claimed.length === 0 }
 }
 
-// Lança o recorrente no mês `monthIso` (dia 1) com a data `occurredOn`.
-// Primeiro reserva o mês e só depois cria a transação. Se a transação falhar, a
-// reserva é desfeita.
-export async function launchRecurring(rec, monthIso, occurredOn) {
-  if (!(await claimRecurringMonth(rec, monthIso))) return { alreadyLaunched: true }
-
-  try {
-    const tx = await createTransaction({
-      amount: Number(rec.amount),
-      type: rec.type,
-      accountId: rec.account_id,
-      categoryId: rec.category_id,
-      occurredOn,
-      note: rec.note,
-    })
-    return { alreadyLaunched: false, transaction: tx }
-  } catch (err) {
-    await supabase
-      .from('recurring_transactions')
-      .update({ last_generated_month: rec.last_generated_month ?? null })
-      .eq('id', rec.id)
-    throw err
-  }
-}
-
-// "Já registei este mês": marca o mês como tratado sem criar movimento (o
-// utilizador já o tinha lançado à mão no Registo).
-export async function markRecurringDone(rec, monthIso) {
-  return { alreadyLaunched: !(await claimRecurringMonth(rec, monthIso)) }
+// Desfaz `markRecurringDone`: o mês volta a estar por lançar.
+export async function releaseRecurringMonth(rec) {
+  const { error } = await supabase
+    .from('recurring_transactions')
+    .update({ last_generated_month: rec.last_generated_month ?? null })
+    .eq('id', rec.id)
+  if (error) throw error
 }
 
 // Procura, no mês `monthIso`, um movimento já registado que corresponda a este

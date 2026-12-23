@@ -22,13 +22,25 @@ export function today() {
   return toIsoDate(new Date())
 }
 
+// O mês dentro de uma frase: "Relatório de dezembro de 2026" ("Report for December 2026").
+export function monthText(date) {
+  return date.toLocaleDateString(languageInfo().locale, { month: 'long', year: 'numeric' })
+}
+
+// O mês sozinho, num título ou num botão: "Dezembro de 2026".
 export function monthLabel(date) {
-  const label = date.toLocaleDateString(languageInfo().locale, { month: 'long', year: 'numeric' })
+  const label = monthText(date)
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 export function monthKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+// O contrário de `monthKey`: "2026-11" num endereço passa a 1 de novembro de 2026; null se não for um mês.
+export function parseMonthKey(text) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(text ?? '')
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1) : null
 }
 
 export function endOfMonth(date) {
@@ -47,6 +59,12 @@ export function dayHeading(iso, now = new Date()) {
     day: 'numeric',
     month: 'long',
   })
+}
+
+// Nome do mês (1 a 12) no idioma ativo: "Janeiro" / "January".
+export function monthName(month) {
+  const name = new Date(2000, month - 1, 1).toLocaleDateString(languageInfo().locale, { month: 'long' })
+  return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
 export function shortMonthLabel(date) {

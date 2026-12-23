@@ -9,7 +9,10 @@ import ConfirmDialog from './ConfirmDialog'
 import { EmptyState } from './Feedback'
 import Modal from './Modal'
 import MonthPicker from './MonthPicker'
-import { focusRing, inputClass } from './ui/styles'
+import Field from './ui/Field'
+import IconButton from './ui/IconButton'
+import SheetTitle from './ui/SheetTitle'
+import { inputClass, primaryButton, secondaryButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
 // Dias da semana (segunda primeiro) no idioma ativo; 1/1/2024 foi uma segunda-feira.
@@ -48,65 +51,52 @@ function NoteRow({ note, onSaved, onDeleteRequest }) {
 
   if (editing) {
     return (
-      <form onSubmit={handleSave} className="space-y-2 rounded-control border border-separator p-3">
-        <textarea
-          autoFocus
-          rows={3}
-          value={draft}
-          disabled={busy}
-          onChange={(e) => setDraft(e.target.value)}
-          className={inputClass}
-        />
-        {error && (
-          <p role="alert" className="text-sm text-negative">
-            {error}
-          </p>
-        )}
-        <div className="flex gap-2">
-          <button
-            type="submit"
-            disabled={busy || !draft.trim()}
-            className={`min-h-9 rounded-control bg-accent-fill px-3 text-sm font-medium text-white disabled:opacity-50 ${focusRing}`}
-          >
-            {busy ? t('common.saving') : t('common.save')}
-          </button>
-          <button
-            type="button"
+      <li>
+        <form onSubmit={handleSave} className="space-y-2">
+          <textarea
+            autoFocus
+            rows={3}
+            aria-label={t('notes.edit')}
+            value={draft}
             disabled={busy}
-            onClick={() => {
-              setDraft(note.body)
-              setEditing(false)
-            }}
-            className={`min-h-9 rounded-control border border-separator px-3 text-sm ${focusRing}`}
-          >
-            {t('common.cancel')}
-          </button>
-        </div>
-      </form>
+            onChange={(e) => setDraft(e.target.value)}
+            className={`${inputClass} py-2.5`}
+          />
+          {error && (
+            <p role="alert" className="text-sm text-negative">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setDraft(note.body)
+                setEditing(false)
+              }}
+              className={`${secondaryButton} flex-1`}
+            >
+              {t('common.cancel')}
+            </button>
+            <button type="submit" disabled={busy || !draft.trim()} className={`${primaryButton} flex-1`}>
+              {busy ? t('common.saving') : t('common.save')}
+            </button>
+          </div>
+        </form>
+      </li>
     )
   }
 
   return (
-    <li className="flex items-start gap-2 rounded-control border border-separator p-3">
-      <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm text-label">{note.body}</p>
-      <div className="flex shrink-0 gap-1">
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          aria-label={t('notes.edit')}
-          className={`flex size-9 items-center justify-center rounded-control text-label-3 transition-colors hover:text-label ${focusRing}`}
-        >
-          <Pencil size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onDeleteRequest(note)}
-          aria-label={t('notes.delete')}
-          className={`flex size-9 items-center justify-center rounded-control text-label-3 transition-colors hover:text-negative ${focusRing}`}
-        >
-          <Trash2 size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <li className="flex items-start rounded-control bg-fill pl-3.5">
+      <p className="min-w-0 flex-1 py-2.5 text-base leading-snug break-words whitespace-pre-wrap text-label">{note.body}</p>
+      <IconButton label={t('notes.edit')} onClick={() => setEditing(true)}>
+        <Pencil size={17} aria-hidden="true" />
+      </IconButton>
+      <IconButton label={t('notes.delete')} onClick={() => onDeleteRequest(note)}>
+        <Trash2 size={17} aria-hidden="true" />
+      </IconButton>
     </li>
   )
 }
@@ -237,7 +227,7 @@ export default function NotesCalendar() {
     <div className="space-y-3">
       <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
 
-      <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-label-3">
+      <div className="grid grid-cols-7 gap-1 text-center text-2xs text-label-2">
         {weekdayLabels().map((label) => (
           <div key={label}>{label}</div>
         ))}
@@ -254,12 +244,12 @@ export default function NotesCalendar() {
               onClick={() => openDay(day)}
               aria-current={isToday ? 'date' : undefined}
               aria-label={hasNotes ? t('notes.dayWith', { day }) : t('notes.day', { day })}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-control py-2 text-xs transition-colors ${
+              className={`relative flex min-h-11 flex-col items-center justify-center gap-1 rounded-control text-sm transition-colors ${
                 isToday ? 'ring-2 ring-accent ring-inset' : ''
               } ${
                 hasNotes
                   ? 'bg-fill hover:bg-fill-strong'
-                  : 'text-label-3 hover:bg-fill'
+                  : 'text-label-2 hover:bg-fill'
               }`}
             >
               <span className={isToday ? 'font-bold text-label dark:text-white' : undefined}>{day}</span>
@@ -275,13 +265,13 @@ export default function NotesCalendar() {
       {notes.length === 0 && <EmptyState title={t('notes.empty')} description={t('notes.emptyBody')} />}
 
       <Modal open={selectedDay !== null} onClose={() => setSelectedDay(null)} labelledBy="notes-day-title">
-        <h2 id="notes-day-title" className="mb-3 text-base font-semibold tracking-tight text-label">
+        <SheetTitle id="notes-day-title" className="mb-4">
           {selectedIso && shortDate(selectedIso, { withYear: true })}
-          {isSelectedToday && <span className="ml-2 text-xs font-normal text-label-3">{t('notes.today')}</span>}
-        </h2>
+          {isSelectedToday && <span className="ml-2 text-sm font-normal text-label-2">{t('notes.today')}</span>}
+        </SheetTitle>
 
         {dayNotes.length === 0 ? (
-          <p className="py-1 text-sm text-label-3">{t('notes.noneThisDay')}</p>
+          <p className="py-1 text-sm text-label-2">{t('notes.noneThisDay')}</p>
         ) : (
           <ul className="space-y-2">
             {dayNotes.map((note) => (
@@ -290,31 +280,21 @@ export default function NotesCalendar() {
           </ul>
         )}
 
-        <form onSubmit={handleAdd} className="mt-3 space-y-2 rounded-control border border-separator p-3">
-        <label htmlFor="new-note-body" className="sr-only">
-          {t('notes.new')}
-        </label>
-        <textarea
-          id="new-note-body"
-          rows={3}
-          placeholder={isSelectedToday ? t('notes.phToday') : t('notes.phDay')}
-          value={newBody}
-          disabled={adding}
-          onChange={(e) => setNewBody(e.target.value)}
-          className={inputClass}
-        />
-        {addError && (
-          <p role="alert" className="text-sm text-negative">
-            {addError}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={adding || !newBody.trim()}
-          className={`min-h-11 w-full rounded-control bg-accent-fill text-sm font-medium text-white disabled:opacity-50 ${focusRing}`}
-        >
-          {adding ? t('common.saving') : t('notes.save')}
-        </button>
+        <form onSubmit={handleAdd} className="mt-4 space-y-3">
+          <Field id="new-note-body" label={t('notes.new')} error={addError}>
+            <textarea
+              id="new-note-body"
+              rows={3}
+              placeholder={isSelectedToday ? t('notes.phToday') : t('notes.phDay')}
+              value={newBody}
+              disabled={adding}
+              onChange={(e) => setNewBody(e.target.value)}
+              className={`${inputClass} py-2.5`}
+            />
+          </Field>
+          <button type="submit" disabled={adding || !newBody.trim()} className={`${primaryButton} w-full`}>
+            {adding ? t('common.saving') : t('notes.save')}
+          </button>
         </form>
       </Modal>
 

@@ -1,39 +1,29 @@
-import { languageInfo, t } from '../i18n'
-import { Save, Wand2 } from 'lucide-react'
+import { t } from '../i18n'
 import { useMemo, useState } from 'react'
-import CollapsibleSection from './CollapsibleSection'
 import { useToast } from '../context/toastContext'
-import { normalize } from '../lib/categorySuggest'
 import { listTransactionsInRange, updateTransactionsBulk } from '../lib/db'
-import { addMonths, toIsoDate } from '../lib/dates'
-import { eur } from '../lib/format'
+import { addMonths, toIsoDate, today } from '../lib/dates'
+import { shortDate } from '../lib/format'
+import Money from './Money'
 import { errorText } from '../lib/errorText'
+import { buildNoteGroups, commonValue, planReclassify } from '../lib/reclassify'
+import MonthYearFields from './MonthYearFields'
+import Group from './ui/Group'
+import PageHeader from './ui/PageHeader'
+import { inputClass, primaryButton, secondaryButton } from './ui/styles'
 
-// Nomes dos meses no idioma ativo (ex.: "Janeiro" / "January").
-function monthNames() {
-  return Array.from({ length: 12 }, (_, i) => {
-    const s = new Date(2000, i, 1).toLocaleDateString(languageInfo().locale, { month: 'long' })
-    return s.charAt(0).toUpperCase() + s.slice(1)
-  })
-}
-
-// Agrupa transações já guardadas pela mesma nota exata (e tipo), para
-// corrigir a categoria/conta de muitas de uma vez — útil depois de uma
-// importação em massa que caiu tudo em "Outros Gastos"/"Outros Ganhos".
+// Agrupa transações já guardadas pela mesma nota (e tipo), para corrigir a
+// categoria/conta de muitas de uma vez — útil depois de uma importação em massa
+// que caiu tudo em "Outros Gastos"/"Outros Ganhos". Regras em lib/reclassify.js.
 export default function ReclassifySection({ accounts, categories }) {
   const toast = useToast()
-  const [showSection, setShowSection] = useState(false)
-  const [year, setYear] = useState(new Date().getFullYear())
-  const [month, setMonth] = useState(new Date().getMonth() + 1)
+  const [year, setYear] = useState(() => Number(today().slice(0, 4)))
+  const [month, setMonth] = useState(() => Number(today().slice(5, 7)))
   const [groups, setGroups] = useState(null)
+  const [transactions, setTransactions] = useState([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-
-  const yearOptions = useMemo(() => {
-    const current = new Date().getFullYear()
-    return [current, current - 1, current - 2]
-  }, [])
 
   async function handleLoad() {
     setError('')
@@ -41,38 +31,18 @@ export default function ReclassifySection({ accounts, categories }) {
     try {
       const rangeStart = new Date(year, month - 1, 1)
       const rangeEnd = addMonths(rangeStart, 1)
-      const transactions = await listTransactionsInRange({
+      const list = await listTransactionsInRange({
         from: toIsoDate(rangeStart),
         to: toIsoDate(rangeEnd),
       })
-
-      if (transactions.length === 0) {
+      const built = buildNoteGroups(list, new Set(categories.filter((c) => c.is_lending).map((c) => c.id)))
+      if (built.length === 0) {
         setError(t('rc.noTx'))
         setGroups(null)
         return
       }
-
-      const byGroup = new Map()
-      for (const tx of transactions) {
-        const key = `${tx.type}|${normalize(tx.note || '')}`
-        if (!byGroup.has(key)) {
-          byGroup.set(key, {
-            key,
-            type: tx.type,
-            note: tx.note || t('rc.noNote'),
-            ids: [],
-            total: 0,
-            categoryId: tx.category_id,
-            accountId: tx.account_id,
-          })
-        }
-        const g = byGroup.get(key)
-        g.ids.push(tx.id)
-        g.total += Number(tx.amount)
-      }
-
-      const builtGroups = [...byGroup.values()].sort((a, b) => b.ids.length - a.ids.length)
-      setGroups(builtGroups)
+      setTransactions(list)
+      setGroups(built)
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -84,149 +54,111 @@ export default function ReclassifySection({ accounts, categories }) {
     setGroups((prev) => prev.map((g) => (g.key === key ? { ...g, ...changes } : g)))
   }
 
+  const plan = useMemo(() => (groups ? planReclassify(groups, transactions) : []), [groups, transactions])
+  const changedCount = new Set(plan.flatMap((p) => p.ids)).size
+
   async function handleSave() {
     setSaving(true)
     setError('')
     try {
-      await Promise.all(
-        groups.map((g) =>
-          updateTransactionsBulk(g.ids, { category_id: g.categoryId, account_id: g.accountId }),
-        ),
-      )
-      toast.success(t('rc.updated'))
+      for (const { ids, fields } of plan) await updateTransactionsBulk(ids, fields)
+      toast.success(t(changedCount === 1 ? 'rc.updated1' : 'rc.updatedN', { n: changedCount }))
       setGroups(null)
     } catch (err) {
-      toast.error(t('common.saveFailed', { msg: errorText(err) }))
+      setError(t('common.saveFailed', { msg: errorText(err) }))
     } finally {
       setSaving(false)
     }
   }
 
+  const errorLine = error && (
+    <p role="alert" className="px-1 text-sm text-negative">
+      {error}
+    </p>
+  )
+
   return (
-    <CollapsibleSection
-      title={t('rc.title')}
-      icon={Wand2}
-      description={t('rc.desc')}
-      open={showSection}
-      onToggle={() => setShowSection((v) => !v)}
-    >
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-label-2">{t('rc.month')}</label>
-          <select
-            value={month}
-            onChange={(e) => setMonth(Number(e.target.value))}
-            className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-          >
-            {monthNames().map((name, idx) => (
-              <option key={name} value={idx + 1}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-label-2">{t('rc.year')}</label>
-          <select
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
-            className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-          >
-            {yearOptions.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-          {error && <p className="text-sm text-negative">{error}</p>}
-
+    <>
+      <PageHeader title={t('rc.title')} subtitle={t('rc.desc')} />
+      <Group>
+        <div className="space-y-4">
+          <MonthYearFields month={month} year={year} onMonth={setMonth} onYear={setYear} disabled={loading || Boolean(groups)} />
           {!groups && (
-            <button
-              onClick={handleLoad}
-              disabled={loading}
-              className="w-full min-h-11 rounded-control bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-50"
-            >
+            <button type="button" onClick={handleLoad} disabled={loading} className={`${primaryButton} w-full`}>
               {loading ? t('common.loadingDots') : t('rc.load')}
             </button>
           )}
+        </div>
+      </Group>
+      {!groups && errorLine}
 
-          {groups && (
-            <div className="space-y-3">
-              <p className="text-xs text-label-2">
-                {t('rc.summary', { n: groups.reduce((s, g) => s + g.ids.length, 0), groups: groups.length })}
-              </p>
+      {groups && (
+        <div data-unsaved={changedCount > 0 ? '' : undefined} className="space-y-4">
+          <p className="px-1 text-sm text-label-2">
+            {t('rc.summary', { n: groups.reduce((s, g) => s + g.items.length, 0), groups: groups.length })}
+          </p>
 
-              <ul className="space-y-2">
-                {groups.map((g) => {
-                  const categoriesForType = categories.filter((c) => c.type === g.type)
-                  return (
-                    <li
-                      key={g.key}
-                      className="space-y-1.5 rounded-control border border-separator p-2"
+          <ul className="space-y-2">
+            {groups.map((g) => {
+              const commonCategory = commonValue(g.items, 'category_id')
+              const commonAccount = commonValue(g.items, 'account_id')
+              return (
+                <li key={g.key} className="space-y-2 rounded-group bg-surface p-4">
+                  <p className="flex items-baseline justify-between gap-3 text-base">
+                    <span className="min-w-0 truncate text-label">
+                      {g.note || t('rc.noNoteOn', { date: shortDate(g.items[0].occurred_on) })}
+                      {g.items.length > 1 && <span className="text-label-2"> · {g.items.length}×</span>}
+                    </span>
+                    <span className={`amount shrink-0 font-semibold ${g.type === 'income' ? 'text-positive' : 'text-negative'}`}>
+                      <Money value={g.total} />
+                    </span>
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={g.categoryId ?? commonCategory}
+                      onChange={(e) => updateGroup(g.key, { categoryId: e.target.value })}
+                      aria-label={t('common.category')}
+                      className={inputClass}
                     >
-                      <p className="text-sm">
-                        <span className="font-medium text-label">
-                          {g.note}
-                        </span>
-                        <span className="text-label-3">
-                          {' '}
-                          · {g.ids.length}x ·{' '}
-                          <span className={g.type === 'income' ? 'text-positive' : 'text-negative'}>
-                            {eur(g.total)}
-                          </span>
-                        </span>
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        <select
-                          value={g.categoryId}
-                          onChange={(e) => updateGroup(g.key, { categoryId: e.target.value })}
-                          className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-                        >
-                          {categoriesForType.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          value={g.accountId}
-                          onChange={(e) => updateGroup(g.key, { accountId: e.target.value })}
-                          className="w-full rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-                        >
-                          {accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
+                      {!commonCategory && <option value="">{t('rc.several')}</option>}
+                      {categories
+                        .filter((c) => c.type === g.type && !c.is_lending)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </select>
+                    <select
+                      value={g.accountId ?? commonAccount}
+                      onChange={(e) => updateGroup(g.key, { accountId: e.target.value })}
+                      aria-label={t('common.account')}
+                      className={inputClass}
+                    >
+                      {!commonAccount && <option value="">{t('rc.several')}</option>}
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
 
-              <div className="flex gap-2">
-                <button
-                  onClick={handleSave}
-                  disabled={saving}
-                  className="flex flex-1 items-center justify-center gap-1.5 min-h-11 rounded-control bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-50"
-                >
-                  <Save size={15} />
-                  {saving ? t('common.saving') : t('rc.save')}
-                </button>
-                <button
-                  onClick={() => setGroups(null)}
-                  disabled={saving}
-                  className="min-h-11 rounded-control bg-fill px-4 text-[0.9375rem] font-semibold text-label"
-                >
-                  {t('common.cancel')}
-                </button>
-              </div>
-            </div>
-          )}
-    </CollapsibleSection>
+          {errorLine}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setGroups(null)} disabled={saving} className={secondaryButton}>
+              {t('common.cancel')}
+            </button>
+            <button type="button" onClick={handleSave} disabled={saving || changedCount === 0} className={`${primaryButton} flex-1`}>
+              {saving ? t('common.saving') : changedCount > 0 ? t('rc.saveN', { n: changedCount }) : t('rc.save')}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  COUNTING_STATUSES,
+  noteForMe,
   entryStatusLabel,
   canRespond,
   canRequestCancel,
@@ -14,15 +14,14 @@ import {
   countActionableRequests,
   blocksTransactionEdit,
   transactionLinkedMessage,
+  theirPendingRepayments,
+  findDuplicateRepayment,
 } from './linkedLogic.js'
 import { balanceOf } from './ledgerMath.js'
 
 const ME = 'me'
 const HIM = 'him'
 
-test('COUNTING_STATUSES', () => {
-  assert.deepEqual(COUNTING_STATUSES, ['confirmed'])
-})
 test('balanceOf conta confirmed sempre, pending/cancel_requested só do lado de quem agiu', () => {
   const entries = [
     { kind: 'paid_for_them', amount: 10, status: 'confirmed' },
@@ -143,4 +142,67 @@ test('transactionLinkedMessage: texto diferente para pendente, contestado e já 
     transactionLinkedMessage({ status: 'confirmed', friendName: 'Tiago' }),
     /ligado a um movimento com Tiago/,
   )
+})
+
+const repayment = (over = {}) => ({
+  id: 'r1',
+  user_id: ME,
+  kind: 'repaid_to_me',
+  amount: '40.00',
+  status: 'pending',
+  mirror_id: 'm1',
+  created_by: HIM,
+  occurred_on: '2026-12-20',
+  ...over,
+})
+
+test('theirPendingRepayments: só as do amigo, por responder e no mesmo sentido', () => {
+  const list = [
+    repayment(),
+    repayment({ id: 'r2', kind: 'repaid_to_them' }),
+    repayment({ id: 'r3', status: 'confirmed' }),
+    repayment({ id: 'r4', created_by: ME }),
+    repayment({ id: 'r5', is_forgiveness: true }),
+    repayment({ id: 'r6', kind: 'paid_for_me' }),
+  ]
+  assert.deepEqual(theirPendingRepayments(list, 'repaid_to_me').map((e) => e.id), ['r1'])
+})
+
+test('findDuplicateRepayment: a minha ainda por responder junta-se à do amigo', () => {
+  const mine = repayment({ id: 'mine', created_by: ME, mirror_id: 'm2', amount: 40, occurred_on: '2026-11-02' })
+  assert.deepEqual(findDuplicateRepayment(repayment(), [repayment(), mine], ME), { entry: mine, mode: 'merge' })
+  const declined = { ...mine, status: 'declined' }
+  assert.equal(findDuplicateRepayment(repayment(), [declined], ME).mode, 'merge')
+})
+
+test('findDuplicateRepayment: a minha já confirmada só conta se for da mesma semana', () => {
+  const mine = repayment({ id: 'mine', created_by: ME, mirror_id: 'm2', status: 'confirmed', occurred_on: '2026-12-14' })
+  assert.deepEqual(findDuplicateRepayment(repayment(), [mine], ME), { entry: mine, mode: 'contest' })
+  assert.equal(findDuplicateRepayment(repayment(), [{ ...mine, occurred_on: '2026-12-01' }], ME), null)
+})
+
+test('findDuplicateRepayment: outro valor, outro sentido, perdões e compras não são a mesma', () => {
+  const mine = repayment({ id: 'mine', created_by: ME, mirror_id: 'm2' })
+  for (const other of [
+    { ...mine, amount: 39.99 },
+    { ...mine, kind: 'repaid_to_them' },
+    { ...mine, is_forgiveness: true },
+    { ...mine, mirror_id: null },
+    { ...mine, status: 'cancelled' },
+    { ...mine, created_by: HIM },
+  ]) {
+    assert.equal(findDuplicateRepayment(repayment(), [other], ME), null)
+  }
+  assert.equal(findDuplicateRepayment(repayment({ kind: 'paid_for_me' }), [mine], ME), null)
+})
+
+test('noteForMe lê a nota por omissão de uma devolução do lado de quem a recebe', () => {
+  const entry = { kind: 'repaid_to_me', note: 'Devolução a Ana', mirror_id: 'm', created_by: 'bruno' }
+  assert.equal(noteForMe(entry, 'ana', 'Bruno'), 'Devolução de Bruno')
+  assert.equal(noteForMe({ ...entry, note: 'Repayment to Ana' }, 'ana', 'Bruno'), 'Devolução de Bruno')
+  assert.equal(noteForMe({ ...entry, kind: 'repaid_to_them', note: 'Devolução de Ana' }, 'ana', 'Bruno'), 'Devolução a Bruno')
+  // Do lado de quem a escreveu, e com um nome escrito à mão, fica como está.
+  assert.equal(noteForMe(entry, 'bruno', 'Ana'), 'Devolução a Ana')
+  assert.equal(noteForMe({ ...entry, note: 'Jantar de sexta' }, 'ana', 'Bruno'), 'Jantar de sexta')
+  assert.equal(noteForMe({ ...entry, mirror_id: null, created_by: null }, 'ana', 'Bruno'), 'Devolução a Ana')
 })

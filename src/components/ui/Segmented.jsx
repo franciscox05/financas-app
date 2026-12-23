@@ -14,7 +14,7 @@ const TONE = {
   negative: 'text-negative',
 }
 
-export default function Segmented({ options, value, onChange, label, className = '' }) {
+export default function Segmented({ options, value, onChange, label, disabled = false, className = '' }) {
   return (
     <div
       role="group"
@@ -28,8 +28,9 @@ export default function Segmented({ options, value, onChange, label, className =
             key={opt.value}
             type="button"
             aria-pressed={active}
+            disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`min-w-0 flex-auto truncate rounded-[0.5625rem] px-2 text-[0.9375rem] transition-[background-color,color,box-shadow] duration-200 ease-apple focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none ${
+            className={`min-w-0 flex-auto truncate rounded-[0.5625rem] px-2 text-sm transition-[background-color,color,box-shadow] duration-200 ease-apple focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-50 motion-reduce:transition-none ${
               active
                 ? `bg-surface-raised font-semibold shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] ${TONE[opt.tone ?? 'neutral']}`
                 : 'font-medium text-label-2'

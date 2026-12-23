@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMoneyText } from '../context/privacyContext'
 import { t } from '../i18n'
 import { errorText } from '../lib/errorText'
 import { listEntries, listFriendsWithBalance } from '../lib/friendsDb'
-import { eur } from '../lib/format'
 import { balanceOf } from '../lib/ledgerMath'
 import { ErrorNotice, ListSkeleton } from './Feedback'
 import RepaymentSheet from './RepaymentSheet'
+import SheetTitle from './ui/SheetTitle'
 import { inputClass, labelClass } from './ui/styles'
 
 // Registar um pagamento a partir do Registo: escolhes a pessoa, vês as dívidas que
 // há entre vocês e a folha de pagamento (a mesma da ficha do amigo) deixa escolher
 // que dívida paga, pagar a menos ou ficar com a diferença.
 // `direction`: 'in' = um amigo pagou-te (te devia); 'out' = pagaste a um amigo (lhe devias).
-export default function FriendPaymentSheet({ direction, onDone, onCancel }) {
+export default function FriendPaymentSheet({ direction, onDone, onClose }) {
+  const navigate = useNavigate()
+  const money = useMoneyText()
   const [friends, setFriends] = useState(null)
   const [error, setError] = useState('')
   const [friendId, setFriendId] = useState('')
@@ -57,14 +61,14 @@ export default function FriendPaymentSheet({ direction, onDone, onCancel }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="pr-10 text-[1.375rem] leading-tight font-bold tracking-tight text-label">
+      <SheetTitle>
         {t(direction === 'in' ? 'fps.titleIn' : 'fps.titleOut')}
-      </h3>
+      </SheetTitle>
       {error && <ErrorNotice message={error} />}
       {!friends && !error ? (
         <ListSkeleton rows={2} />
       ) : friends && friends.length === 0 ? (
-        <p className="py-4 text-[0.9375rem] text-label-2">{t(direction === 'in' ? 'fps.emptyIn' : 'fps.emptyOut')}</p>
+        <p className="py-4 text-sm text-label-2">{t(direction === 'in' ? 'fps.emptyIn' : 'fps.emptyOut')}</p>
       ) : (
         friends && (
           <div>
@@ -75,7 +79,7 @@ export default function FriendPaymentSheet({ direction, onDone, onCancel }) {
               <option value="">{t('fps.pick')}</option>
               {friends.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {`${f.name} · ${eur(Math.abs(f.balance))}`}
+                  {`${f.name} · ${money(Math.abs(f.balance))}`}
                 </option>
               ))}
             </select>
@@ -90,19 +94,13 @@ export default function FriendPaymentSheet({ direction, onDone, onCancel }) {
           entries={entries}
           onStale={() => listEntries(friend.id).then(setEntries).catch(() => {})}
           onDone={onDone}
-          onCancel={onCancel}
+          onSeeEntry={() => {
+            onClose()
+            navigate(`/dividas/${friend.id}`)
+          }}
         />
       )}
       {friend && !entries && !error && <ListSkeleton rows={2} />}
-      {(!friend || !entries) && (
-        <button
-          type="button"
-          onClick={onCancel}
-          className="min-h-11 w-full rounded-control border border-separator px-3 font-medium text-label"
-        >
-          {t('common.cancel')}
-        </button>
-      )}
     </div>
   )
 }

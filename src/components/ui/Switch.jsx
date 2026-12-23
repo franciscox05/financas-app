@@ -1,6 +1,6 @@
 import { focusRing } from './styles'
 
-// Interruptor ao estilo iOS (o mesmo desenho do de AppLockSection), para as
+// Interruptor ao estilo iOS, para as
 // linhas das Definições. Alvo de toque de 44 px de altura à volta do botão.
 export default function Switch({ checked, onChange, disabled = false, label }) {
   return (

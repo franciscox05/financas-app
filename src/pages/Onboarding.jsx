@@ -2,12 +2,13 @@ import { Check, ChevronLeft, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Mascot from '../components/Mascot'
+import AmountInput from '../components/ui/AmountInput'
 import { inputClass, labelClass, primaryButton, secondaryButton } from '../components/ui/styles'
 import { READY_LANGUAGES, getLanguage, languageInfo, setLanguage, t, useT } from '../i18n'
 import { parseBalanceValue } from '../lib/balanceInput'
 import { clearAccountsAndCategoriesCache } from '../lib/db'
 import { getFormat, setFormat } from '../lib/format'
-import { CURRENCIES, TEMPLATE_IDS, buildCategories, suggestAccounts } from '../lib/onboardingTemplates'
+import { CURRENCIES, TEMPLATE_IDS, buildCategories, mergeSuggestedAccounts, suggestAccounts } from '../lib/onboardingTemplates'
 import { completeOnboarding } from '../lib/profileDb'
 import { errorText } from '../lib/errorText'
 
@@ -44,8 +45,8 @@ function Choice({ selected, onClick, title, description, multi = false }) {
         {selected && <Check size={15} strokeWidth={3} />}
       </span>
       <span className="min-w-0">
-        <span className="block text-[1.0625rem] leading-snug font-medium text-label">{title}</span>
-        {description && <span className="block text-[0.8125rem] leading-snug text-label-2">{description}</span>}
+        <span className="block text-base leading-snug font-medium text-label">{title}</span>
+        {description && <span className="block text-xs leading-snug text-label-2">{description}</span>}
       </span>
     </button>
   )
@@ -63,7 +64,8 @@ export default function Onboarding() {
   const [currency, setCurrency] = useState(initial.current.format.currency)
   const [goals, setGoals] = useState(['track'])
   const [accounts, setAccounts] = useState([])
-  const [accountsTouched, setAccountsTouched] = useState(false)
+  // Contas sugeridas que a pessoa tirou: não voltam a aparecer ao andar para trás e para a frente.
+  const [removedAccounts, setRemovedAccounts] = useState([])
   const [template, setTemplate] = useState('basic')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -93,21 +95,19 @@ export default function Onboarding() {
 
   function toggleGoal(goal) {
     setGoals((prev) => (prev.includes(goal) ? prev.filter((g) => g !== goal) : [...prev, goal]))
-    setAccountsTouched(false)
   }
 
-  // Ao entrar nas contas, sugere-as a partir dos objetivos (se ainda não mexeu nelas).
+  // Ao entrar nas contas, junta as que os objetivos sugerem às que já lá estão (o que a pessoa
+  // escreveu, acrescentou ou tirou fica como ela deixou).
   useEffect(() => {
-    if (STEPS[step] !== 'accounts' || accountsTouched) return
-    setAccounts(
-      suggestAccounts(goals).map((a) => ({ id: a.id, name: t(a.nameKey), type: a.type, balance: '' })),
-    )
+    if (STEPS[step] !== 'accounts') return
+    const suggested = suggestAccounts(goals).map((a) => ({ id: a.id, name: t(a.nameKey), type: a.type, balance: '' }))
+    setAccounts((prev) => mergeSuggestedAccounts(prev, suggested, removedAccounts))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao entrar no passo
   }, [step])
 
   function updateAccount(id, patch) {
-    setAccountsTouched(true)
-    setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)))
+    setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch, own: true } : a)))
   }
 
   const categories = useMemo(
@@ -165,12 +165,12 @@ export default function Onboarding() {
             <span />
           )}
           {step > 0 && stepName !== 'done' && (
-            <span className="text-[0.8125rem] text-label-2">{t('onb.step', { n: step, total: total - 1 })}</span>
+            <span className="text-xs text-label-2">{t('onb.step', { n: step, total: total - 1 })}</span>
           )}
         </header>
 
         {preview && (
-          <p className="mt-1 rounded-control bg-warning/15 px-3 py-2 text-[0.8125rem] text-warning">{t('onb.preview')}</p>
+          <p className="mt-1 rounded-control bg-warning/15 px-3 py-2 text-xs text-warning">{t('onb.preview')}</p>
         )}
 
         <main className="flex flex-1 flex-col gap-6 py-6">
@@ -178,8 +178,8 @@ export default function Onboarding() {
             <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
               <Mascot size={160} motion="enter" />
               <div className="space-y-2">
-                <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-label">{t('onb.welcome.title')}</h1>
-                <p className="text-[1.0625rem] leading-snug text-label-2">{t('onb.welcome.body')}</p>
+                <h1 className="text-2xl leading-tight font-bold tracking-tight text-label">{t('onb.welcome.title')}</h1>
+                <p className="text-base leading-snug text-label-2">{t('onb.welcome.body')}</p>
               </div>
             </div>
           )}
@@ -192,7 +192,7 @@ export default function Onboarding() {
                 {READY_LANGUAGES.map((l) => (
                   <Choice key={l.code} selected={language === l.code} onClick={() => chooseLanguage(l.code)} title={l.label} />
                 ))}
-                <p className="px-1 text-[0.8125rem] text-label-3">{t('onb.lang.more')}</p>
+                <p className="px-1 text-xs text-label-2">{t('onb.lang.more')}</p>
               </div>
               <div>
                 <label htmlFor="onb-currency" className={labelClass}>
@@ -242,7 +242,7 @@ export default function Onboarding() {
                       <button
                         type="button"
                         onClick={() => {
-                          setAccountsTouched(true)
+                          setRemovedAccounts((prev) => [...prev, a.id])
                           setAccounts((prev) => prev.filter((x) => x.id !== a.id))
                         }}
                         aria-label={t('onb.accounts.remove', { name: a.name })}
@@ -251,24 +251,22 @@ export default function Onboarding() {
                         <X size={18} aria-hidden="true" />
                       </button>
                     </div>
-                    <input
+                    <AmountInput
                       aria-label={t('onb.accounts.balance')}
                       placeholder={t('onb.accounts.balance')}
-                      inputMode="decimal"
                       value={a.balance}
-                      onChange={(e) => updateAccount(a.id, { balance: e.target.value })}
+                      onChange={(balance) => updateAccount(a.id, { balance })}
                       className={inputClass}
                     />
                   </div>
                 ))}
-                {accounts.length === 0 && <p className="text-[0.9375rem] text-negative">{t('onb.accounts.empty')}</p>}
+                {accounts.length === 0 && <p className="text-sm text-negative">{t('onb.accounts.empty')}</p>}
                 <button
                   type="button"
                   onClick={() => {
-                    setAccountsTouched(true)
                     setAccounts((prev) => [
                       ...prev,
-                      { id: `custom-${Date.now()}`, name: t('onb.accounts.new'), type: 'cash', balance: '' },
+                      { id: `custom-${Date.now()}`, name: t('onb.accounts.new'), type: 'cash', balance: '', own: true },
                     ])
                   }}
                   className={`${secondaryButton} flex w-full items-center justify-center gap-1.5`}
@@ -293,7 +291,7 @@ export default function Onboarding() {
                   />
                 ))}
               </div>
-              <p className="px-1 text-[0.8125rem] text-label-2">{t('onb.tpl.preview', { count: categories.length })}</p>
+              <p className="px-1 text-xs text-label-2">{t('onb.tpl.preview', { count: categories.length })}</p>
             </>
           )}
 
@@ -301,12 +299,12 @@ export default function Onboarding() {
             <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
               <Mascot size={128} motion="idle" />
               <Heading title={t('onb.done.title')} body={t('onb.done.body')} centered />
-              <ul className="w-full space-y-1 rounded-group bg-surface p-4 text-left text-[0.9375rem] text-label">
+              <ul className="w-full space-y-1 rounded-group bg-surface p-4 text-left text-sm text-label">
                 <li>{t('onb.done.accounts', { count: validAccounts.length })}</li>
                 <li>{t('onb.done.categories', { count: categories.length })}</li>
                 <li>{t('onb.done.lang', { language: languageInfo(language).label, currency })}</li>
               </ul>
-              {error && <p role="alert" className="text-[0.9375rem] text-negative">{error}</p>}
+              {error && <p role="alert" className="text-sm text-negative">{error}</p>}
             </div>
           )}
         </main>
@@ -327,7 +325,7 @@ export default function Onboarding() {
                 {stepName === 'welcome' ? t('onb.welcome.cta') : t('onb.next')}
               </button>
               {stepName === 'goals' && (
-                <button type="button" onClick={() => setStep((s) => s + 1)} className="min-h-11 w-full text-[0.9375rem] text-label-2">
+                <button type="button" onClick={() => setStep((s) => s + 1)} className="min-h-11 w-full text-sm text-label-2">
                   {t('onb.skip')}
                 </button>
               )}
@@ -342,8 +340,8 @@ export default function Onboarding() {
 function Heading({ title, body, centered = false }) {
   return (
     <div className={`space-y-1.5 ${centered ? 'text-center' : ''}`}>
-      <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-label">{title}</h1>
-      <p className="text-[1.0625rem] leading-snug text-label-2">{body}</p>
+      <h1 className="text-2xl leading-tight font-bold tracking-tight text-label">{title}</h1>
+      <p className="text-base leading-snug text-label-2">{body}</p>
     </div>
   )
 }

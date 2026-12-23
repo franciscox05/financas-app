@@ -11,7 +11,6 @@ import { errorText } from '../lib/errorText'
 export default function IncomingRequests({ onChanged }) {
   const toast = useToast()
   const [requests, setRequests] = useState([])
-  const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
   const mounted = useRef(true)
   const loadSeq = useRef(0)
@@ -28,8 +27,8 @@ export default function IncomingRequests({ onChanged }) {
     try {
       const list = await listIncomingRequests()
       if (mounted.current && seq === loadSeq.current) setRequests(list)
-    } catch (err) {
-      if (mounted.current && seq === loadSeq.current) setError(errorText(err))
+    } catch {
+      // Fica o que lá estava: a página já diz que não há rede.
     }
   }, [])
 
@@ -41,7 +40,6 @@ export default function IncomingRequests({ onChanged }) {
   async function respond(request, accept) {
     if (busyId) return
     setBusyId(request.id)
-    setError('')
     try {
       await respondFriendRequest(request.id, accept)
       if (mounted.current) {
@@ -59,7 +57,7 @@ export default function IncomingRequests({ onChanged }) {
       await load()
       onChanged?.()
     } catch (err) {
-      if (mounted.current) setError(errorText(err))
+      toast.error(errorText(err))
       // O pedido pode já não existir (cancelado pelo outro lado): refresca.
       await load()
     } finally {
@@ -67,20 +65,14 @@ export default function IncomingRequests({ onChanged }) {
     }
   }
 
-  if (requests.length === 0 && !error) return null
+  if (requests.length === 0) return null
 
   return (
     <section
       aria-label={t('inc.title')}
-      className="space-y-3 rounded-control border border-separator bg-surface p-4"
+      className="space-y-3 rounded-group bg-surface p-4"
     >
-      <h3 className="text-sm font-semibold text-label-2">{t('inc.titleN', { n: requests.length })}</h3>
-
-      {error && (
-        <p role="alert" className="text-sm text-negative">
-          {error}
-        </p>
-      )}
+      <h2 className="text-xs font-semibold tracking-wide text-label-2 uppercase">{t('inc.titleN', { n: requests.length })}</h2>
 
       <ul className="divide-y divide-separator">
         {requests.map((request) => (

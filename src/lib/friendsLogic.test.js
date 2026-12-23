@@ -5,8 +5,6 @@ import {
   mbwayForStorage,
   phoneForProfile,
   requestLinkFailure,
-  repaymentTransactionType,
-  checkRepaymentInput,
   hasOpenBalance,
 } from './friendsLogic.js'
 
@@ -27,32 +25,12 @@ test('mbwayForStorage guarda os 9 dígitos locais', () => {
   assert.throws(() => mbwayForStorage('12'), /inválido/)
 })
 
-test('repaymentTransactionType', () => {
-  assert.equal(repaymentTransactionType('repaid_to_me'), 'income')
-  assert.equal(repaymentTransactionType('repaid_to_them'), 'expense')
-})
-
-test('checkRepaymentInput exige conta e categoria só com bank', () => {
-  assert.throws(() => checkRepaymentInput({ settlement: 'bank' }), /conta e a categoria/)
-  assert.throws(() => checkRepaymentInput({ settlement: 'bank', accountId: 'a' }), /conta e a categoria/)
-  assert.doesNotThrow(() => checkRepaymentInput({ settlement: 'bank', accountId: 'a', categoryId: 'c' }))
-  assert.doesNotThrow(() => checkRepaymentInput({ settlement: 'cash' }))
-  assert.doesNotThrow(() => checkRepaymentInput({ settlement: 'offset' }))
-})
-
 test('hasOpenBalance', () => {
   assert.equal(hasOpenBalance(0), false)
   assert.equal(hasOpenBalance(undefined), false)
   assert.equal(hasOpenBalance(0.001), false)
   assert.equal(hasOpenBalance(0.01), true)
   assert.equal(hasOpenBalance(-5), true)
-})
-
-test('repaymentNote usa a nota escrita, senão um rótulo genérico', async () => {
-  const { repaymentNote } = await import('./friendsLogic.js')
-  assert.equal(repaymentNote('Jantar'), 'Jantar')
-  assert.equal(repaymentNote('  '), 'Liquidação de dívida')
-  assert.equal(repaymentNote(''), 'Liquidação de dívida')
 })
 
 test('friendNameError troca "item" por "amigo" só no nome repetido', async () => {

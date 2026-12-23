@@ -111,7 +111,7 @@ export default function PersonalInfoSection() {
         ) : (
           <div
             aria-hidden="true"
-            className="display flex size-24 items-center justify-center rounded-full bg-accent-fill text-[2rem] font-semibold text-white"
+            className="display flex size-24 items-center justify-center rounded-full bg-accent-fill text-3xl font-semibold text-white"
           >
             {avatarInitials(value, user?.email)}
           </div>
@@ -144,7 +144,7 @@ export default function PersonalInfoSection() {
               className={inputClass}
             />
             {error && (
-              <p role="alert" className="text-[0.9375rem] text-negative">
+              <p role="alert" className="text-sm text-negative">
                 {error}
               </p>
             )}
@@ -161,7 +161,7 @@ export default function PersonalInfoSection() {
           <div className="flex items-center justify-center">
             {/* espaço igual ao do lápis, para o nome ficar mesmo ao centro */}
             <span aria-hidden="true" className="size-11 shrink-0" />
-            <h1 className="min-w-0 truncate text-[1.75rem] leading-tight font-bold tracking-tight text-label">
+            <h1 className="min-w-0 truncate text-2xl leading-tight font-bold tracking-tight text-label">
               {loaded ? value || t('pi.noName') : '...'}
             </h1>
             <button
@@ -179,10 +179,10 @@ export default function PersonalInfoSection() {
             </button>
           </div>
         )}
-        {!editing && <p className="truncate text-[0.9375rem] text-label-2">{user?.email}</p>}
+        {!editing && <p className="truncate text-sm text-label-2">{user?.email}</p>}
       </div>
       {avatarError && (
-        <p role="alert" className="mt-2 text-[0.9375rem] text-negative">
+        <p role="alert" className="mt-2 text-sm text-negative">
           {avatarError}
         </p>
       )}

@@ -54,38 +54,6 @@ export async function getOutgoingRequest(friendId) {
   return data
 }
 
-// Para movimentos "repaid_*" o settlement é bank|cash|offset; nos "paid_*"
-// tem de ser null. `isLoan` (só em "paid_*"): é dinheiro emprestado, não uma compra; a
-// marca fica na linha "paid_for_me" (a do amigo em "Emprestei-lhe", a minha em
-// "Emprestou-me"). Só se envia quando é true, para não depender da migração nos outros casos.
-export async function createSharedEntry({
-  friendId,
-  kind,
-  amount,
-  note,
-  occurredOn,
-  dueOn,
-  settlement,
-  accountId,
-  categoryId,
-  transactionId,
-  isLoan = false,
-}) {
-  return rpc('create_shared_entry', {
-    p_friend_id: friendId,
-    p_kind: kind,
-    p_amount: amount,
-    p_note: note || null,
-    p_occurred_on: occurredOn,
-    p_due_on: dueOn || null,
-    p_settlement: settlement || null,
-    p_account_id: accountId || null,
-    p_category_id: categoryId || null,
-    p_transaction_id: transactionId || null,
-    ...(isLoan ? { p_is_loan: true } : {}),
-  })
-}
-
 export async function respondEntry({ id, accept, note, settlement, accountId, categoryId }) {
   await rpc('respond_entry', {
     p_id: id,
@@ -97,22 +65,38 @@ export async function respondEntry({ id, accept, note, settlement, accountId, ca
   })
 }
 
-export async function cancelPendingEntry(id) {
-  await rpc('cancel_pending_entry', { p_id: id })
+// `keepCategoryId`: a compra não sai da conta, passa a gasto teu nessa categoria. Sem ele, a parte de
+// uma compra dividida fica na conta na mesma; só a compra (ou o empréstimo) inteira é que sai
+// (regra do servidor em `_release_entry_transaction`; em lib/entryRelease.js para o aviso).
+const keepParam = (categoryId) => (categoryId ? { p_keep_category_id: categoryId } : {})
+
+export async function cancelPendingEntry(id, { keepCategoryId } = {}) {
+  await rpc('cancel_pending_entry', { p_id: id, ...keepParam(keepCategoryId) })
 }
 
 // Depois de "Corrigir e reenviar" criar o movimento substituto, aposenta o
 // contestado (deixa de contar) — evita contar os dois.
-export async function retireDeclinedEntry(id) {
-  await rpc('retire_declined_entry', { p_id: id })
+export async function retireDeclinedEntry(id, { keepCategoryId } = {}) {
+  await rpc('retire_declined_entry', { p_id: id, ...keepParam(keepCategoryId) })
+}
+
+// A mesma devolução registada pelos dois: fica só a do amigo (`theirsId`), confirmada e ligada ao
+// registo que eu já tinha na conta; a minha (`mineId`) sai.
+export async function mergeDuplicateRepayment(theirsId, mineId) {
+  await rpc('merge_duplicate_repayment', { p_theirs: theirsId, p_mine: mineId })
 }
 
 export async function requestCancel(id) {
   await rpc('request_cancel', { p_id: id })
 }
 
-export async function respondCancel(id, accept) {
-  await rpc('respond_cancel', { p_id: id, p_accept: accept })
+export async function respondCancel(id, accept, { keepCategoryId } = {}) {
+  await rpc('respond_cancel', { p_id: id, p_accept: accept, ...keepParam(keepCategoryId) })
+}
+
+// Desliga os dois contactos um do outro: cada pessoa fica com os seus movimentos e o seu saldo.
+export async function unlinkFriend(friendId) {
+  await rpc('unlink_friend', { p_friend_id: friendId })
 }
 
 // Movimentos que esperam uma resposta minha: pendentes criados pelo outro ou

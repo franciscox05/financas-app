@@ -45,8 +45,9 @@ async function readAll(table) {
 }
 
 export async function exportAllData() {
-  const { data, error } = await supabase.auth.getUser()
+  const { data, error } = await supabase.auth.getSession()
   if (error) throw error
+  const { user } = data.session
   const results = {}
   for (const table of EXPORT_TABLES) {
     try {
@@ -56,20 +57,8 @@ export async function exportAllData() {
     }
   }
   return buildExport(results, {
-    userId: data.user.id,
-    email: data.user.email,
+    userId: user.id,
+    email: user.email,
     exportedAt: new Date().toISOString(),
   })
-}
-
-export function downloadJson(filename, value) {
-  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
 }

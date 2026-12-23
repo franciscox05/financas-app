@@ -1,9 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  balanceOfAt,
   positionsFromBalances,
-  receivablesAndPayables,
   signedCents,
   balanceOf,
   describeBalance,
@@ -11,7 +9,6 @@ import {
   entryLabel,
   lifetimeTotals,
   entryCounts,
-  forgivenessEntry,
   entryStates,
 } from './ledgerMath.js'
 
@@ -35,10 +32,13 @@ test('suggestedRepayment', () => {
   assert.equal(suggestedRepayment(0), null)
 })
 test('entryLabel', () => {
-  assert.equal(entryLabel('paid_for_them'), 'emprestei-lhe')
-  assert.equal(entryLabel('paid_for_me'), 'pagou por mim')
-  assert.equal(entryLabel('repaid_to_me'), 'devolveu-me')
-  assert.equal(entryLabel('repaid_to_them'), 'devolvi-lhe')
+  assert.equal(entryLabel({ kind: 'paid_for_them' }), 'emprestei-lhe')
+  assert.equal(entryLabel({ kind: 'paid_for_me' }), 'pagou por mim')
+  assert.equal(entryLabel({ kind: 'paid_for_me', is_loan: true }), 'emprestou-me')
+  assert.equal(entryLabel({ kind: 'repaid_to_me' }), 'devolveu-me')
+  assert.equal(entryLabel({ kind: 'repaid_to_them' }), 'devolvi-lhe')
+  assert.equal(entryLabel({ kind: 'repaid_to_me', is_forgiveness: true }), 'perdoei-lhe')
+  assert.equal(entryLabel({ kind: 'repaid_to_them', is_forgiveness: true }), 'perdoou-me')
 })
 test('lifetimeTotals soma por direção, ignorando devoluções já feitas e movimentos que não contam', () => {
   const entries = [
@@ -50,11 +50,13 @@ test('lifetimeTotals soma por direção, ignorando devoluções já feitas e mov
     { kind: 'paid_for_them', amount: 999, status: 'cancelled' },
     // Pendente criado pelo amigo (não por mim): ainda não conta do meu lado.
     { kind: 'paid_for_them', amount: 888, status: 'pending', created_by: 'him', user_id: 'me' },
+    // Perdoado não é devolvido.
+    { kind: 'repaid_to_me', amount: 4, status: 'confirmed', is_forgiveness: true },
   ]
-  assert.deepEqual(lifetimeTotals(entries), { lent: 35, borrowed: 5, repaidToMe: 25, repaidToThem: 0 })
+  assert.deepEqual(lifetimeTotals(entries), { lent: 35, borrowed: 5, repaidToMe: 25, repaidToThem: 0, forgiven: 4, forgivenMe: 0 })
 })
 test('lifetimeTotals de lista vazia é tudo 0', () => {
-  assert.deepEqual(lifetimeTotals([]), { lent: 0, borrowed: 0, repaidToMe: 0, repaidToThem: 0 })
+  assert.deepEqual(lifetimeTotals([]), { lent: 0, borrowed: 0, repaidToMe: 0, repaidToThem: 0, forgiven: 0, forgivenMe: 0 })
 })
 test('entryCounts: pendente conta se eu criei, não conta se o outro criou', () => {
   const ME = 'me'
@@ -88,41 +90,12 @@ test('balanceOf: um gasto partilhado pendente já conta do lado de quem o criou'
     0,
   )
 })
-test('forgivenessEntry: devolveu a mais (bilhete 12€ > dívida 9,99€), perdoa os 2,01€', () => {
-  // Eu devo 9,99€; devolvo-lhe 12€ (bilhete) → passo a ter 2,01€ a meu favor.
-  assert.deepEqual(forgivenessEntry('repaid_to_them', -9.99, 12), { kind: 'repaid_to_me', amount: 2.01 })
-})
-test('forgivenessEntry: devolveu a menos, perdoa o resto que faltava', () => {
-  // Ele deve-me 9,99€; devolve-me só 5€ → continua a faltar 4,99€ (ainda a dever-me).
-  assert.deepEqual(forgivenessEntry('repaid_to_me', 9.99, 5), { kind: 'repaid_to_me', amount: 4.99 })
-})
-test('forgivenessEntry: valor exato não sobra nada para perdoar', () => {
-  assert.equal(forgivenessEntry('repaid_to_them', -9.99, 9.99), null)
-})
 test('signedCents tabela de sinais e kind desconhecido', () => {
   assert.equal(signedCents('paid_for_them', 1.1), 110)
   assert.equal(signedCents('paid_for_me', '2.5'), -250)
   assert.equal(signedCents('repaid_to_me', 3), -300)
   assert.equal(signedCents('repaid_to_them', 4), 400)
   assert.throws(() => signedCents('xpto', 1))
-})
-
-// Saldo de amigos no tempo e por direção — para o Património (modo Global e
-// cartão "A receber / A pagar").
-const atEntry = (kind, amount, occurred_on) => ({ kind, amount, occurred_on, status: 'confirmed' })
-
-test('balanceOfAt ignora movimentos posteriores à data', () => {
-  const entries = [atEntry('paid_for_them', 4490, '2025-01-01'), atEntry('repaid_to_me', 490, '2026-11-01')]
-  assert.equal(balanceOfAt(entries, '2026-06-30'), 4490)
-  assert.equal(balanceOfAt(entries, '2026-11-30'), 4000)
-})
-
-test('receivablesAndPayables separa as duas direções em vez de as cruzar', () => {
-  const nelson = [atEntry('paid_for_them', 50, '2026-11-01')]
-  const tiago = [atEntry('paid_for_me', 30, '2026-11-01')]
-  const quites = [atEntry('paid_for_them', 10, '2026-11-01'), atEntry('repaid_to_me', 10, '2026-11-02')]
-  const r = receivablesAndPayables([nelson, tiago, quites])
-  assert.deepEqual(r, { receivable: 50, payable: 30, net: 20 })
 })
 
 test('positionsFromBalances separa a receber e a pagar a partir dos saldos por amigo', () => {
@@ -245,4 +218,10 @@ test('dívida escolhida que já está paga ou não existe: cai no automático', 
     { id: 'pay', kind: 'repaid_to_me', amount: 3, occurred_on: '2026-12-01', created_at: '2', target_entry_id: 'inexistente' },
   ]
   assert.equal(entryStates(entries).get('old').left, 7)
+})
+
+test('um saldo inicial recusado não conta: os movimentos que ele juntava voltam a contar', () => {
+  const own = { status: 'declined', created_by: 'me', user_id: 'me' }
+  assert.equal(entryCounts(own), true)
+  assert.equal(entryCounts({ ...own, is_opening: true }), false)
 })

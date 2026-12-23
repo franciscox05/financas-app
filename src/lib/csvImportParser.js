@@ -23,24 +23,64 @@ const DATE_PATTERNS = [
   { regex: /^(\d{1,2})[/-](\d{1,2})[/-](\d{2})$/, order: ['d', 'm', 'y2'] },
 ]
 
-/** Lê o ficheiro CSV no cliente. Deteta automaticamente o separador (",", ";", tab). */
-export function parseCsvFile(file) {
-  return new Promise((resolve, reject) => {
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      delimitersToGuess: [',', ';', '\t', '|'],
-      complete: (result) => {
-        const headers = result.meta.fields ?? []
-        if (headers.length === 0 || result.data.length === 0) {
-          reject(new Error(t('csv.unreadable')))
-          return
-        }
-        resolve({ headers, data: result.data })
-      },
-      error: (err) => reject(err),
+const DELIMITERS = [';', ',', '\t', '|']
+// Até onde se procura o cabeçalho: alguns bancos põem antes dele o número da conta, as datas, etc.
+const HEADER_WITHIN = 40
+
+/** Lê o ficheiro CSV no cliente: devolve os nomes das colunas e uma linha por movimento. */
+export async function parseCsvFile(file) {
+  return parseCsvText(decodeCsv(new Uint8Array(await file.arrayBuffer())))
+}
+
+// Muitos bancos portugueses exportam em Windows-1252, e alguns em UTF-16. Lido como UTF-8, "Débito" e
+// "Descrição" perdiam os acentos: as colunas não se reconheciam e as notas ficavam estragadas.
+export function decodeCsv(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+export function parseCsvText(text) {
+  const table = findTable(text)
+  // Colunas sem nome e sem nada escrito (um ";" a mais no fim das linhas) não contam.
+  const columns = table.header
+    .map((name, i) => ({ name: name.trim(), i }))
+    .filter(({ name, i }) => name || table.lines.some((cells) => cells[i]?.trim()))
+  const headers = []
+  for (const { name, i } of columns) {
+    const base = name || t('csv.column', { n: i + 1 })
+    headers.push(headers.includes(base) ? `${base} (${i + 1})` : base)
+  }
+  if (headers.length === 0 || table.lines.length === 0) throw new Error(t('csv.unreadable'))
+  const data = table.lines.map((cells) => Object.fromEntries(columns.map(({ i }, k) => [headers[k], cells[i] ?? ''])))
+  return { headers, data }
+}
+
+// O separador e o cabeçalho certos são os que dão colunas conhecidas com datas por baixo. Se nenhuns
+// derem, fica o separador que divide mais linhas por igual, e é a pessoa que diz o que é cada coluna.
+function findTable(text) {
+  let fallback = null
+  for (const delimiter of DELIMITERS) {
+    const lines = Papa.parse(text, { delimiter, skipEmptyLines: 'greedy' }).data
+    const tableAt = (i) => ({ header: lines[i] ?? [], lines: lines.slice(i + 1) })
+    const top = lines.slice(0, HEADER_WITHIN)
+    const found = top.findIndex((cells, i) => {
+      const { columns, confident } = detectColumns(cells, [])
+      const dateAt = cells.indexOf(columns.date)
+      return confident && lines.slice(i + 1, i + 21).some((row) => parseDateText(row[dateAt]))
     })
-  })
+    if (found !== -1) return tableAt(found)
+    const width = Math.max(0, ...top.map((cells) => cells.length))
+    const even = width > 1 ? lines.filter((cells) => cells.length === width).length : 0
+    if (!fallback || even > fallback.even) {
+      fallback = { even, table: tableAt(top.findIndex((cells) => cells.length === width)) }
+    }
+  }
+  return fallback.table
 }
 
 function bestHeaderFor(headers, hints, taken) {
@@ -69,7 +109,8 @@ function bestHeaderFor(headers, hints, taken) {
 // lido como 1,50 €. Exceção: com parte inteira "0" ("0.500") é decimal.
 export function parseAmountText(text) {
   const cleaned = String(text ?? '')
-    .replace(/[€$£]/g, '')
+    .replace(/[€$£]|EUR|USD|GBP|CHF|BRL/g, '')
+    .replace(/[\u2212\u2013]/g, '-')
     .replace(/[\s  ]/g, '')
   if (!cleaned) return null
 
@@ -99,7 +140,8 @@ export function parseAmountText(text) {
 }
 
 function parseDateText(text) {
-  const trimmed = String(text ?? '').trim()
+  // Alguns bancos juntam a hora ("2026-12-01 10:22:33"): só interessa o dia.
+  const trimmed = String(text ?? '').trim().replace(/[T ]\d{1,2}:\d{2}.*$/, '')
   for (const { regex, order } of DATE_PATTERNS) {
     const match = trimmed.match(regex)
     if (!match) continue
@@ -132,7 +174,10 @@ function parseDateText(text) {
 export function detectColumns(headers, sampleRows) {
   const taken = new Set()
   const date = bestHeaderFor(headers, HEADER_HINTS.date, taken)
-  if (date) taken.add(date)
+  // "Data valor" e "Saldo disponível" nunca são o valor nem a descrição do movimento.
+  for (const header of headers) {
+    if (/\b(data|date|saldo|balance)\b/.test(normalize(header))) taken.add(header)
+  }
   const description = bestHeaderFor(headers, HEADER_HINTS.description, taken)
   if (description) taken.add(description)
 
@@ -170,10 +215,11 @@ export function detectColumns(headers, sampleRows) {
  * Converte as linhas em bruto do CSV para o formato que o resto da app usa
  * (occurredOn ISO, type income/expense, amount sempre positivo, note). Linhas
  * que não têm data ou valor válidos ficam marcadas com `invalid: true` em vez
- * de serem descartadas em silêncio — o utilizador decide se as ignora.
+ * de serem descartadas em silêncio — o utilizador decide se as ignora. Só saem
+ * as que não têm data nenhuma nem valor que se leia: são o rodapé do extrato.
  */
 export function buildCsvRows(data, columns) {
-  return data.map((raw, index) => {
+  const rows = data.map((raw, index) => {
     const occurredOn = columns.date ? parseDateText(raw[columns.date]) : null
 
     let signedAmount = null
@@ -202,4 +248,5 @@ export function buildCsvRows(data, columns) {
         : [raw[columns.debit], raw[columns.credit]].filter(Boolean).join(' / '),
     }
   })
+  return rows.filter((r) => !r.invalid || String(r.originalDate ?? '').trim() || r.amount > 0)
 }

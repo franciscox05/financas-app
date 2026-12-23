@@ -1,11 +1,11 @@
+import { hiddenMoney, usePrivacy } from '../context/privacyContext'
 import { t } from '../i18n'
-import { usePrivacy } from '../context/privacyContext'
-import { currencySymbol, eur } from '../lib/format'
+import { eur } from '../lib/format'
 
 // Mostra um montante; com o modo privacidade ativo mostra uma máscara fixa
 // ("•••• €"), que não revela nem o valor nem quantos dígitos tem.
 // Usa `value` (formata como "12,50 €") ou `children` (texto já formatado).
-export default function Money({ value, children, mask = `•••• ${currencySymbol()}` }) {
+export default function Money({ value, children, mask = hiddenMoney() }) {
   const { hidden } = usePrivacy()
   if (hidden) {
     return (

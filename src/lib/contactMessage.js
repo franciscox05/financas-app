@@ -1,7 +1,7 @@
 import { t } from '../i18n/index.js'
 // Mensagem de lembrete e ligações de contacto (WhatsApp/SMS) para amigos.
 import { eur, shortDate } from './format.js'
-import { entryCounts, entryLabel, signedCents } from './ledgerMath.js'
+import { entryCounts, entryLabel, openItems, signedCents } from './ledgerMath.js'
 
 // Só dígitos com indicativo, que é o que o wa.me exige. 9 dígitos assumem
 // Portugal (+351); "00" é o prefixo internacional equivalente a "+".
@@ -34,6 +34,18 @@ export function formatPhoneDisplay(raw) {
   return `+${digits}`
 }
 
+// O que ainda está por pagar, para o lembrete: as notas das dívidas em aberto, das mais antigas para
+// as mais recentes ("Jantar, Bilhetes e mais 2"). '' se não houver nenhuma com nota.
+export function openDebtsText(entries, max = 3) {
+  const notes = openItems(entries)
+    .owesMe.filter((i) => i.entry.kind === 'paid_for_them')
+    .map((i) => String(i.entry.note ?? '').trim())
+    .filter(Boolean)
+  const unique = [...new Set(notes)]
+  const shown = unique.slice(0, max).join(', ')
+  return unique.length > max ? t('msg.andMore', { notes: shown, n: unique.length - max }) : shown
+}
+
 export function reminderText({ friendName, amount, note, mbwayPhone }) {
   const detail = note ? ` (${note})` : ''
   const ask = mbwayPhone
@@ -62,7 +74,7 @@ export function ledgerSummaryText({ friendName, entries, balance }) {
     .map((e) => {
       const amount = signedCents(e.kind, e.amount) / 100
       const sign = amount >= 0 ? '+' : '-'
-      return `${shortDate(e.occurred_on, { withYear: true })} · ${e.note || entryLabel(e.kind)}: ${sign}${eur(Math.abs(amount))}`
+      return `${shortDate(e.occurred_on, { withYear: true })} · ${e.note || entryLabel(e)}: ${sign}${eur(Math.abs(amount))}`
     })
 
   const balanceLine =

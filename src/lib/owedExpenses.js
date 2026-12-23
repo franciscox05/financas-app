@@ -14,7 +14,7 @@ import { replayLedger } from './ledgerReplay.js'
 //  - um pagamento meu ANTES da dívida (adiantamento): conta no dia do pagamento;
 //  - uma compensação com dinheiro que lhe emprestei (paid_for_them): conta no dia em que
 //    as duas coisas se encontram (a mais recente).
-// Cada fatia: { id, amount, paidOn, debtOn, categoryId, note } (amount em euros).
+// Cada fatia: { id, friendId, amount, paidOn, debtOn, categoryId, note } (amount em euros).
 export function owedPaymentSlices(entries) {
   const out = []
   replayLedger(entries, {
@@ -42,6 +42,7 @@ export function owedPaymentSlices(entries) {
       }
       out.push({
         id: `${e.id}:${other.id}`,
+        friendId: e.friend_id,
         amount: used / 100,
         paidOn,
         debtOn: debt.occurred_on,
@@ -68,6 +69,7 @@ export function owedExpensesAsTransactions(slices, categories = []) {
       occurred_on: s.paidOn,
       debt_on: s.debtOn,
       category_id: known ? s.categoryId : null,
+      friend_id: s.friendId,
       note: s.note,
       categories: { name: known ? names.get(s.categoryId) : t('owed.category') },
     }

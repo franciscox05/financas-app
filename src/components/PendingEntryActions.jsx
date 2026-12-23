@@ -1,19 +1,16 @@
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
+import { useMoneyText } from '../context/privacyContext'
 import { useToast } from '../context/toastContext'
-import {
-  cancelPendingEntry,
-  getMirrorIsLoan,
-  getMirrorSettlement,
-  requestCancel,
-  respondCancel,
-  respondEntry,
-  retireDeclinedEntry,
-} from '../lib/linkedDb'
-import { canRequestCancel, canRespond, isCancelRequestForMe, loanAcceptType } from '../lib/linkedLogic'
+import { ensureLendingCategory } from '../lib/db'
+import { rememberAccount } from '../lib/defaultAccount'
+import { shortDate } from '../lib/format'
+import { listEntries } from '../lib/friendsDb'
+import { getMirrorIsLoan, getMirrorSettlement, mergeDuplicateRepayment, respondCancel, respondEntry } from '../lib/linkedDb'
+import { canRespond, findDuplicateRepayment, isCancelRequestForMe, loanAcceptType, noteForMe } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
-import ConfirmDialog from './ConfirmDialog'
 import LoanAcceptFields from './LoanAcceptFields'
+import ReleaseButton from './ReleaseButton'
 import SettlementFields from './SettlementFields'
 import { inputClass, primaryButton, secondaryButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
@@ -24,14 +21,16 @@ const EMPTY_CHOICE = { ready: false, settlement: '', accountId: null, categoryId
 // o ecrã; `onResend` abre a folha pré-preenchida para corrigir um contestado.
 export default function PendingEntryActions({ entry, friend, viewerId, onChanged, onResend }) {
   const toast = useToast()
-  const [mode, setMode] = useState(null) // null | 'contest' | 'accept' | 'acceptLoan'
+  const money = useMoneyText()
+  const [mode, setMode] = useState(null) // null | 'contest' | 'accept' | 'acceptLoan' | 'duplicate'
   // Tipo da transação de um empréstimo aceite ('income' | 'expense'), ver loanAcceptType.
   const [loanType, setLoanType] = useState(null)
   const [note, setNote] = useState('')
   const [choice, setChoice] = useState(EMPTY_CHOICE)
   const [suggestedSettlement, setSuggestedSettlement] = useState('')
   const [loadingSuggestion, setLoadingSuggestion] = useState(false)
-  const [confirmCancel, setConfirmCancel] = useState(false)
+  // A mesma devolução já registada por mim: { entry, mode } (ver findDuplicateRepayment), ou null.
+  const [duplicate, setDuplicate] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const mounted = useRef(true)
@@ -71,6 +70,33 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
       {error}
     </p>
   )
+  // Aceitar com dinheiro a entrar ou a sair de uma conta minha (`type` 'income' | 'expense').
+  async function acceptIntoAccount(type, { settlement, accountId, categoryId }) {
+    const lendingId = accountId ? categoryId || (await ensureLendingCategory(type)).id : null
+    const note = noteForMe(entry, viewerId, friend.name)
+    await respondEntry({ id: entry.id, accept: true, note: note === entry.note ? null : note, settlement, accountId, categoryId: lendingId })
+    if (accountId) rememberAccount(type, accountId)
+  }
+
+  // Aceitar uma devolução: primeiro vê se não é a mesma que eu já registei (os dois a registar o
+  // mesmo pagamento contava-o a dobrar) e traz a forma de pagamento que o amigo escolheu.
+  async function startAcceptRepayment() {
+    setChoice(EMPTY_CHOICE)
+    setError('')
+    setSuggestedSettlement('')
+    setLoadingSuggestion(true)
+    // Sem sugestão ou sem lista não é bloqueante: aceita-se como sempre.
+    const [suggestion, entries] = await Promise.all([
+      getMirrorSettlement(entry.id).catch(() => null),
+      listEntries(friend.id).catch(() => []),
+    ])
+    if (!mounted.current) return
+    setSuggestedSettlement(suggestion ?? '')
+    setLoadingSuggestion(false)
+    const same = findDuplicateRepayment(entry, entries, viewerId)
+    setDuplicate(same)
+    setMode(same ? 'duplicate' : 'accept')
+  }
 
   if (canRespond(entry, viewerId)) {
     if (mode === 'contest') {
@@ -83,7 +109,7 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
           }}
         >
           <label htmlFor={`contest-${entry.id}`} className="block text-xs font-medium text-label-2">
-            O que não está certo? (opcional)
+            {t('pend.whatsWrong')}
           </label>
           <input
             id={`contest-${entry.id}`}
@@ -108,6 +134,33 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
       )
     }
 
+    if (mode === 'duplicate' && duplicate) {
+      const values = { name: friend.name, value: money(entry.amount), date: shortDate(duplicate.entry.occurred_on) }
+      return (
+        <div className="space-y-2">
+          <p className="text-sm text-label">{t('dup.askSame', values)}</p>
+          {errorLine}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                duplicate.mode === 'merge'
+                  ? run(() => mergeDuplicateRepayment(entry.id, duplicate.entry.id), t('dup.merged'))
+                  : run(() => respondEntry({ id: entry.id, accept: false, note: t('dup.contestNote') }), t('dup.contested', values))
+              }
+              className={primaryButton}
+            >
+              {busy ? t('common.saving') : t('dup.same')}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setMode('accept')} className={secondaryButton}>
+              {t('dup.two')}
+            </button>
+          </div>
+        </div>
+      )
+    }
+
     if (mode === 'accept') {
       return (
         <form
@@ -115,17 +168,7 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
           onSubmit={(e) => {
             e.preventDefault()
             if (!choice.ready) return
-            run(
-              () =>
-                respondEntry({
-                  id: entry.id,
-                  accept: true,
-                  settlement: choice.settlement,
-                  accountId: choice.accountId,
-                  categoryId: choice.categoryId,
-                }),
-              t('pend.accepted'),
-            )
+            run(() => acceptIntoAccount(entry.kind === 'repaid_to_me' ? 'income' : 'expense', choice), t('pend.accepted'))
           }}
         >
           <SettlementFields
@@ -155,16 +198,7 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
           onSubmit={(e) => {
             e.preventDefault()
             if (!choice.ready) return
-            run(
-              () =>
-                respondEntry({
-                  id: entry.id,
-                  accept: true,
-                  accountId: choice.accountId,
-                  categoryId: choice.categoryId,
-                }),
-              t('pend.accepted'),
-            )
+            run(() => acceptIntoAccount(loanType, choice), t('pend.accepted'))
           }}
         >
           <LoanAcceptFields type={loanType} idPrefix={`accept-${entry.id}`} disabled={busy} onChange={setChoice} />
@@ -190,20 +224,11 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
             type="button"
             disabled={busy || loadingSuggestion}
             onClick={async () => {
-              if (isRepayment) {
-                setChoice(EMPTY_CHOICE)
-                setError('')
-                setSuggestedSettlement('')
-                setLoadingSuggestion(true)
-                try {
-                  const suggestion = await getMirrorSettlement(entry.id)
-                  if (mounted.current) setSuggestedSettlement(suggestion ?? '')
-                } catch {
-                  // Sem sugestão não é bloqueante: o aceitador escolhe à mão.
-                } finally {
-                  if (mounted.current) setLoadingSuggestion(false)
-                }
-                if (mounted.current) setMode('accept')
+              if (entry.is_forgiveness) {
+                // Um perdão não mexe em dinheiro: não há conta nem forma de pagamento a escolher.
+                run(() => respondEntry({ id: entry.id, accept: true, settlement: 'offset' }), t('pend.accepted'))
+              } else if (isRepayment) {
+                await startAcceptRepayment()
               } else {
                 // Empréstimo de dinheiro: pede a conta antes de aceitar. Do lado "paid_for_them"
                 // só o servidor sabe se o movimento do outro é um empréstimo.
@@ -255,17 +280,9 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
 
   if (entry.status === 'pending' && entry.mirror_id && entry.created_by === viewerId) {
     return (
-      <div className="space-y-2">
-        {errorLine}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => run(() => cancelPendingEntry(entry.id), t('pend.requestCancelled'))}
-          className={secondaryButton}
-        >
-          {busy ? t('pend.cancelling') : t('pend.cancel')}
-        </button>
-      </div>
+      <ReleaseButton action="cancel" entry={entry} friend={friend} onChanged={onChanged} className={secondaryButton}>
+        {t('rel.cancelOk')}
+      </ReleaseButton>
     )
   }
 
@@ -274,14 +291,9 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
       <div className="space-y-2">
         {errorLine}
         <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => run(() => respondCancel(entry.id, true), t('pend.annulled'))}
-            className={primaryButton}
-          >
+          <ReleaseButton action="accept" entry={entry} friend={friend} onChanged={onChanged} disabled={busy} className={primaryButton}>
             {t('pend.accept')}
-          </button>
+          </ReleaseButton>
           <button
             type="button"
             disabled={busy}
@@ -297,52 +309,15 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
 
   if (entry.status === 'declined' && entry.created_by === viewerId && !entry.is_opening) {
     return (
-      <div className="space-y-2">
-        {errorLine}
-        <div className="flex gap-2">
-          {onResend && (
-            <button type="button" disabled={busy} onClick={() => onResend(entry)} className={secondaryButton}>
-              {t('pend.fixResend')}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => run(() => retireDeclinedEntry(entry.id), t('pend.entryCancelled'))}
-            className={secondaryButton}
-          >
-            {busy ? t('pend.cancelling') : t('pend.cancelEntry')}
+      <div className="flex gap-2">
+        {onResend && (
+          <button type="button" onClick={() => onResend(entry)} className={secondaryButton}>
+            {t('pend.fixResend')}
           </button>
-        </div>
-      </div>
-    )
-  }
-
-  // O saldo anterior não se anula.
-  if (canRequestCancel(entry) && !entry.is_opening) {
-    return (
-      <div className="space-y-2">
-        {errorLine}
-        {/* Ação rara: fica discreta (link pequeno) para não dominar cada linha do histórico. */}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setConfirmCancel(true)}
-          className="-ml-1 min-h-11 px-1 text-[0.8125rem] font-medium text-label-3 underline-offset-2 hover:text-label-2 hover:underline disabled:opacity-50"
-        >
-          {t('pend.requestAnnul')}
-        </button>
-        <ConfirmDialog
-          open={confirmCancel}
-          title={t('pend.requestAnnulQ')}
-          message={t('pend.requestAnnulMsg', { name: friend.name })}
-          confirmLabel={t('pend.requestAnnul')}
-          onCancel={() => setConfirmCancel(false)}
-          onConfirm={() => {
-            setConfirmCancel(false)
-            run(() => requestCancel(entry.id), t('pend.annulRequested'))
-          }}
-        />
+        )}
+        <ReleaseButton action="retire" entry={entry} friend={friend} onChanged={onChanged} className={secondaryButton}>
+          {t('pend.cancelEntry')}
+        </ReleaseButton>
       </div>
     )
   }

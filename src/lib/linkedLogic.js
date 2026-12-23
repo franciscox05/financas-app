@@ -2,11 +2,6 @@ import { t } from '../i18n/index.js'
 // Lógica pura dos amigos ligados (pedidos, movimentos partilhados), separada
 // da camada de dados para se poder testar sem Supabase.
 
-// Estados que entram no saldo sempre, para qualquer um dos dois lados; os
-// restantes (pending, declined, cancel_requested) só contam para quem agiu —
-// ver `entryCounts` em ledgerMath.js, que é a regra completa por linha.
-export const COUNTING_STATUSES = ['confirmed']
-
 // Mensagem do servidor quando o amigo já está ligado e o movimento tem de ser partilhado.
 export function isSharedGuardError(err) {
   return String(err?.message ?? '').startsWith('Com um amigo ligado')
@@ -97,11 +92,51 @@ export function loanAcceptType(entry, mirrorIsLoan = false) {
   return null
 }
 
+// Nota que a folha "Devolveu" escreve por omissão (sheet.repaymentDefaultIn/Out, nas duas línguas).
+const DEFAULT_REPAYMENT_NOTE = /^(Devolução (de|a)|Repayment (from|to)) /
+
+// Nome de um movimento visto do meu lado. A nota por omissão de uma devolução diz o nome da outra
+// pessoa; quando foi o amigo a registá-la esse nome é o meu, e lê-se ao contrário: "Devolução a Ana"
+// aparece à Ana como "Devolução de Bruno".
+export function noteForMe(entry, viewerId, friendName) {
+  const theirs = Boolean(entry.mirror_id) && Boolean(entry.created_by) && entry.created_by !== viewerId
+  if (!theirs || !DEFAULT_REPAYMENT_NOTE.test(entry.note ?? '')) return entry.note
+  return t(entry.kind === 'repaid_to_me' ? 'sheet.repaymentDefaultIn' : 'sheet.repaymentDefaultOut', { name: friendName })
+}
+
 // Opção da folha "Nova dívida" ao corrigir e reenviar um movimento contestado.
 export function resendKind(entry, mirrorIsLoan = false) {
   if (entry?.kind === 'paid_for_me' && entry.is_loan) return 'borrowed'
   if (entry?.kind === 'paid_for_them' && mirrorIsLoan) return 'lent'
   return entry?.kind
+}
+
+const cents = (value) => Math.round(Number(value) * 100)
+const daysApart = (a, b) => Math.abs(new Date(`${a}T00:00:00Z`) - new Date(`${b}T00:00:00Z`)) / 86400000
+const isRepayment = (entry) =>
+  (entry?.kind === 'repaid_to_me' || entry?.kind === 'repaid_to_them') && !entry.is_forgiveness
+
+// Devoluções que o amigo já registou no sentido `kind` e esperam a minha resposta: antes de registar
+// outra, convém ver se é a mesma (os dois a registar contava o pagamento a dobrar).
+export function theirPendingRepayments(entries, kind) {
+  return entries.filter(
+    (e) => isRepayment(e) && e.kind === kind && e.status === 'pending' && e.mirror_id && e.created_by && e.created_by !== e.user_id,
+  )
+}
+
+// Ao aceitar uma devolução do amigo: já registei eu a mesma (sentido e valor iguais)?
+//  - 'merge':   a minha ainda não foi respondida: junta-se numa só;
+//  - 'contest': a minha já está confirmada (até uma semana de diferença): a dele é que está a mais.
+// Com várias, a de data mais próxima. null se não houver nenhuma.
+export function findDuplicateRepayment(entry, entries, viewerId) {
+  if (!isRepayment(entry)) return null
+  const same = entries
+    .filter((e) => e.id !== entry.id && isRepayment(e) && e.kind === entry.kind && e.mirror_id && e.created_by === viewerId && cents(e.amount) === cents(entry.amount))
+    .sort((a, b) => daysApart(a.occurred_on, entry.occurred_on) - daysApart(b.occurred_on, entry.occurred_on))
+  const open = same.find((e) => e.status === 'pending' || e.status === 'declined')
+  if (open) return { entry: open, mode: 'merge' }
+  const done = same.find((e) => e.status === 'confirmed' && daysApart(e.occurred_on, entry.occurred_on) <= 7)
+  return done ? { entry: done, mode: 'contest' } : null
 }
 
 // Quem pediu a anulação foi o outro? (a resposta é minha)

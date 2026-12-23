@@ -1,46 +1,42 @@
 import { t } from '../i18n'
-import { ArrowRightLeft, Link2, Receipt, Split, X } from 'lucide-react'
+import { HandCoins, Repeat2, Split } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useMoneyText } from '../context/privacyContext'
 import { useToast } from '../context/toastContext'
-import { createTransaction, createTransfer, deleteTransaction, deleteTransfer, getCurrentUserId, deleteTransactionsWithLinks, updateLinkedTransaction, updateTransaction, updateTransactionsBulk } from '../lib/db'
+import { deleteTransaction, deleteTransfer, getCurrentUserId, deleteTransactionsWithLinks, restoreTransaction, restoreTransfer, updateLinkedTransaction, updateTransaction, updateTransfer } from '../lib/db'
+import { parseExpenseAmount } from '../lib/expenseInput'
 import { deleteEntry, getLedgerEntry } from '../lib/friendsDb'
 import { blocksTransactionEdit, transactionLinkedMessage } from '../lib/linkedLogic'
-import { currencySymbol, eur } from '../lib/format'
+import { currencySymbol, shortDate } from '../lib/format'
 import ConfirmDialog from './ConfirmDialog'
 import OptionalTimeField from './OptionalTimeField'
 import LedgerEntryRow from './LedgerEntryRow'
 import DebtChips from './DebtChips'
+import { ListSkeleton } from './Feedback'
 import PartsPanel from './PartsPanel'
 import { groupSummary } from '../lib/parts'
 import Modal from './Modal'
-import { buttonBase, focusRing, inputClass } from './ui/styles'
+import AmountInput from './ui/AmountInput'
+import SheetTitle from './ui/SheetTitle'
+import { checkboxClass, dangerButton, inputClass, labelClass, primaryButton, secondaryButton, textButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
-// Os botões deste modal dividem a linha a meio (flex-1) por cima do estilo comum.
-const primaryButton = `${buttonBase} flex-1 bg-accent-fill text-white`
-const secondaryButton = `${buttonBase} flex-1 bg-fill text-label`
-const dangerButton = `${buttonBase} flex-1 bg-negative/12 text-negative`
-
-const TYPE_ICON = { transaction: Receipt, transfer: ArrowRightLeft, ledger: Link2 }
-
-// Cabeçalho uniforme dos 3 tipos: ícone, título, "x" para fechar.
-function ModalHeader({ titleId, icon: Icon, children, onClose }) {
+// "Repetir": abre o Registo com o formulário preenchido igual a este, com a data de hoje.
+function RepeatButton({ values, onClose, disabled }) {
+  const navigate = useNavigate()
   return (
-    <div className="mb-4 flex items-start justify-between gap-3">
-      <h2 id={titleId} className="flex min-w-0 items-center gap-2 pt-1.5 text-[1.25rem] leading-tight font-bold tracking-tight text-label">
-        <Icon size={20} className="shrink-0 text-label-2" aria-hidden="true" />
-        {children}
-      </h2>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t('common.close')}
-        className={`pressable -mt-1.5 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full bg-fill text-label-2 ${focusRing}`}
-      >
-        <X size={20} strokeWidth={2.4} aria-hidden="true" />
-      </button>
-    </div>
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => {
+        onClose()
+        navigate('/', { state: { repeat: values } })
+      }}
+      className={`${secondaryButton} flex flex-1 items-center justify-center gap-2`}
+    >
+      <Repeat2 size={17} aria-hidden="true" /> {t('tx.repeat')}
+    </button>
   )
 }
 
@@ -54,19 +50,16 @@ export default function TransactionDetailModal({
   linkedEntry,
   debts,
   group,
-  canSplit,
   startSplitting = false,
+  loading = false,
   onClose,
-  onUpdated,
-  onDeleted,
-  onRestored,
-  onRowChanged,
-  onPartsSaved,
+  onChanged,
 }) {
   const titleId = useId()
 
   return (
-    <Modal open={tx !== null} onClose={onClose} labelledBy={titleId}>
+    <Modal open={loading || tx !== null} onClose={onClose} {...(loading ? { label: t('common.loading') } : { labelledBy: titleId })}>
+      {loading && <ListSkeleton rows={4} />}
       {tx?.source === 'transaction' && (
         <TransactionBody
           key={tx.id}
@@ -76,22 +69,24 @@ export default function TransactionDetailModal({
           linkedEntry={linkedEntry}
           debts={debts}
           group={group}
-          canSplit={canSplit}
           startSplitting={startSplitting}
           titleId={titleId}
           onClose={onClose}
-          onUpdated={onUpdated}
-          onDeleted={onDeleted}
-          onRestored={onRestored}
-          onPartsSaved={onPartsSaved}
+          onChanged={onChanged}
         />
       )}
       {tx?.source === 'transfer' && (
-        <TransferBody tx={tx} titleId={titleId} onClose={onClose} onDeleted={onDeleted} onRestored={onRestored} />
+        <TransferBody
+          key={tx.id}
+          tx={tx}
+          categories={categories}
+          accounts={accounts}
+          titleId={titleId}
+          onClose={onClose}
+          onChanged={onChanged}
+        />
       )}
-      {tx?.source === 'ledger' && (
-        <LedgerBody tx={tx} titleId={titleId} onClose={onClose} onRowChanged={onRowChanged} />
-      )}
+      {tx?.source === 'ledger' && <LedgerBody tx={tx} titleId={titleId} onClose={onClose} onChanged={onChanged} />}
     </Modal>
   )
 }
@@ -103,18 +98,15 @@ function TransactionBody({
   linkedEntry,
   debts,
   group,
-  canSplit,
   startSplitting,
   titleId,
   onClose,
-  onUpdated,
-  onDeleted,
-  onRestored,
-  onPartsSaved,
+  onChanged,
 }) {
   const toast = useToast()
+  const money = useMoneyText()
   const [splitting, setSplitting] = useState(Boolean(startSplitting))
-  const [amount, setAmount] = useState(tx.amount)
+  const [amount, setAmount] = useState(Number(tx.amount).toFixed(2))
   const [categoryId, setCategoryId] = useState(tx.category_id)
   // Reembolso de uma compra: a categoria de gasto que desce (vazio = deixa de ser reembolso).
   const [refundCategoryId, setRefundCategoryId] = useState(tx.refund_category_id ?? '')
@@ -139,9 +131,13 @@ function TransactionBody({
 
   async function handleSave(e) {
     e.preventDefault()
-    const numericAmount = Number(amount)
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    const numericAmount = parseExpenseAmount(amount)
+    if (numericAmount === null) {
       setError(t('tx.err.amount'))
+      return
+    }
+    if (!note.trim()) {
+      setError(t('qe.err.note'))
       return
     }
     if (!categoryId || !accountId) {
@@ -160,7 +156,7 @@ function TransactionBody({
         category_id: categoryId,
         account_id: accountId,
         occurred_on: occurredOn,
-        note: note.trim() || null,
+        note: note.trim(),
       }
       if (tx.refund_category_id) patch.refund_category_id = refundCategoryId || null
       // Só mexe na hora se mudou (e a coluna só existe depois da migração).
@@ -168,32 +164,20 @@ function TransactionBody({
       if (occurredTime !== before) patch.occurred_time = occurredTime || null
       // Ligado a um amigo: a base de dados muda também a ficha dele (ou recusa
       // com uma mensagem clara), numa só operação.
-      const updated = linkedEntry
-        ? await updateLinkedTransaction(tx.id, {
-            amount: numericAmount,
-            categoryId,
-            accountId,
-            occurredOn,
-            note: note.trim(),
-            occurredTime,
-            changeTime: 'occurred_time' in patch,
-          })
-        : await updateTransaction(tx.id, patch)
-      // Partes do mesmo registo: conta, data e hora são do registo todo.
-      const others = (group ?? []).filter((g) => g.id !== tx.id).map((g) => g.id)
-      const shared = {}
-      if (accountId !== tx.account_id) shared.account_id = accountId
-      if (occurredOn !== tx.occurred_on) shared.occurred_on = occurredOn
-      if ('occurred_time' in patch) shared.occurred_time = patch.occurred_time
-      if (others.length > 0 && Object.keys(shared).length > 0) await updateTransactionsBulk(others, shared)
-      onUpdated({
-        ...tx,
-        ...updated,
-        category_name: categories.find((c) => c.id === updated.category_id)?.name,
-        account_name: accounts.find((a) => a.id === updated.account_id)?.name,
-      })
-      toast.success(t('tx.updated'))
+      if (linkedEntry) {
+        await updateLinkedTransaction(tx.id, {
+          amount: numericAmount,
+          categoryId,
+          accountId,
+          occurredOn,
+          note: note.trim(),
+          occurredTime,
+          changeTime: 'occurred_time' in patch,
+        })
+      } else await updateTransaction(tx.id, patch)
       onClose()
+      onChanged()
+      toast.success(t('tx.updated'))
     } catch (err) {
       toast.error(t('common.saveFailed', { msg: errorText(err) }))
     } finally {
@@ -214,7 +198,7 @@ function TransactionBody({
       try {
         await deleteTransactionsWithLinks(groupIds ?? [tx.id])
         onClose()
-        onPartsSaved?.()
+        onChanged()
         toast.success(t(groupIds ? 'tx.deletedAll' : 'tx.deleted'))
       } catch (err) {
         toast.error(t('common.deleteFailed', { msg: errorText(err) }))
@@ -224,25 +208,16 @@ function TransactionBody({
       return
     }
     try {
-      await deleteTransaction(tx.id)
-      onDeleted(tx.id)
+      const row = await deleteTransaction(tx.id)
       onClose()
+      onChanged()
       toast.success(t('tx.deleted'), {
-        action: {
+        action: row && {
           label: t('common.undo'),
           onClick: async () => {
             try {
-              await createTransaction({
-                amount: Number(tx.amount),
-                type: tx.type,
-                accountId: tx.account_id,
-                categoryId: tx.category_id,
-                occurredOn: tx.occurred_on,
-                occurredTime: tx.occurred_time ? tx.occurred_time.slice(0, 5) : undefined,
-                note: tx.note,
-                groupId: tx.group_id ?? undefined,
-              })
-              onRestored()
+              await restoreTransaction(row)
+              onChanged()
               toast.success(t('tx.restored'))
             } catch (err) {
               toast.error(t('common.undoFailed', { msg: errorText(err) }))
@@ -267,33 +242,52 @@ function TransactionBody({
         onBack={() => (startSplitting ? onClose() : setSplitting(false))}
         onSaved={() => {
           onClose()
-          onPartsSaved?.()
+          onChanged()
         }}
       />
     )
   }
 
   const isLendingTx = categories.find((c) => c.id === tx.category_id)?.is_lending
+  // Dívida por acertar neste registo (ele deve-me, ou devo-lhe eu): dá para registar a devolução daqui.
+  const openDebt = (debts ?? []).find((d) => !d.covers && !d.settled)
   const summary = tx.group_id && group?.length > 1 ? groupSummary(group, tx.id) : null
 
   return (
     <form onSubmit={handleSave} className="space-y-3">
-      <ModalHeader titleId={titleId} icon={TYPE_ICON.transaction} onClose={onClose}>
-        {t('tx.edit')}
-      </ModalHeader>
+      <SheetTitle id={titleId}>
+        {t(tx.type === 'income' ? 'tx.editIncome' : 'tx.editExpense')}
+      </SheetTitle>
 
       {summary && (
         <div className="flex items-center justify-between gap-3 rounded-control bg-fill p-3">
-          <p className="min-w-0 text-[0.875rem] text-label">
-            {t('parts.inGroup', { index: summary.index, count: summary.count, total: eur(summary.total) })}
-          </p>
-          <button type="button" onClick={() => setSplitting(true)} className="min-h-11 shrink-0 text-[0.9375rem] font-semibold text-accent">
-            {t('parts.seeAll')}
+          <div className="min-w-0">
+            <p className="text-sm text-label">
+              {t('parts.inGroup', { index: summary.index, count: summary.count, total: money(summary.total) })}
+            </p>
+            {/* Conta, data e hora são do registo todo: mudam-se lá, não numa parte. */}
+            <p className="text-xs text-label-2">
+              {[shortDate(tx.occurred_on), occurredTime, accounts.find((a) => a.id === tx.account_id)?.name].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          <button type="button" onClick={() => setSplitting(true)} className={`${textButton} shrink-0`}>
+            {t('parts.editEntry')}
           </button>
         </div>
       )}
 
       <DebtChips debts={debts} />
+      {openDebt && (
+        <Link
+          to={`/dividas/${openDebt.friendId}`}
+          state={{ repay: { entryId: openDebt.entryId } }}
+          onClick={onClose}
+          className={`${secondaryButton} flex w-full items-center justify-center gap-2`}
+        >
+          <HandCoins size={17} aria-hidden="true" />
+          {t(openDebt.kind === 'paid_for_them' ? 'tx.theyRepaid' : 'tx.iRepaid', { name: openDebt.friendName })}
+        </Link>
+      )}
 
       {linkedEntry && (
         <p className="rounded-control bg-warning/10 p-2 text-xs text-warning">
@@ -306,23 +300,22 @@ function TransactionBody({
       )}
 
       <div>
-        <label htmlFor="modal-amount" className="mb-1 block text-xs font-medium text-label-2">
-          Valor ({currencySymbol()})
+        <label htmlFor="modal-amount" className={labelClass}>
+          {t('common.amountIn', { symbol: currencySymbol() })}
         </label>
-        <input
-          id="modal-amount"
-          type="number"
-          step="0.01"
-          min="0"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className={inputClass}
-        />
+        <AmountInput id="modal-amount" required value={amount} onChange={setAmount} className={inputClass} />
+      </div>
+
+      <div>
+        <label htmlFor="modal-note" className={labelClass}>
+          {t('common.note')}
+        </label>
+        <input id="modal-note" type="text" required value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
       </div>
 
       {tx.refund_category_id && (
         <div>
-          <label htmlFor="modal-refund" className="mb-1 block text-xs font-medium text-label-2">
+          <label htmlFor="modal-refund" className={labelClass}>
             {t('qe.refundOf')}
           </label>
           <select id="modal-refund" value={refundCategoryId} onChange={(e) => setRefundCategoryId(e.target.value)} className={inputClass}>
@@ -341,9 +334,9 @@ function TransactionBody({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className={summary ? '' : 'grid grid-cols-2 gap-2'}>
         <div>
-          <label htmlFor="modal-category" className="mb-1 block text-xs font-medium text-label-2">
+          <label htmlFor="modal-category" className={labelClass}>
             {t('common.category')}
           </label>
           <select id="modal-category" value={categoryId} disabled={categoryLocked} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
@@ -357,43 +350,40 @@ function TransactionBody({
             <p className="mt-1 text-xs text-label-2">{t('tx.categoryLocked', { name: linkedEntry.friendName })}</p>
           )}
         </div>
-        <div>
-          <label htmlFor="modal-account" className="mb-1 block text-xs font-medium text-label-2">
-            {t('common.account')}
-          </label>
-          <select id="modal-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={inputClass}>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!summary && (
+          <div>
+            <label htmlFor="modal-account" className={labelClass}>
+              {t('common.account')}
+            </label>
+            <select id="modal-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={inputClass}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label htmlFor="modal-date" className="mb-1 block text-xs font-medium text-label-2">
-            {t('tx.field.date')}
-          </label>
-          <input
-            id="modal-date"
-            type="date"
-            required
-            value={occurredOn}
-            onChange={(e) => setOccurredOn(e.target.value)}
-            className={inputClass}
-          />
+      {!summary && (
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="modal-date" className={labelClass}>
+              {t('tx.field.date')}
+            </label>
+            <input
+              id="modal-date"
+              type="date"
+              required
+              value={occurredOn}
+              onChange={(e) => setOccurredOn(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <OptionalTimeField id="modal-time" label={t('time.label')} value={occurredTime} onChange={setOccurredTime} />
         </div>
-        <OptionalTimeField id="modal-time" label={t("time.label")} value={occurredTime} onChange={setOccurredTime} inputClass={inputClass} labelClass="mb-1 block text-xs font-medium text-label-2" />
-      </div>
-
-      <div>
-        <label htmlFor="modal-note" className="mb-1 block text-xs font-medium text-label-2">
-          {t('common.note')}
-        </label>
-        <input id="modal-note" type="text" value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
-      </div>
+      )}
 
       {error && (
         <p role="alert" className="text-sm text-negative">
@@ -401,25 +391,27 @@ function TransactionBody({
         </p>
       )}
 
-      {!summary && canSplit && !isLendingTx && (
-        <button
-          type="button"
-          onClick={() => setSplitting(true)}
-          disabled={busy}
-          className={`${secondaryButton} flex w-full items-center justify-center gap-2`}
-        >
-          <Split size={17} aria-hidden="true" /> {t('parts.split')}
-        </button>
+      {!isLendingTx && !linkedEntry && !tx.refund_category_id && !summary && (
+        <div className="flex gap-2">
+          <RepeatButton
+            disabled={busy}
+            onClose={onClose}
+            values={{ type: tx.type, amount: tx.amount, accountId: tx.account_id, categoryId: tx.category_id, note: tx.note ?? '' }}
+          />
+          <button
+            type="button"
+            onClick={() => setSplitting(true)}
+            disabled={busy}
+            className={`${secondaryButton} flex flex-1 items-center justify-center gap-2`}
+          >
+            <Split size={17} aria-hidden="true" /> {t('parts.splitShort')}
+          </button>
+        </div>
       )}
 
-      <div className="flex gap-2">
-        <button type="submit" disabled={busy} className={primaryButton}>
-          {busy ? t('common.saving') : t('common.save')}
-        </button>
-        <button type="button" onClick={onClose} disabled={busy} className={secondaryButton}>
-          {t('common.close')}
-        </button>
-      </div>
+      <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>
+        {busy ? t('common.saving') : t('common.save')}
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -443,14 +435,14 @@ function TransactionBody({
         title={t('tx.deleteQ')}
         message={
           groupIds
-            ? t('tx.deleteAllMsg', { n: groupIds.length, value: eur(summary?.total ?? tx.amount) })
+            ? t('tx.deleteAllMsg', { n: groupIds.length, value: money(summary?.total ?? tx.amount) })
             : linkedEntry
               ? t('tx.deleteLinkedMsg', {
                   what: tx.note || tx.category_name || t('tx.thisOne'),
-                  value: eur(tx.amount),
+                  value: money(tx.amount),
                   name: linkedEntry.friendName,
                 })
-              : t('tx.deleteMsg', { what: tx.note || tx.category_name || t('tx.thisOne'), value: eur(tx.amount) })
+              : t('tx.deleteMsg', { what: tx.note || tx.category_name || t('tx.thisOne'), value: money(tx.amount) })
         }
         confirmLabel={t('common.delete')}
         onCancel={() => setConfirmingDelete(false)}
@@ -460,33 +452,73 @@ function TransactionBody({
   )
 }
 
-function TransferBody({ tx, titleId, onClose, onDeleted, onRestored }) {
+// Transferência entre contas tuas: mesmos campos do Registo. Continua a ser um só registo que mexe
+// nas duas contas; "conta como gasto do mês" dá-lhe uma categoria.
+function TransferBody({ tx, categories, accounts, titleId, onClose, onChanged }) {
   const toast = useToast()
+  const [amount, setAmount] = useState(Number(tx.amount).toFixed(2))
+  const [fromId, setFromId] = useState(tx.account_id)
+  const [toId, setToId] = useState(tx.counter_account_id)
+  const [note, setNote] = useState(tx.note ?? '')
+  const [occurredOn, setOccurredOn] = useState(tx.occurred_on)
+  const [occurredTime, setOccurredTime] = useState(tx.occurred_time ? tx.occurred_time.slice(0, 5) : '')
+  const [countsAsExpense, setCountsAsExpense] = useState(Boolean(tx.counts_as_expense))
+  const [categoryId, setCategoryId] = useState(tx.category_id ?? '')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const expenseCategories = categories.filter((c) => c.type === 'expense' && (!c.is_lending || c.id === tx.category_id))
+
+  async function handleSave(e) {
+    e.preventDefault()
+    const value = parseExpenseAmount(amount)
+    const problem =
+      (value === null && 'tx.err.amount') ||
+      (!note.trim() && 'qe.err.note') ||
+      (fromId === toId && 'qe.err.sameAccount') ||
+      (!occurredOn && 'tx.err.date') ||
+      (countsAsExpense && !categoryId && 'qe.err.expenseCategory')
+    if (problem) {
+      setError(t(problem))
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await updateTransfer(tx.id, {
+        fromAccountId: fromId,
+        toAccountId: toId,
+        amount: value,
+        occurredOn,
+        occurredTime,
+        note: note.trim(),
+        categoryId,
+        countsAsExpense,
+      })
+      onClose()
+      onChanged()
+      toast.success(t('tr.updated'))
+    } catch (err) {
+      toast.error(t('common.saveFailed', { msg: errorText(err) }))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function handleDelete() {
     setConfirmingDelete(false)
     setBusy(true)
     try {
-      await deleteTransfer(tx.id)
-      onDeleted(tx.id)
+      const row = await deleteTransfer(tx.id)
       onClose()
+      onChanged()
       toast.success(t('tr.deleted'), {
-        action: {
+        action: row && {
           label: t('common.undo'),
           onClick: async () => {
             try {
-              await createTransfer({
-                fromAccountId: tx.account_id,
-                toAccountId: tx.counter_account_id,
-                amount: Number(tx.amount),
-                occurredOn: tx.occurred_on,
-                note: tx.note,
-                categoryId: tx.category_id,
-                countsAsExpense: tx.counts_as_expense,
-              })
-              onRestored()
+              await restoreTransfer(row)
+              onChanged()
               toast.success(t('tr.restored'))
             } catch (err) {
               toast.error(t('common.undoFailed', { msg: errorText(err) }))
@@ -501,33 +533,104 @@ function TransferBody({ tx, titleId, onClose, onDeleted, onRestored }) {
     }
   }
 
-  return (
-    <div className="space-y-3">
-      <ModalHeader titleId={titleId} icon={TYPE_ICON.transfer} onClose={onClose}>
-        {tx.note || tx.category_name || t('kind.transfer')}
-      </ModalHeader>
-      <div className="rounded-control bg-fill p-3">
-        <p className="text-sm text-label-2">
-          {tx.account_name ?? t('common.account')} → {tx.counter_account_name ?? t('common.account')}
-        </p>
-        <p className={`mt-1 text-xl font-semibold ${tx.counts_as_expense ? 'text-negative' : 'text-accent'}`}>
-          {eur(tx.amount)}
-        </p>
-        {tx.counts_as_expense && (
-          <p className="mt-1 text-xs text-label-2">
-            {tx.category_name ?? t('common.noCategory')} · {t('tr.countsAsExpense')}
-          </p>
-        )}
-      </div>
+  const accountSelect = (id, label, value, onChange) => (
+    <div className="min-w-0">
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+        {accounts.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
 
-      <div className="flex gap-2">
-        <button type="button" onClick={() => setConfirmingDelete(true)} disabled={busy} className={dangerButton}>
-          {t('common.delete')}
-        </button>
-        <button type="button" onClick={onClose} disabled={busy} className={secondaryButton}>
-          {t('common.close')}
-        </button>
+  return (
+    <form onSubmit={handleSave} className="space-y-3">
+      <SheetTitle id={titleId}>
+        {t('tr.edit')}
+      </SheetTitle>
+
+      <div>
+        <label htmlFor="modal-amount" className={labelClass}>
+          {t('common.amountIn', { symbol: currencySymbol() })}
+        </label>
+        <AmountInput id="modal-amount" required value={amount} onChange={setAmount} className={inputClass} />
       </div>
+      <div>
+        <label htmlFor="modal-note" className={labelClass}>
+          {t('common.note')}
+        </label>
+        <input id="modal-note" type="text" required value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {accountSelect('modal-from', t('qe.fromAccount'), fromId, setFromId)}
+        {accountSelect('modal-to', t('qe.toAccount'), toId, setToId)}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="modal-date" className={labelClass}>
+            {t('tx.field.date')}
+          </label>
+          <input id="modal-date" type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} />
+        </div>
+        <OptionalTimeField id="modal-time" label={t('time.label')} value={occurredTime} onChange={setOccurredTime} />
+      </div>
+      <label className="flex min-h-11 items-center gap-3 text-sm text-label">
+        <input
+          type="checkbox"
+          checked={countsAsExpense}
+          onChange={(e) => setCountsAsExpense(e.target.checked)}
+          className={checkboxClass}
+        />
+        {t('qe.countsAsExpense')}
+      </label>
+      {countsAsExpense && (
+        <div>
+          <label htmlFor="modal-category" className={labelClass}>
+            {t('common.category')}
+          </label>
+          <select id="modal-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
+            <option value="">{t('qe.pickCategory')}</option>
+            {expenseCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-negative">
+          {error}
+        </p>
+      )}
+
+      <div className="flex">
+        <RepeatButton
+          disabled={busy}
+          onClose={onClose}
+          values={{
+            type: 'transfer',
+            amount: tx.amount,
+            accountId: tx.account_id,
+            transferToId: tx.counter_account_id,
+            note: tx.note ?? '',
+            countsAsExpense: Boolean(tx.counts_as_expense),
+            categoryId: tx.category_id ?? '',
+          }}
+        />
+      </div>
+      <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>
+        {busy ? t('common.saving') : t('common.save')}
+      </button>
+      <button type="button" onClick={() => setConfirmingDelete(true)} disabled={busy} className={`${dangerButton} w-full`}>
+        {t('tr.delete')}
+      </button>
 
       <ConfirmDialog
         open={confirmingDelete}
@@ -537,13 +640,13 @@ function TransferBody({ tx, titleId, onClose, onDeleted, onRestored }) {
         onCancel={() => setConfirmingDelete(false)}
         onConfirm={handleDelete}
       />
-    </div>
+    </form>
   )
 }
 
 // Reaproveita o LedgerEntryRow/PendingEntryActions já usados na página do amigo —
 // mesmas ações (aceitar/contestar/cancelar/apagar), mesmas regras, sem duplicar nada.
-function LedgerBody({ tx, titleId, onClose, onRowChanged }) {
+function LedgerBody({ tx, titleId, onClose, onChanged }) {
   const toast = useToast()
   const [data, setData] = useState(null) // {entry, friend}
   const [viewerId, setViewerId] = useState(null)
@@ -574,9 +677,9 @@ function LedgerBody({ tx, titleId, onClose, onRowChanged }) {
     setDeleteTarget(null)
     try {
       await deleteEntry(entry)
-      toast.success(t('mv.deleted'))
-      onRowChanged?.()
       onClose()
+      onChanged()
+      toast.success(t('mv.deleted'))
     } catch (err) {
       toast.error(errorText(err) || t('common.deleteRetry'))
     }
@@ -584,9 +687,9 @@ function LedgerBody({ tx, titleId, onClose, onRowChanged }) {
 
   return (
     <div className="space-y-3">
-      <ModalHeader titleId={titleId} icon={TYPE_ICON.ledger} onClose={onClose}>
+      <SheetTitle id={titleId}>
         {t('mv.with', { name: tx.friend_name })}
-      </ModalHeader>
+      </SheetTitle>
 
       {loading && <p className="text-sm text-label-2">{t('common.loadingDots')}</p>}
       {error && (
@@ -603,20 +706,15 @@ function LedgerBody({ tx, titleId, onClose, onRowChanged }) {
             onDelete={setDeleteTarget}
             onChanged={async () => {
               await load()
-              onRowChanged?.()
+              onChanged()
             }}
           />
         </ul>
       )}
 
-      <div className="flex gap-2">
-        <Link to={`/dividas/${tx.friend_id}`} onClick={onClose} className={secondaryButton}>
-          <span className="flex items-center justify-center">{t('mv.seeFriend')}</span>
-        </Link>
-        <button type="button" onClick={onClose} className={secondaryButton}>
-          {t('common.close')}
-        </button>
-      </div>
+      <Link to={`/dividas/${tx.friend_id}`} onClick={onClose} className={`${secondaryButton} flex w-full items-center justify-center`}>
+        {t('mv.seeFriend')}
+      </Link>
 
       <ConfirmDialog
         open={deleteTarget !== null}

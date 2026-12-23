@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dueRecurring, monthlyRecurringTotals, occurrenceDate, recurringState } from './recurring.js'
+import { dueOccurrences, monthlyRecurringTotals, occurrenceDate, recurringState } from './recurring.js'
 
-const rec = (over = {}) => ({ id: 'r', active: true, day_of_month: 10, last_generated_month: null, amount: 10, type: 'expense', ...over })
+const rec = (over = {}) => ({ id: 'r', active: true, day_of_month: 10, last_generated_month: null, created_at: '2026-01-01T10:00:00Z', amount: 10, type: 'expense', ...over })
 
 test('estado ao longo do mês', () => {
   assert.equal(recurringState(rec(), '2026-11-09'), 'upcoming')
@@ -23,9 +23,30 @@ test('data do lançamento com zero à esquerda', () => {
   assert.equal(occurrenceDate(rec({ day_of_month: 5 }), '2026-11-21'), '2026-11-05')
 })
 
-test('lista por lançar, ordenada pelo dia', () => {
+test('dia 31 nos meses mais curtos conta no último dia', () => {
+  const r = rec({ day_of_month: 31 })
+  assert.equal(occurrenceDate(r, '2027-02-10'), '2027-02-28')
+  assert.equal(occurrenceDate(r, '2028-02-10'), '2028-02-29')
+  assert.equal(occurrenceDate(r, '2026-12-10'), '2026-12-31')
+  assert.equal(recurringState(r, '2026-11-29'), 'upcoming')
+  assert.equal(recurringState(r, '2026-11-30'), 'due')
+})
+
+test('lista por lançar, ordenada pela data', () => {
   const list = [rec({ id: 'b', day_of_month: 15 }), rec({ id: 'a', day_of_month: 3 }), rec({ id: 'c', day_of_month: 25 })]
-  assert.deepEqual(dueRecurring(list, '2026-11-20').map((r) => r.id), ['a', 'b'])
+  assert.deepEqual(dueOccurrences(list, '2026-11-20').map((o) => o.rec.id), ['a', 'b'])
+})
+
+test('o do mês anterior que ficou por lançar aparece nos primeiros 10 dias', () => {
+  const done = (month) => ({ last_generated_month: month })
+  const last = rec({ day_of_month: 31, ...done('2026-11-01') })
+  assert.deepEqual(dueOccurrences([last], '2027-01-02').map((o) => [o.month, o.date]), [['2026-12-01', '2026-12-31']])
+  assert.deepEqual(dueOccurrences([last], '2027-01-11'), [])
+  // Lançado o de dezembro, aparece o de janeiro no dia dele.
+  const first = rec({ day_of_month: 1, ...done('2026-12-01') })
+  assert.deepEqual(dueOccurrences([first], '2027-01-02').map((o) => o.date), ['2027-01-01'])
+  // Criado depois dessa data: não se pede o que ainda não existia.
+  assert.deepEqual(dueOccurrences([rec({ day_of_month: 28, created_at: '2026-12-29T10:00:00Z' })], '2027-01-02'), [])
 })
 
 test('totais mensais só dos ativos, em cêntimos', () => {

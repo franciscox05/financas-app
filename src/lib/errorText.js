@@ -1,5 +1,6 @@
 // Texto de um erro para mostrar no ecrã: nunca o erro técnico em bruto.
-import { t } from '../i18n/index.js'
+import { getLanguage, t } from '../i18n/index.js'
+import { serverMessageInEnglish } from './serverMessages.js'
 
 // O postgrest-js entrega falhas do fetch como "TypeError: <texto do browser>"; o auth-js sem prefixo.
 const NETWORK = /^TypeError: |failed to fetch|load failed|networkerror when attempting to fetch|fetch failed|network connection was lost/i
@@ -12,5 +13,5 @@ export function errorText(err) {
   if (NETWORK.test(message) || (err && globalThis.navigator?.onLine === false)) return t('err.network')
   const code = err?.code ?? ''
   if (code !== 'P0001' && (SERVER_CODE.test(code) || BUG.test(err?.name))) return t('err.generic')
-  return message
+  return getLanguage() === 'pt' ? message : serverMessageInEnglish(message)
 }

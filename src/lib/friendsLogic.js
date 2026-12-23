@@ -43,27 +43,6 @@ export function requestLinkFailure(err) {
   return error
 }
 
-// Uma devolução em dinheiro que me entra é um ganho; uma que eu faço é um gasto.
-export function repaymentTransactionType(kind) {
-  return kind === 'repaid_to_me' ? 'income' : 'expense'
-}
-
-// Devolução via banco precisa de conta e categoria para criar a transação;
-// com dinheiro vivo ou compensação ignoram-se (não há movimento bancário).
-export function checkRepaymentInput({ settlement, accountId, categoryId }) {
-  if (settlement === 'bank' && (!accountId || !categoryId)) {
-    throw new Error(t('sheet.pickAccountCategory'))
-  }
-}
-
-// Nota da transação bancária de uma devolução: a que o utilizador escreveu ou,
-// em falta dela, um rótulo genérico — o nome do amigo já aparece como tag na
-// lista de Registo, não precisa de se repetir no título da transação.
-export function repaymentNote(note) {
-  const written = String(note ?? '').trim()
-  return written || t('fl.settlement')
-}
-
 // names.js é partilhado com contas/categorias e fala em "item"; para amigos
 // a mensagem de nome repetido é mais clara.
 export function friendNameError(message) {

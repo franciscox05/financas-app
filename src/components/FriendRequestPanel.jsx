@@ -1,5 +1,4 @@
 import { t } from '../i18n'
-import { Link2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import {
@@ -12,12 +11,11 @@ import {
 } from '../lib/linkedDb'
 import { normalizeEmail } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
+import Field from './ui/Field'
 import { inputClass, primaryButton, secondaryButton, textButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
 const CHANGED_MESSAGE = 'O pedido mudou. Volta a ver quem aceitou.'
-
-const boxClass = 'space-y-3 rounded-control border border-separator p-4'
 
 // Esconde o número todo menos os 3 últimos dígitos.
 function maskPhone(phone) {
@@ -26,9 +24,10 @@ function maskPhone(phone) {
   return '•'.repeat(digits.length - 3) + digits.slice(-3)
 }
 
-// Estado da ligação com um contacto, na página do conta-corrente.
-// `onChanged` recarrega o amigo (o estado muda no servidor).
-export default function FriendRequestPanel({ friend, onChanged }) {
+// Pedido de ligação com um contacto ainda por ligar. Na ficha do amigo só aparece enquanto há um pedido
+// a decorrer; com `showAsk` (folha "Mais opções") também deixa pedir. `onChanged` recarrega o amigo (o
+// estado muda no servidor).
+export default function FriendRequestPanel({ friend, showAsk = false, onChanged }) {
   const toast = useToast()
   const [request, setRequest] = useState(null)
   const [loadingRequest, setLoadingRequest] = useState(friend.status !== 'connected')
@@ -182,13 +181,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
     setShowForm(true)
   }
 
-  if (connected) {
-    return (
-      <p className="inline-flex items-center gap-1.5 rounded-full bg-positive/10 px-3 py-1 text-sm font-medium text-positive">
-        <Link2 size={14} aria-hidden="true" /> {t('freq.linkedBadge')}
-      </p>
-    )
-  }
+  if (connected || (loadingRequest && !showAsk && friend.status === 'local')) return null
 
   if (loadingRequest) {
     return (
@@ -200,10 +193,13 @@ export default function FriendRequestPanel({ friend, onChanged }) {
     )
   }
 
+  // Na folha "Mais opções" não leva cartão próprio: a folha já é um.
+  const boxClass = showAsk ? 'space-y-3' : 'space-y-3 rounded-group bg-surface p-4'
   const awaitingConfirmation = request?.status === 'awaiting_confirmation'
   // O último pedido manda; o estado do contacto só decide quando não há pedido visível.
   const pending = request ? request.status === 'pending' : friend.status === 'invited'
   const declined = !pending && !awaitingConfirmation && request?.status === 'declined'
+  if (!showAsk && !pending && !awaitingConfirmation) return null
   const hasPhone = Boolean(friend.phone)
 
   const errorLine = error && (
@@ -287,10 +283,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
   if (showForm) {
     return (
       <form onSubmit={handleSend} className={boxClass}>
-        <div>
-          <label htmlFor="friend-request-email" className="mb-1 block text-xs font-medium text-label-2">
-            {t('freq.emailLabel')}
-          </label>
+        <Field id="friend-request-email" label={t('freq.emailLabel')} hint={t('freq.emailHelp')}>
           <input
             id="friend-request-email"
             type="email"
@@ -302,8 +295,7 @@ export default function FriendRequestPanel({ friend, onChanged }) {
             onChange={(e) => setEmail(e.target.value)}
             className={inputClass}
           />
-          <p className="mt-1 text-xs text-label-2">{t('freq.emailHelp')}</p>
-        </div>
+        </Field>
         {errorLine}
         <div className="flex gap-2">
           <button type="submit" disabled={busy} className={primaryButton}>

@@ -18,13 +18,13 @@ export function AuthScreen({ title, subtitle, icon, stepKey, children, onSubmit 
             <span className="flex size-14 items-center justify-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
               {icon}
             </span>
-            <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-label">{title}</h1>
+            <h1 className="text-2xl leading-tight font-bold tracking-tight text-label">{title}</h1>
           </div>
         ) : (
           <AuthBrand title={title} />
         )}
         {subtitle && (
-          <p className="-mt-2 text-center text-[0.9375rem] leading-snug text-label-2">{subtitle}</p>
+          <p className="-mt-2 text-center text-sm leading-snug text-label-2">{subtitle}</p>
         )}
         {children}
       </form>
@@ -54,7 +54,7 @@ export function AuthAlert({ kind = 'error', children }) {
 }
 
 const buttonBase =
-  'flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-4 text-[1.0625rem] font-semibold transition-opacity duration-150 active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50'
+  'flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-4 text-base font-semibold transition-opacity duration-150 active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50'
 
 export function PrimaryButton({ loading, loadingText, children, ...props }) {
   return (
@@ -147,7 +147,7 @@ export function PasswordChecklist({ password, confirm }) {
             {r.ok && <Check size={11} strokeWidth={3} />}
           </span>
           {r.label}
-          <span className="sr-only">{r.ok ? '(cumprida)' : '(em falta)'}</span>
+          <span className="sr-only">{t(r.ok ? 'auth.pw.ruleOk' : 'auth.pw.ruleMissing')}</span>
         </li>
       ))}
     </ul>

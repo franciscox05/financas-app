@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import Modal from './Modal'
-import { focusRing } from './ui/styles'
+import { primaryButton, secondaryButton } from './ui/styles'
 
 const FRAME = 280 // tamanho do visor quadrado, em px CSS
 const OUTPUT = 480 // lado do quadrado final gravado
@@ -109,10 +109,10 @@ export default function AvatarCropModal({ file, onCropped, onCancel }) {
   }
 
   return (
-    <Modal open={open} onClose={onCancel} labelledBy="avatar-crop-title">
+    <Modal open={open} onClose={onCancel} labelledBy="avatar-crop-title" closeButton={false}>
       {open && (
         <div className="space-y-4">
-          <h2 id="avatar-crop-title" className="text-[1.25rem] leading-tight font-bold tracking-tight text-label">
+          <h2 id="avatar-crop-title" className="text-lg leading-tight font-bold tracking-tight text-label">
             {t('crop.title')}
           </h2>
 
@@ -158,7 +158,7 @@ export default function AvatarCropModal({ file, onCropped, onCancel }) {
               type="button"
               onClick={onCancel}
               disabled={saving}
-              className={`min-h-11 flex-1 rounded-control border border-separator text-sm font-medium text-label disabled:opacity-50 ${focusRing}`}
+              className={`${secondaryButton} flex-1`}
             >
               {t('common.cancel')}
             </button>
@@ -166,7 +166,7 @@ export default function AvatarCropModal({ file, onCropped, onCancel }) {
               type="button"
               onClick={handleConfirm}
               disabled={!imgEl || saving}
-              className={`min-h-11 flex-1 rounded-control bg-accent-fill text-sm font-medium text-white disabled:opacity-50 ${focusRing}`}
+              className={`${primaryButton} flex-1`}
             >
               {saving ? t('crop.preparing') : t('crop.use')}
             </button>

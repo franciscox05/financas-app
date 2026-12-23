@@ -1,125 +1,63 @@
 import { ChevronRight, Download } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { EmptyState, ErrorNotice, PageSkeleton } from '../components/Feedback'
-import QuickEntryForm from '../components/QuickEntryForm'
-import TransactionList from '../components/TransactionList'
-import { useToast } from '../context/toastContext'
-import { downloadCsv, toCsv } from '../lib/csv'
-import { addMonths, monthLabel, monthStart, today, toIsoDate } from '../lib/dates'
-import {
-  listAccounts,
-  listAllTransactionsForExport,
-  listBudgets,
-  listCategories,
-  listTransactions,
-  listTransactionsInRange,
-} from '../lib/db'
-import Money from '../components/Money'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Card from '../components/Card'
-import RecurringDueCard from '../components/RecurringDueCard'
-import InstallHint from '../components/InstallHint'
+import { EmptyState, ErrorNotice, FormSkeleton } from '../components/Feedback'
 import FirstSteps from '../components/FirstSteps'
+import InstallHint from '../components/InstallHint'
+import Money from '../components/Money'
 import MonthRecapCard from '../components/MonthRecapCard'
-import { RECAP_DAYS, shouldShowRecap, topExpenseCategory } from '../lib/monthRecap'
+import QuickEntryForm from '../components/QuickEntryForm'
+import RecurringDueCard from '../components/RecurringDueCard'
+import TransactionList from '../components/TransactionList'
 import PageHeader from '../components/ui/PageHeader'
-import { eurSigned } from '../lib/format'
-import { applyFriendShares, monthTotals } from '../lib/monthTotals'
-import { listForgivenessInRange, listFriendSharesByTransaction, listOwedExpensesInRange } from '../lib/friendsDb'
-import { owedExpensesAsTransactions } from '../lib/owedExpenses'
-import { applyRefunds } from '../lib/refunds'
-import { forgivenessAsTransactions } from '../lib/forgiveness'
-import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
+import { useToast } from '../context/toastContext'
 import { t } from '../i18n'
+import { toCsv } from '../lib/csv'
+import { monthKey, today } from '../lib/dates'
+import { downloadFile } from '../lib/download'
+import { listAccounts, listAllTransactionsForExport, listCategories, listEntryHistory } from '../lib/db'
 import { errorText } from '../lib/errorText'
+import { eurSigned } from '../lib/format'
+import { loadRegisterSummary } from '../lib/monthData'
+import { useSavedState } from '../lib/savedState'
+import { useLiveRefresh } from '../lib/useLiveRefresh'
 
 export default function Dashboard() {
   const navigate = useNavigate()
-  const [accounts, setAccounts] = useState([])
-  const [categories, setCategories] = useState([])
-  const [transactions, setTransactions] = useState([])
-  const [monthSummary, setMonthSummary] = useState(null)
-  const [hasBudget, setHasBudget] = useState(true)
-  const [recap, setRecap] = useState(null)
-  const [refreshToken, setRefreshToken] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
-  const [exporting, setExporting] = useState(false)
+  const { state: navState } = useLocation()
   const toast = useToast()
+  const [lists, setLists] = useSavedState('lists') // { accounts, categories }
+  const [summary, setSummary] = useSavedState('summary') // { month, totals, recap, friendsFailed }
+  const [history, setHistory] = useState(null)
+  const [failed, setFailed] = useState('')
+  const [refreshToken, setRefreshToken] = useState(0)
+  const [exporting, setExporting] = useState(false)
 
-  const loadAll = useCallback(async () => {
-    setLoadError('')
-    try {
-      const currentMonthIso = toIsoDate(monthStart(new Date()))
-      const [accs, cats, txs, monthTxs] = await Promise.all([
-        listAccounts(),
-        listCategories(),
-        listTransactions({ limit: 50 }),
-        listTransactionsInRange({
-          from: currentMonthIso,
-          to: toIsoDate(addMonths(monthStart(new Date()), 1)),
-        }),
-      ])
-      setAccounts(accs)
-      setCategories(cats)
-      setTransactions(txs)
-      // Empréstimos e devoluções ficam fora do saldo do mês (ver monthTotals),
-      // a menos que o utilizador escolha o contrário nas Definições (appSettings).
-      const totalsCats = categoriesForTotals(cats)
-      const sharesFor = (list) =>
-        splitFriendShares()
-          ? listFriendSharesByTransaction(list.map((t) => t.id)).catch(() => new Map())
-          : Promise.resolve(new Map())
-      const shares = await sharesFor(monthTxs)
-      // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
-      const monthRange = { from: currentMonthIso, to: toIsoDate(addMonths(monthStart(new Date()), 1)) }
-      const monthForgiven = await listForgivenessInRange(monthRange).catch(() => [])
-      const monthOwed = await listOwedExpensesInRange(monthRange).catch(() => [])
-      setMonthSummary(
-        monthTotals([...applyFriendShares(applyRefunds(monthTxs, cats), shares, totalsCats), ...(splitFriendShares() ? [...forgivenessAsTransactions(monthForgiven), ...owedExpensesAsTransactions(monthOwed, cats)] : [])], totalsCats),
-      )
-      // Primeiros passos: só precisa de saber se já há orçamento (falha = não mostra o passo).
-      const budgets = await listBudgets().catch(() => null)
-      setHasBudget(budgets ? budgets.length > 0 : true)
-
-      // Resumo do mês passado: só nos primeiros dias do mês. Falhar não estraga o Registo.
-      try {
-        const now = new Date()
-        if (now.getDate() <= RECAP_DAYS) {
-          const prevStart = addMonths(monthStart(now), -1)
-          const prevTxs = await listTransactionsInRange({ from: toIsoDate(prevStart), to: currentMonthIso })
-          const prevShares = await sharesFor(prevTxs)
-          const prevForgiven = await listForgivenessInRange({ from: toIsoDate(prevStart), to: currentMonthIso }).catch(() => [])
-          const prevOwed = await listOwedExpensesInRange({ from: toIsoDate(prevStart), to: currentMonthIso }).catch(() => [])
-          const prevAdjusted = [...applyFriendShares(applyRefunds(prevTxs, cats), prevShares, totalsCats), ...(splitFriendShares() ? [...forgivenessAsTransactions(prevForgiven), ...owedExpensesAsTransactions(prevOwed, cats)] : [])]
-          const totals = monthTotals(prevAdjusted, totalsCats)
-          setRecap(
-            shouldShowRecap({ day: now.getDate(), income: totals.income, expense: totals.expense })
-              ? {
-                  monthKey: toIsoDate(prevStart).slice(0, 7),
-                  monthLabel: monthLabel(prevStart),
-                  income: totals.income,
-                  expense: totals.expense,
-                  top: topExpenseCategory(prevAdjusted, totalsCats),
-                }
-              : null,
-          )
-        } else {
-          setRecap(null)
-        }
-      } catch {
-        setRecap(null)
-      }
-    } catch (err) {
-      setLoadError(errorText(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  // Tudo ao mesmo tempo e cada parte por si: o formulário só precisa das contas e das categorias, e o
+  // que falhar não esconde o resto (fica o que lá estava e um aviso).
+  const load = useCallback(async () => {
+    const results = await Promise.allSettled([
+      Promise.all([listAccounts(), listCategories()]).then(([accounts, categories]) => setLists({ accounts, categories })),
+      loadRegisterSummary().then((data) => setSummary({ ...data, month: monthKey(new Date()) })),
+      listEntryHistory().then(setHistory),
+    ])
+    const error = results.find((r) => r.status === 'rejected')
+    setFailed(error ? errorText(error.reason) : '')
+  }, [setLists, setSummary])
 
   useEffect(() => {
-    loadAll()
-  }, [loadAll])
+    load()
+  }, [load])
+
+  // Depois de gravar: os totais, as sugestões e a lista voltam a ser pedidos.
+  const refresh = useCallback(() => {
+    setRefreshToken((n) => n + 1)
+    load()
+  }, [load])
+  useLiveRefresh(refresh)
+
+  const clearRepeat = useCallback(() => navigate('/', { replace: true, state: null }), [navigate])
 
   async function handleExport() {
     setExporting(true)
@@ -129,13 +67,13 @@ export default function Dashboard() {
       const csv = toCsv(all, [
         { label: t('csv.date'), value: (tx) => tx.occurred_on },
         { label: t('csv.type'), value: (tx) => tipoLabel[tx.type] ?? tx.type },
-        { label: t('csv.amount'), value: (tx) => Number(tx.amount).toFixed(2) },
+        { label: t('csv.amount'), value: (tx) => Number(tx.amount) },
         { label: t('csv.category'), value: (tx) => tx.category_name ?? '' },
         { label: t('csv.account'), value: (tx) => tx.account_name ?? '' },
         { label: t('csv.toAccount'), value: (tx) => tx.counter_account_name ?? '' },
         { label: t('csv.note'), value: (tx) => tx.note ?? '' },
       ])
-      downloadCsv(`stingy-transacoes-${today()}.csv`, csv)
+      downloadFile(`stingy-movimentos-${today()}.csv`, csv, 'text/csv;charset=utf-8')
       toast.success(t('dash.exported', { n: all.length }))
     } catch (err) {
       toast.error(t('dash.exportFailed', { msg: errorText(err) }))
@@ -144,33 +82,22 @@ export default function Dashboard() {
     }
   }
 
-  // Leva o utilizador ao formulário de registo (call-to-action do estado vazio).
+  // Leva ao formulário (botões "Regista o primeiro gasto").
   function focusQuickEntry() {
-    const input = document.getElementById('quick-entry-amount')
-    input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    input?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    document.getElementById('qe-amount')?.focus({ preventScroll: true })
   }
 
-  if (loading) {
+  if (!lists) {
     return (
       <>
         <PageHeader title={t('nav.register')} />
-        <PageSkeleton />
+        {failed ? <ErrorNotice message={failed} onRetry={load} /> : <FormSkeleton />}
       </>
     )
   }
 
-  // Só ocupa a página toda se nunca houve dados; num refresh falhado mantém-se o
-  // conteúdo já carregado e mostra-se um aviso por cima.
-  if (loadError && accounts.length === 0) {
-    return (
-      <>
-        <PageHeader title={t('nav.register')} />
-        <ErrorNotice message={loadError} onRetry={loadAll} />
-      </>
-    )
-  }
-
+  const { accounts, categories } = lists
   if (accounts.length === 0 || categories.length === 0) {
     return (
       <>
@@ -178,37 +105,48 @@ export default function Dashboard() {
         <EmptyState
           title={t('dash.noDefaults.title')}
           description={t('dash.noDefaults.body')}
+          actionLabel={t('dash.noDefaults.action')}
+          onAction={() => navigate(accounts.length === 0 ? '/gestao/contas' : '/gestao/categorias')}
         />
       </>
     )
   }
 
-  const saldo = monthSummary ? monthSummary.income - monthSummary.expense : 0
+  // No dia 1 o resumo guardado ainda é o do mês anterior: espera-se pelo novo.
+  const current = summary?.month === monthKey(new Date()) ? summary : null
+  const { income = 0, expense = 0 } = current?.totals ?? {}
+  const saldo = income - expense
   // Abaixo de meio cêntimo é zero (ver a mesma nota em Balance.jsx): evita o
   // "-0,00 €" a vermelho que a soma em vírgula flutuante podia dar.
   const saldoTone = Math.abs(saldo) < 0.005 ? 'text-label' : saldo > 0 ? 'text-positive' : 'text-negative'
+  const warning = failed || (current?.friendsFailed ? t('dash.friendsFailed') : '')
 
   return (
     <>
       <PageHeader title={t('nav.register')} />
 
-      {loadError && <ErrorNotice message={loadError} onRetry={loadAll} />}
+      <ErrorNotice message={warning} onRetry={load} />
 
-      <InstallHint />
+      <QuickEntryForm
+        accounts={accounts}
+        categories={categories}
+        history={history ?? []}
+        repeat={navState?.repeat}
+        onRepeatUsed={clearRepeat}
+        onSaved={refresh}
+      />
 
-      {recap && <MonthRecapCard recap={recap} />}
+      <RecurringDueCard onLaunched={refresh} />
 
-      <FirstSteps hasTransactions={transactions.length > 0} hasBudget={hasBudget} onAddFirst={focusQuickEntry} />
-
-      {monthSummary && (monthSummary.income > 0 || monthSummary.expense > 0) && (
+      {(income > 0 || expense > 0) && (
         <button
           type="button"
           onClick={() => navigate('/balanco')}
           className="pressable flex min-h-16 w-full items-center justify-between gap-3 rounded-group bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
         >
           <div className="min-w-0">
-            <p className="text-[0.8125rem] text-label-2">{t('dash.monthBalance')}</p>
-            <p className={`amount display truncate text-[1.625rem] leading-tight font-bold tracking-tight ${saldoTone}`}>
+            <p className="text-xs text-label-2">{t('dash.monthBalance')}</p>
+            <p className={`amount display truncate text-2xl leading-tight font-bold tracking-tight ${saldoTone}`}>
               <Money>{eurSigned(saldo)}</Money>
             </p>
           </div>
@@ -216,36 +154,20 @@ export default function Dashboard() {
         </button>
       )}
 
-      <RecurringDueCard
-        onLaunched={() => {
-          setRefreshToken((prev) => prev + 1)
-          loadAll()
-        }}
-      />
+      {current?.recap && <MonthRecapCard recap={current.recap} />}
 
-      <QuickEntryForm
-        accounts={accounts}
-        categories={categories}
-        transactions={transactions}
-        onCreated={(tx) => {
-          setTransactions((prev) => [tx, ...prev])
-          setRefreshToken((prev) => prev + 1)
-          loadAll()
-        }}
-        onTransferCreated={() => {
-          setRefreshToken((prev) => prev + 1)
-          loadAll()
-        }}
-      />
+      {history && <FirstSteps hasTransactions={history.length > 0} onAddFirst={focusQuickEntry} />}
+
+      <InstallHint />
 
       <Card as="section" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[1.25rem] font-bold tracking-tight text-label">{t('dash.recent')}</h2>
+          <h2 className="text-lg font-bold tracking-tight text-label">{t('dash.recent')}</h2>
           <button
             type="button"
             onClick={handleExport}
             disabled={exporting}
-            className="pressable -mr-2 flex min-h-11 items-center gap-1.5 rounded-control px-2 text-[0.9375rem] font-medium text-accent disabled:opacity-50"
+            className="pressable -mr-2 flex min-h-11 items-center gap-1.5 rounded-control px-2 text-sm font-medium text-accent disabled:opacity-50"
           >
             <Download size={17} aria-hidden="true" />
             {exporting ? t('dash.exporting') : t('dash.exportCsv')}
@@ -256,7 +178,7 @@ export default function Dashboard() {
           accounts={accounts}
           refreshToken={refreshToken}
           onAddFirst={focusQuickEntry}
-          onRowChanged={loadAll}
+          onRowChanged={load}
         />
       </Card>
     </>

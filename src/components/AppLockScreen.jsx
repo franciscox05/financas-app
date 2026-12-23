@@ -6,7 +6,8 @@ import { useT } from '../i18n'
 import { unlockApp } from '../lib/appLock'
 import { primaryButton, textButton } from './ui/styles'
 
-// Ecrã de bloqueio: aparece ao abrir a app quando o bloqueio está ligado.
+// Ecrã de bloqueio: aparece ao abrir a app, ou ao voltar a ela passado algum tempo, quando o
+// bloqueio está ligado. Fica por cima de tudo (folhas e avisos incluídos).
 // Tenta logo o Face ID; se a pessoa cancelar, fica o botão para tentar outra
 // vez e a saída por "Entrar com a password" (termina sessão).
 export default function AppLockScreen({ onUnlocked }) {
@@ -37,11 +38,11 @@ export default function AppLockScreen({ onUnlocked }) {
   }, [])
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas px-6 text-center">
+    <main className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-6 overflow-y-auto bg-canvas px-6 text-center">
       <MascotTile size={128} motion="enter" className="shadow-[var(--shadow-raised)]" />
       <div>
-        <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-label">{t('lock.title')}</h1>
-        <p className="mt-1 text-[0.9375rem] text-label-2">{t('lock.body')}</p>
+        <h1 className="text-2xl leading-tight font-bold tracking-tight text-label">{t('lock.title')}</h1>
+        <p className="mt-1 text-sm text-label-2">{t('lock.body')}</p>
       </div>
       <div className="w-full max-w-xs space-y-2">
         <button type="button" onClick={attempt} disabled={busy} className={`${primaryButton} flex w-full items-center justify-center gap-2`}>
@@ -49,7 +50,7 @@ export default function AppLockScreen({ onUnlocked }) {
           {t('lock.unlock')}
         </button>
         {error && (
-          <p role="alert" className="text-[0.8125rem] text-negative">
+          <p role="alert" className="text-xs text-negative">
             {error}
           </p>
         )}

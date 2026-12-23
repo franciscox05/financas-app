@@ -7,7 +7,8 @@ import OptionalDateField from './OptionalDateField'
 import { useToast } from '../context/toastContext'
 import { shortDate } from '../lib/format'
 import { createGoal, deleteGoal, listGoals, toggleGoalDone } from '../lib/profileDb'
-import { focusRing, inputClass } from './ui/styles'
+import Field from './ui/Field'
+import { checkboxClass, focusRing, inputClass, primaryButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
 // Objetivos pessoais em texto livre, com prazo opcional — sem ligação a
@@ -101,25 +102,24 @@ export default function GoalsSection() {
 
   return (
     <div className="space-y-3">
-      <form onSubmit={handleAdd} className="space-y-2 rounded-control border border-separator p-3">
-        <label htmlFor="goal-title" className="block text-xs font-medium text-label-2">
-          {t('goals.new')}
-        </label>
-        <input
-          id="goal-title"
-          type="text"
-          placeholder={t('goals.placeholder')}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className={inputClass}
-        />
+      <form onSubmit={handleAdd} className="space-y-3">
+        <Field id="goal-title" label={t('goals.new')}>
+          <input
+            id="goal-title"
+            type="text"
+            autoComplete="off"
+            placeholder={t('goals.placeholder')}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
         <OptionalDateField
           id="goal-due"
           label={t('goals.due')}
           addLabel={t('sheet.setDue')}
           value={dueOn}
           onChange={setDueOn}
-          inputClass={inputClass}
         />
         {error && (
           <p role="alert" className="text-sm text-negative">
@@ -129,7 +129,7 @@ export default function GoalsSection() {
         <button
           type="submit"
           disabled={adding || !title.trim()}
-          className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-control bg-accent-fill text-sm font-medium text-white transition duration-150 ease-out active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 ${focusRing}`}
+          className={`${primaryButton} flex w-full items-center justify-center gap-1.5`}
         >
           <Plus size={16} aria-hidden="true" /> {adding ? t('common.saving') : t('common.add')}
         </button>
@@ -146,15 +146,11 @@ export default function GoalsSection() {
                 checked={goal.done}
                 onChange={() => handleToggle(goal)}
                 aria-label={t(goal.done ? 'goals.markTodo' : 'goals.markDone', { title: goal.title })}
-                className="size-5 shrink-0 accent-accent"
+                className={checkboxClass}
               />
               <div className="min-w-0 flex-1">
                 <p
-                  className={`truncate text-sm ${
-                    goal.done
-                      ? 'text-label-3 line-through'
-                      : 'text-label'
-                  }`}
+                  className={`truncate text-base ${goal.done ? 'text-label-2 line-through' : 'text-label'}`}
                 >
                   {goal.title}
                 </p>

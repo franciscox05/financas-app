@@ -1,14 +1,4 @@
-import { t } from '../i18n/index.js'
-import { eur } from './format.js'
-
-// Devolução maior que o saldo: o excedente passa a ser dívida do outro lado.
-// Devolve o aviso informativo (não bloqueia) ou null se não ultrapassa.
-export function overshootNote(kind, balance, amount) {
-  const overshoot = Math.round(Math.abs(Number(amount)) * 100) - Math.round(Math.abs(Number(balance)) * 100)
-  if (!(overshoot > 0)) return null
-  const x = eur(overshoot / 100)
-  return kind === 'repaid_to_me' ? t('rep.overOwesThem', { value: x }) : t('rep.overOwesYou', { value: x })
-}
+import { otherCategoryId } from './categoryDefaults.js'
 
 // Diferença entre o que foi devolvido e o que faltava, em euros.
 //  - `owed`: o que faltava (a parte que é mesmo devolução);
@@ -32,8 +22,7 @@ export function repaymentGap(balance, amount) {
 export function giftCategoryId(categories, type, lastUsedId = null) {
   const ofType = (categories ?? []).filter((c) => c.type === type && !c.is_lending)
   if (lastUsedId && ofType.some((c) => c.id === lastUsedId)) return lastUsedId
-  const fallback = type === 'income' ? 'Outros Ganhos' : 'Outros Gastos'
-  return ofType.find((c) => c.name === fallback)?.id ?? ofType[0]?.id ?? ''
+  return otherCategoryId(ofType, type)
 }
 
 // Categorias onde pode ficar o dinheiro de uma devolução ou de um empréstimo: só as de
@@ -49,20 +38,4 @@ export function defaultLendingCategoryId(categories, type, currentId = '') {
   const options = lendingCategories(categories, type)
   if (currentId && options.some((c) => c.id === currentId)) return currentId
   return options[0]?.id ?? ''
-}
-
-// Categoria por defeito para uma devolução: "Devoluções"/"Empréstimos" (dedicadas); se o
-// utilizador ainda não as tiver (criado antes desta categoria existir), cai em
-// "Outros Ganhos"/"Outros Gastos"; por fim a primeira do tipo; senão ''.
-export function defaultCategoryId(categories, kind) {
-  const type = kind === 'repaid_to_me' ? 'income' : 'expense'
-  const names = type === 'income' ? ['Devoluções', 'Outros Ganhos'] : ['Empréstimos', 'Outros Gastos']
-  const ofType = categories.filter((c) => c.type === type)
-  const flagged = ofType.find((c) => c.is_lending)
-  if (flagged) return flagged.id
-  for (const name of names) {
-    const match = ofType.find((c) => c.name === name)
-    if (match) return match.id
-  }
-  return ofType[0]?.id ?? ''
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TEMPLATES, TEMPLATE_IDS, buildCategories, suggestAccounts } from './onboardingTemplates.js'
+import { TEMPLATES, TEMPLATE_IDS, buildCategories, mergeSuggestedAccounts, suggestAccounts } from './onboardingTemplates.js'
 import pt from '../i18n/locales/pt.js'
 import en from '../i18n/locales/en.js'
 
@@ -34,6 +34,18 @@ test('objetivos acrescentam poupança e empréstimos com as flags certas', () =>
 test('sem repetidos quando o objetivo repete uma categoria do modelo', () => {
   const cats = buildCategories('basic', ['invest', 'invest'], tr)
   assert.equal(cats.filter((c) => c.name === 'Investimentos').length, 1)
+})
+
+test('voltar atrás e mudar objetivos não mexe no que a pessoa escreveu', () => {
+  const sug = (goals) => suggestAccounts(goals).map((a) => ({ id: a.id, name: tr(a.nameKey), balance: '' }))
+  const first = mergeSuggestedAccounts([], sug([]))
+  assert.deepEqual(first.map((a) => a.id), ['checking', 'cash'])
+  // Escreveu o saldo da primeira, criou uma e tirou a carteira.
+  const edited = [{ ...first[0], balance: '479.02', own: true }, { id: 'custom-1', name: 'Conta Jovem', balance: '10', own: true }]
+  const again = mergeSuggestedAccounts(edited, sug(['save']), ['cash'])
+  assert.deepEqual(again.map((a) => [a.id, a.balance]), [['checking', '479.02'], ['custom-1', '10'], ['savings', '']])
+  // Tirar o objetivo tira só a sugestão em que não se mexeu.
+  assert.deepEqual(mergeSuggestedAccounts(again, sug([]), ['cash']).map((a) => a.id), ['checking', 'custom-1'])
 })
 
 test('contas sugeridas dependem dos objetivos', () => {

@@ -6,7 +6,7 @@ export const LEGAL = {
   pt: {
     terms: {
       title: 'Termos de utilização',
-      updated: '1 de dezembro de 2026',
+      updated: '23 de dezembro de 2026',
       sections: [
         {
           heading: 'O que é a Stingy',
@@ -20,6 +20,7 @@ export const LEGAL = {
           items: [
             'Entras com email e palavra-passe. A palavra-passe é gerida pelo Supabase Auth e a app nunca a vê.',
             'Podes exportar todos os teus dados em Definições > Os teus dados.',
+            'Podes apagar a conta e tudo o que está nela em Definições > Apagar a minha conta. Os amigos ligados a ti ficam com os movimentos deles.',
           ],
         },
         {
@@ -36,7 +37,7 @@ export const LEGAL = {
     },
     privacy: {
       title: 'Política de privacidade',
-      updated: '1 de dezembro de 2026',
+      updated: '23 de dezembro de 2026',
       sections: [
         {
           heading: 'O que guardamos',
@@ -53,6 +54,7 @@ export const LEGAL = {
           heading: 'O que fica só no teu aparelho',
           items: [
             'Valores escondidos e o bloqueio com Face ID (a chave fica no aparelho e nunca é enviada).',
+            'Uma cópia do que viste da última vez, para a app abrir depressa e sem rede. Apaga-se quando terminas sessão.',
           ],
         },
         {
@@ -68,12 +70,13 @@ export const LEGAL = {
           heading: 'Os teus direitos',
           items: [
             'Podes exportar todos os teus dados em Definições > Os teus dados.',
+            'Podes apagar a conta e tudo o que está nela em Definições > Apagar a minha conta. Os amigos ligados a ti ficam com os movimentos deles.',
             'Não há publicidade nem venda ou partilha de dados com terceiros para fins comerciais.',
           ],
         },
         {
           heading: 'Por definir',
-          items: ['Responsável pelos dados, contacto, prazo de conservação e apagar a conta ainda estão a ser escritos.'],
+          items: ['Responsável pelos dados, contacto e prazo de conservação ainda estão a ser escritos.'],
         },
       ],
     },
@@ -81,7 +84,7 @@ export const LEGAL = {
   en: {
     terms: {
       title: 'Terms of use',
-      updated: '1 December 2026',
+      updated: '23 December 2026',
       sections: [
         {
           heading: 'What Stingy is',
@@ -95,6 +98,7 @@ export const LEGAL = {
           items: [
             'You sign in with email and password. The password is handled by Supabase Auth and the app never sees it.',
             'You can export all your data in Settings > Your data.',
+            'You can delete the account and everything in it in Settings > Delete my account. Friends linked to you keep their own entries.',
           ],
         },
         {
@@ -111,7 +115,7 @@ export const LEGAL = {
     },
     privacy: {
       title: 'Privacy policy',
-      updated: '1 December 2026',
+      updated: '23 December 2026',
       sections: [
         {
           heading: 'What we store',
@@ -126,7 +130,10 @@ export const LEGAL = {
         },
         {
           heading: 'What stays on your device',
-          items: ['Hidden amounts and the Face ID lock (the key stays on the device and is never sent).'],
+          items: [
+            'Hidden amounts and the Face ID lock (the key stays on the device and is never sent).',
+            'A copy of what you last saw, so the app opens fast and without a connection. It is cleared when you sign out.',
+          ],
         },
         {
           heading: 'Services used',
@@ -141,12 +148,13 @@ export const LEGAL = {
           heading: 'Your rights',
           items: [
             'You can export all your data in Settings > Your data.',
+            'You can delete the account and everything in it in Settings > Delete my account. Friends linked to you keep their own entries.',
             'There is no advertising and no selling or sharing of data with third parties for commercial purposes.',
           ],
         },
         {
           heading: 'To be defined',
-          items: ['Data controller, contact, retention period and account deletion are still being written.'],
+          items: ['Data controller, contact and retention period are still being written.'],
         },
       ],
     },

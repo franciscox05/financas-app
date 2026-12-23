@@ -33,7 +33,7 @@ function partCents(part) {
   return (Number.isNaN(typed) ? 0 : typed) + (part.lockedCents || 0)
 }
 
-export function partsTotalCents(parts) {
+function partsTotalCents(parts) {
   return parts.reduce((sum, p) => sum + partCents(p), 0)
 }
 

@@ -17,8 +17,8 @@ const TABS = [
 // quinto da largura — alvo de toque sempre acima dos 44 px. O ativo distingue-se
 // pela cor de destaque e pelo traço mais grosso, não só por ser mais escuro.
 const linkClass = ({ isActive }) =>
-  `flex min-h-[3.0625rem] flex-1 flex-col items-center justify-center gap-0.5 text-[0.625rem] font-medium tracking-wide transition-colors duration-150 ease-apple motion-reduce:transition-none ${
-    isActive ? 'text-accent' : 'text-label-3'
+  `flex min-h-[3.0625rem] flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors duration-150 ease-apple motion-reduce:transition-none ${
+    isActive ? 'text-accent' : 'text-label-2'
   }`
 
 // Número de pedidos/movimentos por responder; qualquer falha = sem emblema.
@@ -63,7 +63,16 @@ export default function BottomNav() {
     >
       <div className="mx-auto flex max-w-md">
         {TABS.map(({ to, end, labelKey, Icon }) => (
-          <NavLink key={to} to={to} end={end} className={linkClass}>
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={linkClass}
+            onClick={() => {
+              // Tocar no separador em que já se está leva ao topo, como no iPhone.
+              if (window.location.pathname === to) window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+          >
             {({ isActive }) => (
               <>
                 <span className="relative">
@@ -71,14 +80,14 @@ export default function BottomNav() {
                   {to === '/dividas' && pending > 0 && (
                     <span
                       aria-hidden="true"
-                      className="absolute -right-2.5 -top-1.5 flex min-w-4 items-center justify-center rounded-full bg-negative px-1 text-[10px] font-semibold leading-4 text-white"
+                      className="absolute -right-2.5 -top-1.5 flex min-w-4 items-center justify-center rounded-full bg-negative-fill px-1 text-2xs font-semibold leading-4 text-white"
                     >
                       {pending > 9 ? '9+' : pending}
                     </span>
                   )}
                 </span>
                 {t(labelKey)}
-                {to === '/dividas' && pending > 0 && <span className="sr-only">, {pending} por responder</span>}
+                {to === '/dividas' && pending > 0 && <span className="sr-only">{t('nav.pendingCount', { n: pending })}</span>}
               </>
             )}
           </NavLink>

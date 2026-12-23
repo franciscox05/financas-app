@@ -4,9 +4,8 @@ import { errorText } from '../lib/errorText'
 import { t } from '../i18n'
 import { currencySymbol, eur } from '../lib/format'
 import { emptyPart, fromCents, remainingCents, toCents } from '../lib/parts'
-
-const fieldClass =
-  'w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent'
+import AmountInput from './ui/AmountInput'
+import { focusRing, inputClass } from './ui/styles'
 
 // Lista de partes de um registo (ver lib/parts.js). Cada parte: valor,
 // descrição e um só seletor "para quê / para quem" — categorias tuas e, num
@@ -100,27 +99,23 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
         {parts.map((p, i) => (
           <li key={p.key} className="space-y-2 rounded-control border-[0.5px] border-separator p-3">
             {p.locked ? (
-              <div className="flex items-start gap-2 text-[0.9375rem]">
+              <div className="flex items-start gap-2 text-sm">
                 <Lock size={16} className="mt-0.5 shrink-0 text-label-2" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-label">{p.note || t('parts.partN', { n: i + 1 })}</p>
-                  <p className="text-[0.8125rem] text-label-2">{t('parts.lockedPerson', { name: p.friendName || '—' })}</p>
+                  <p className="text-xs text-label-2">{t('parts.lockedPerson', { name: p.friendName || '—' })}</p>
                 </div>
                 <span className="amount shrink-0 font-semibold text-label">{eur(Number(p.amount))}</span>
               </div>
             ) : (
               <>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min="0"
+                  <AmountInput
                     placeholder={currencySymbol()}
                     aria-label={t('parts.amountN', { n: i + 1 })}
                     value={p.amount}
-                    onChange={(e) => update(p.key, { amount: e.target.value })}
-                    className={`${fieldClass} amount w-28! shrink-0 font-semibold`}
+                    onChange={(amount) => update(p.key, { amount })}
+                    className={`${inputClass} w-28! shrink-0 font-semibold`}
                   />
                   <input
                     type="text"
@@ -128,14 +123,14 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
                     aria-label={t('parts.noteN', { n: i + 1 })}
                     value={p.note}
                     onChange={(e) => update(p.key, { note: e.target.value })}
-                    className={fieldClass}
+                    className={inputClass}
                   />
                   {parts.length > 1 && (
                     <button
                       type="button"
                       onClick={() => onChange(parts.filter((x) => x.key !== p.key))}
                       aria-label={t('parts.removeN', { n: i + 1 })}
-                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-label-2"
+                      className={`pressable flex size-11 shrink-0 items-center justify-center rounded-full text-label-2 ${focusRing}`}
                     >
                       <Trash2 size={18} aria-hidden="true" />
                     </button>
@@ -145,7 +140,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
                   aria-label={t('parts.forWhatN', { n: i + 1 })}
                   value={p.friendId ? `friend:${p.friendId}` : p.categoryId}
                   onChange={(e) => pick(p.key, e.target.value)}
-                  className={fieldClass}
+                  className={inputClass}
                 >
                   <option value="">{t('parts.pick')}</option>
                   <optgroup label={t('parts.forMe')}>
@@ -175,28 +170,28 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
                       aria-label={t('parts.newFriendName')}
                       value={newFriendName}
                       onChange={(e) => setNewFriendName(e.target.value)}
-                      className={fieldClass}
+                      className={inputClass}
                     />
                     <button
                       type="button"
                       disabled={!newFriendName.trim() || creatingFriend}
                       onClick={() => createFriendFor(p.key)}
-                      className="min-h-11 shrink-0 rounded-control bg-accent-fill px-3 text-[0.8125rem] font-semibold text-white disabled:opacity-40"
+                      className={`pressable min-h-11 shrink-0 rounded-control bg-accent-fill px-3 text-xs font-semibold text-white disabled:opacity-40 ${focusRing}`}
                     >
                       {t('parts.newFriendCreate')}
                     </button>
                   </div>
                 )}
                 {newFriendFor === p.key && newFriendError && (
-                  <p className="text-[0.8125rem] leading-snug text-negative">{newFriendError}</p>
+                  <p className="text-xs leading-snug text-negative">{newFriendError}</p>
                 )}
                 {p.friendId && (
-                  <p className="text-[0.8125rem] leading-snug text-label-2">
+                  <p className="text-xs leading-snug text-label-2">
                     {t('parts.personHint', { name: friends.find((f) => f.id === p.friendId)?.name ?? '' })}
                   </p>
                 )}
                 {p.lockedCents > 0 && (
-                  <p className="text-[0.8125rem] leading-snug text-label-2">
+                  <p className="text-xs leading-snug text-label-2">
                     {t('parts.lockedShare', { value: eur(fromCents(p.lockedCents)), names: (p.lockedNames ?? []).join(', ') })}
                   </p>
                 )}
@@ -211,7 +206,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
           <button
             type="button"
             onClick={add}
-            className="flex min-h-11 items-center gap-1 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label"
+            className={`pressable flex min-h-11 items-center gap-1 rounded-control bg-fill px-3 text-xs font-semibold text-label ${focusRing}`}
           >
             <Plus size={16} strokeWidth={2.4} aria-hidden="true" /> {t('parts.add')}
           </button>
@@ -219,7 +214,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
             <button
               type="button"
               onClick={splitEqually}
-              className="min-h-11 rounded-control bg-fill px-3 text-[0.8125rem] font-semibold text-label"
+              className={`pressable min-h-11 rounded-control bg-fill px-3 text-xs font-semibold text-label ${focusRing}`}
             >
               {t('parts.equal')}
             </button>
@@ -227,7 +222,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
         </div>
         <p
           aria-live="polite"
-          className={`amount flex items-center gap-1 text-[0.8125rem] font-medium ${
+          className={`amount flex items-center gap-1 text-xs font-medium ${
             left === 0 ? 'text-positive' : left < 0 ? 'text-negative' : 'text-label-2'
           }`}
         >

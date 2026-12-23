@@ -2,22 +2,22 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import { t } from '../i18n'
-import { listGroupTransactions, updateLinkedTransaction, updateTransactionsBulk } from '../lib/db'
+import { ensureLendingCategory, listGroupTransactions } from '../lib/db'
 import { eur } from '../lib/format'
 import { listFriendsWithBalance, listLedgerLinksForTransactions } from '../lib/friendsDb'
 import { fromCents, partsFromTransactions, toCents, validateParts } from '../lib/parts'
 import { savePartsGroup } from '../lib/partsDb'
 import { ErrorNotice, ListSkeleton } from './Feedback'
 import OptionalTimeField from './OptionalTimeField'
+import SheetTitle from './ui/SheetTitle'
 import PartsEditor from './PartsEditor'
-import { buttonBase } from './ui/styles'
+import Field, { FieldError } from './ui/Field'
+import { focusRing, inputClass, primaryButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
 // Dividir (ou rever) as partes de um registo que já existe, dentro do modal
 // de detalhe do Registo. O total é o que saiu/entrou na conta e não muda aqui:
 // as partes têm de somar esse valor.
-const fieldClass = 'w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent'
-
 export default function PartsPanel({ tx, categories, accounts = [], titleId, onBack, onSaved }) {
   const toast = useToast()
   const [state, setState] = useState({ loading: true, error: '', existing: [], friends: [] })
@@ -73,11 +73,6 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
       setError(t(problem, { total: eur(fromCents(totalCents)) }))
       return
     }
-    const lendingCategoryId = categories.find((c) => c.type === 'expense' && c.is_lending)?.id
-    if (parts.some((p) => p.friendId && !p.locked) && !lendingCategoryId) {
-      setError(t('parts.err.noLending'))
-      return
-    }
     // Mudar a data de partes de pessoas ligadas a uma conta Stingy: a data é partilhada com
     // essa pessoa e muda-se na ficha dela, não aqui.
     const friendStatus = new Map(state.friends.map((f) => [f.id, f.status]))
@@ -88,6 +83,9 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
     setBusy(true)
     setError('')
     try {
+      const lendingCategoryId = parts.some((p) => p.friendId && !p.locked)
+        ? (await ensureLendingCategory('expense')).id
+        : undefined
       await savePartsGroup({
         base: {
           type: tx.type,
@@ -103,34 +101,6 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
         lendingCategoryId,
         friends: state.friends,
       })
-      // As partes que já existiam ficam com a conta, data e hora novas (as novas já nascem com elas).
-      const before = tx.occurred_time ? tx.occurred_time.slice(0, 5) : ''
-      const shared = {}
-      if (accountId !== tx.account_id) shared.account_id = accountId
-      if (occurredOn !== tx.occurred_on) shared.occurred_on = occurredOn
-      if (occurredTime !== before) shared.occurred_time = occurredTime || null
-      // Só as partes que ficaram no mesmo sítio (as trocadas por uma de pessoa foram apagadas).
-      const removed = new Set(parts.filter((p) => p.id && p.friendId && !p.locked).map((p) => p.id))
-      const kept = parts.filter((p) => p.id && !removed.has(p.id))
-      if (kept.length > 0 && Object.keys(shared).length > 0) {
-        // Partes de pessoa: mudam a transação E o movimento na ficha da pessoa (mesma data),
-        // pela função do servidor; as outras mudam só a transação.
-        const personIds = new Set(kept.filter((p) => p.locked).map((p) => p.id))
-        for (const p of kept.filter((x) => personIds.has(x.id))) {
-          const orig = state.existing.find((x) => x.id === p.id)
-          await updateLinkedTransaction(p.id, {
-            amount: Number(orig?.amount ?? p.amount),
-            categoryId: orig?.category_id,
-            accountId,
-            occurredOn,
-            note: orig?.note ?? null,
-            occurredTime,
-            changeTime: occurredTime !== before,
-          })
-        }
-        const plainIds = kept.filter((p) => !personIds.has(p.id)).map((p) => p.id)
-        if (plainIds.length > 0) await updateTransactionsBulk(plainIds, shared)
-      }
       toast.success(parts.length > 1 ? t('parts.saved', { n: parts.length }) : t('parts.joined'))
       onSaved()
     } catch (err) {
@@ -147,13 +117,11 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
           type="button"
           onClick={onBack}
           aria-label={t('parts.back')}
-          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-accent"
+          className={`pressable -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-accent ${focusRing}`}
         >
           <ChevronLeft size={24} aria-hidden="true" />
         </button>
-        <h2 id={titleId} className="text-[1.25rem] leading-tight font-bold tracking-tight text-label">
-          {isGroup ? t('parts.titleEdit') : t('parts.titleNew')}
-        </h2>
+        <SheetTitle id={titleId}>{t(isGroup ? 'parts.titleEdit' : 'parts.titleNew')}</SheetTitle>
       </div>
 
       {state.loading ? (
@@ -162,14 +130,11 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
         <ErrorNotice message={state.error} />
       ) : (
         <>
-          <p className="text-[0.9375rem] text-label-2">
+          <p className="text-sm text-label-2">
             {t('parts.totalLine', { total: eur(fromCents(totalCents)) })}
             {!isGroup && ` ${t('parts.howTo')}`}
           </p>
-          <div>
-            <label htmlFor="parts-title" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
-              {t('parts.nameLabel')}
-            </label>
+          <Field id="parts-title" label={t('parts.nameLabel')}>
             <input
               id="parts-title"
               type="text"
@@ -178,30 +143,24 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
               required
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('parts.namePlaceholder')}
-              className={fieldClass}
+              className={inputClass}
             />
-          </div>
+          </Field>
           <div className="grid grid-cols-2 gap-2">
-            <div className="min-w-0">
-              <label htmlFor="parts-account" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
-                {t('common.account')}
-              </label>
-              <select id="parts-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={fieldClass}>
+            <Field id="parts-account" label={t('common.account')}>
+              <select id="parts-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={inputClass}>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="min-w-0">
-              <label htmlFor="parts-date" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
-                {t('tx.field.date')}
-              </label>
-              <input id="parts-date" type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={fieldClass} />
-            </div>
+            </Field>
+            <Field id="parts-date" label={t('tx.field.date')}>
+              <input id="parts-date" type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} />
+            </Field>
           </div>
-          <OptionalTimeField id="parts-time" label={t('time.label')} value={occurredTime} onChange={setOccurredTime} inputClass={fieldClass} />
+          <OptionalTimeField id="parts-time" label={t('time.label')} value={occurredTime} onChange={setOccurredTime} />
           <PartsEditor
             totalCents={totalCents}
             type={tx.type}
@@ -213,19 +172,10 @@ export default function PartsPanel({ tx, categories, accounts = [], titleId, onB
               setParts(next)
             }}
           />
-          {error && (
-            <p role="alert" className="text-sm text-negative">
-              {error}
-            </p>
-          )}
-          <div className="flex gap-2">
-            <button type="button" onClick={handleSave} disabled={busy} className={`${buttonBase} flex-1 bg-accent-fill text-white`}>
-              {busy ? t('common.saving') : t('common.save')}
-            </button>
-            <button type="button" onClick={onBack} disabled={busy} className={`${buttonBase} flex-1 bg-fill text-label`}>
-              {t('common.cancel')}
-            </button>
-          </div>
+          <FieldError id="parts" error={error} />
+          <button type="button" onClick={handleSave} disabled={busy} className={`${primaryButton} w-full`}>
+            {busy ? t('common.saving') : t('common.save')}
+          </button>
         </>
       )}
     </div>

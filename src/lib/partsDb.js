@@ -3,9 +3,11 @@ import { notifyPendingChanged } from './pendingEvents'
 import { planPartsSave, toCents } from './parts'
 
 // Grava as partes de um registo (ver lib/parts.js) numa só chamada à função
-// `save_transaction_parts` (migração 20261202010000): criar, atualizar e tirar
+// `save_transaction_parts` (migração 20261222110000): criar, atualizar e tirar
 // partes acontece numa transação só, e a base de dados confirma no fim que as
 // partes somam o total. Se algo falhar, nada fica gravado.
+// `groupId`: o do registo dividido que se está a mudar; num registo novo, o id que lhe fica (lib/saveOnce.js);
+// null ao dividir um registo que ainda era um só.
 // `base` tem o que é comum a todas: tipo, conta, data e hora. `existing` são
 // as transações atuais do grupo (num registo novo, vazio).
 export async function savePartsGroup({ base, groupId, groupTitle, parts, existing, lendingCategoryId, friends, totalCents }) {
@@ -15,7 +17,7 @@ export async function savePartsGroup({ base, groupId, groupTitle, parts, existin
   const keep = parts.filter((p) => p.id && !changed.has(p.id) && !deleted.has(p.id)).map((p) => p.id)
   const total = (totalCents ?? parts.reduce((s, p) => s + (p.locked ? toCents(p.amount) : toCents(p.amount || 0) + (p.lockedCents || 0)), 0)) / 100
 
-  const { data, error } = await supabase.rpc('save_transaction_parts', {
+  const { error } = await supabase.rpc('save_transaction_parts', {
     p_group_id: groupId ?? null,
     p_type: base.type,
     p_account_id: base.accountId,
@@ -34,5 +36,4 @@ export async function savePartsGroup({ base, groupId, groupTitle, parts, existin
   if (plan.inserts.some((i) => i.friendId && friends.find((f) => f.id === i.friendId)?.status === 'connected')) {
     notifyPendingChanged()
   }
-  return { groupId: data, created: plan.inserts.length, updated: plan.updates.length, deleted: plan.deletes.length }
 }

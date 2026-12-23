@@ -1,6 +1,6 @@
 import { RefreshCw, UserCircle2 } from 'lucide-react'
-import { Suspense, useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { onAvatarChanged } from '../lib/avatarEvents'
 import { today } from '../lib/dates'
@@ -8,25 +8,44 @@ import { clearAccountsAndCategoriesCache } from '../lib/db'
 import { refreshLiveData, subscribeLiveUpdates } from '../lib/liveUpdates'
 import { getAvatarPath } from '../lib/profileDb'
 import { supabase } from '../lib/supabase'
+import { hasUnsavedInput } from '../lib/typing'
 import { usePullToRefresh } from '../lib/usePullToRefresh'
 import BottomNav from './BottomNav'
 import BrandMark from './BrandMark'
 import ConnectionBanner from './ConnectionBanner'
-import ErrorBoundary from './ErrorBoundary'
 import NotificationToggle from './NotificationToggle'
+import Pages from './Pages'
 import PrivacyToggle from './PrivacyToggle'
 import { getLanguage, t, useT } from '../i18n'
+
+// Nome da página no separador do browser.
+const TITLES = {
+  '/': 'nav.register',
+  '/balanco': 'nav.balance',
+  '/patrimonio': 'nav.networth',
+  '/dividas': 'nav.friends',
+  '/gestao': 'nav.manage',
+  '/perfil': 'nav.profile',
+  '/definicoes': 'set.title',
+  '/ajuda': 'set.help',
+}
 
 // A partir de quantos px de scroll aparece a linha por baixo do topo.
 const LARGE_TITLE_SCROLL = 44
 
-export default function AppLayout() {
+export default function AppLayout({ tabs }) {
   const { user } = useAuth()
   const location = useLocation()
-  // Subscreve o idioma: ao mudar, as barras redesenham-se e a página remonta
-  // (a chave do ErrorBoundary inclui o idioma), com os textos novos.
+  // Subscreve o idioma: ao mudar, as barras redesenham-se e as páginas recomeçam
+  // (a `resetKey` inclui o idioma), com os textos novos.
   useT()
   const [scrolled, setScrolled] = useState(false)
+  const language = getLanguage()
+
+  useEffect(() => {
+    const key = TITLES[location.pathname] ?? TITLES[`/${location.pathname.split('/')[1]}`]
+    document.title = key ? `${t(key)} · Stingy` : 'Stingy'
+  }, [location.pathname, language])
 
   // Só guarda um booleano (passou ou não o limiar), por isso o scroll não
   // provoca renders a cada frame — só quando o estado muda de facto.
@@ -40,16 +59,14 @@ export default function AppLayout() {
   }, [location.pathname])
 
   const [avatarPath, setAvatarPath] = useState(null)
-  // Incrementar remonta a página atual: cada página volta a pedir os seus dados ao montar, por
-  // isso puxar para atualizar funciona em todas sem cada uma ter de saber recarregar-se.
+  // Incrementar recomeça todas as páginas do zero (ver Pages.jsx).
   const [reloadKey, setReloadKey] = useState(0)
   const contentRef = useRef(null)
   const indicatorRef = useRef(null)
   const { refreshing, armed } = usePullToRefresh(
     () => {
       clearAccountsAndCategoriesCache()
-      refreshLiveData()
-      setReloadKey((k) => k + 1)
+      refreshLiveData() // as páginas voltam a ler os dados sem perder o mês nem os filtros escolhidos
     },
     { contentRef, indicatorRef },
   )
@@ -59,34 +76,33 @@ export default function AppLayout() {
   // plano) volta-se a ligar e recarrega-se o que se perdeu. `visibilitychange` sozinho não é
   // fiável numa PWA iOS suspensa há muito tempo — `pageshow` cobre a restauração do bfcache e
   // `focus` cobre voltar de outra app/aba sem um `visibilitychange` claro.
-  // S2-5 (auditoria de 15/11): a PWA fica viva dias em segundo plano e várias páginas calculam
-  // "hoje" uma vez ao montar (ex.: a data do Registo). Se o dia mudou desde a última vez,
-  // remonta-se a página como no puxar-para-atualizar, senão o primeiro registo da manhã
-  // saía com a data de ontem.
+  // Voltar à app dispara os três, por isso junta-se tudo num só recarregamento. `online` é o mesmo
+  // caso: enquanto não houve rede pode ter mudado alguma coisa.
+  // S2-5 (auditoria de 15/11): a PWA fica viva dias em segundo plano e várias páginas escolhem o mês
+  // ao abrir. Se o dia mudou recomeçam-se as páginas, a não ser que haja alguma coisa por gravar
+  // (fica para a próxima vez).
   const dayRef = useRef(today())
   useEffect(() => {
     let off = subscribeLiveUpdates(user.id)
+    let lastResume = 0
     function onResume() {
+      if (document.visibilityState !== 'visible' || Date.now() - lastResume < 1000) return
+      lastResume = Date.now()
       off()
       off = subscribeLiveUpdates(user.id)
       refreshLiveData()
       const now = today()
-      if (now !== dayRef.current) {
+      if (now !== dayRef.current && !hasUnsavedInput()) {
         dayRef.current = now
         setReloadKey((k) => k + 1)
       }
     }
-    function onVisible() {
-      if (document.visibilityState !== 'visible') return
-      onResume()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', onResume)
-    window.addEventListener('pageshow', onResume)
+    document.addEventListener('visibilitychange', onResume)
+    const events = ['focus', 'pageshow', 'online']
+    for (const name of events) window.addEventListener(name, onResume)
     return () => {
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', onResume)
-      window.removeEventListener('pageshow', onResume)
+      document.removeEventListener('visibilitychange', onResume)
+      for (const name of events) window.removeEventListener(name, onResume)
       off()
     }
   }, [user.id])
@@ -183,7 +199,7 @@ export default function AppLayout() {
               style={refreshing ? undefined : { transform: 'rotate(var(--ptr-rotate, 0deg))' }}
             />
           </span>
-          <span className="sr-only">{refreshing ? 'A atualizar…' : ''}</span>
+          <span className="sr-only">{refreshing ? t('ptr.refreshing') : ''}</span>
         </div>
       </div>
 
@@ -191,16 +207,9 @@ export default function AppLayout() {
 
       <main
         ref={contentRef}
-        className="mx-auto max-w-md space-y-6 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
+        className="mx-auto max-w-md px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
       >
-        <ErrorBoundary key={`${location.pathname}:${reloadKey}:${getLanguage()}`}>
-          {/* As páginas carregam por partes (App.jsx); enquanto o pedaço chega fica vazio por
-              baixo das barras, que já estão desenhadas — normalmente é instantâneo porque
-              App.jsx os pede todos em segundo plano logo a seguir ao arranque. */}
-          <Suspense fallback={null}>
-            <Outlet />
-          </Suspense>
-        </ErrorBoundary>
+        <Pages tabs={tabs} resetKey={`${reloadKey}:${language}`} />
       </main>
 
       <BottomNav />

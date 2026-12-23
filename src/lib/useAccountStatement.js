@@ -1,30 +1,27 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { accountStatement } from './accountBalance'
 import { today } from './dates'
 import { listAllAccountTransactions, listNetWorthSnapshots, listTransfers } from './db'
 import { errorText } from './errorText.js'
 
-// Extrato de uma conta (ver `accountStatement`): `null` enquanto carrega ou sem
-// conta. `reloadToken` volta a pedir tudo (ex.: depois de editar um movimento).
-export function useAccountStatement(accountId, reloadToken) {
+// Extrato de uma conta (ver `accountStatement`): `lines` é null enquanto carrega pela primeira vez.
+// Mudar `version` volta a pedir tudo, sem tirar as linhas do ecrã.
+export function useAccountStatement(accountId, version) {
   const [state, setState] = useState({ lines: null, error: '' })
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (!accountId) {
-      setState({ lines: null, error: '' })
-      return undefined
-    }
     let cancelled = false
     Promise.all([listAllAccountTransactions(accountId), listNetWorthSnapshots(), listTransfers()])
       .then(([txs, snaps, trs]) => {
-        if (cancelled) return
-        setState({ lines: accountStatement(accountId, txs, snaps, today(), trs), error: '' })
+        if (!cancelled) setState({ lines: accountStatement(accountId, txs, snaps, today(), trs), error: '' })
       })
-      .catch((err) => !cancelled && setState({ lines: null, error: errorText(err) }))
+      .catch((err) => !cancelled && setState((s) => ({ ...s, error: errorText(err) })))
     return () => {
       cancelled = true
     }
-  }, [accountId, reloadToken])
+  }, [accountId, version, attempt])
 
-  return state
+  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  return { ...state, retry }
 }

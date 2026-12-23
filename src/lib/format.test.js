@@ -12,6 +12,11 @@ test('eur não mostra zero negativo (soma em vírgula flutuante)', () => {
   assert.equal(eur(-0), '0,00 €')
 })
 
+test('eur separa sempre os milhares', () => {
+  assert.equal(eur(4164.25), '4\u00A0164,25\u00A0€')
+  assert.equal(eur(10029.25), '10\u00A0029,25\u00A0€')
+})
+
 test('eur mantém o sinal em valores reais', () => {
   assert.equal(eur(-0.01), '-0,01 €')
 })

@@ -1,23 +1,23 @@
 import { t } from '../i18n'
-import { ArrowLeftRight, FileSpreadsheet, TriangleAlert, Upload } from 'lucide-react'
+import { ArrowLeftRight, TriangleAlert, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import CollapsibleSection from './CollapsibleSection'
 import { useToast } from '../context/toastContext'
-import { applyCategoryRules } from '../lib/categoryRules'
+import { defaultAccountId as lastAccountId } from '../lib/defaultAccount'
+import { importableCategories, startingCategoryId } from '../lib/importCategories'
 import { findDuplicates } from '../lib/importDuplicates'
 import { buildCsvRows, detectColumns, parseCsvFile } from '../lib/csvImportParser'
 import { createTransactionsBulk, listCategoryRules, listTransactionsInRange } from '../lib/db'
 import { eur } from '../lib/format'
-import { inputClass as sharedInputClass } from './ui/styles'
+import { createSaveOnce } from '../lib/saveOnce'
+import Group from './ui/Group'
+import PageHeader from './ui/PageHeader'
+import Segmented from './ui/Segmented'
+import { checkboxClass, inputClass, labelClass, primaryButton, secondaryButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
-// Mesmo campo do resto da app (ui/styles.js).
-const selectClass = sharedInputClass
-const inputClass = selectClass
-
 const ROW_TYPES = [
-  { value: 'expense', labelKey: 'kind.expense' },
-  { value: 'income', labelKey: 'kind.income' },
+  { value: 'expense', labelKey: 'kind.expense', tone: 'negative' },
+  { value: 'income', labelKey: 'kind.income', tone: 'positive' },
 ]
 
 // `to` de listTransactionsInRange é exclusivo: sem o dia seguinte, os movimentos
@@ -28,9 +28,10 @@ function dayAfter(iso) {
   return d.toISOString().slice(0, 10)
 }
 
-export default function BankStatementImportSection({ accounts, categories }) {
+// Gestão → Importar extrato: lê um CSV do banco, mostra cada linha para rever e só depois grava.
+export default function BankStatementImportSection({ accounts, categories: allCategories }) {
   const toast = useToast()
-  const [showSection, setShowSection] = useState(false)
+  const categories = importableCategories(allCategories)
   const [parsing, setParsing] = useState(false)
   const [error, setError] = useState('')
 
@@ -43,6 +44,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
   const [bulkCategoryId, setBulkCategoryId] = useState('')
   const [categoryRules, setCategoryRules] = useState([])
   const [importing, setImporting] = useState(false)
+  const [saveOnce] = useState(createSaveOnce)
 
   const needsManualMapping = detection && !detection.confident && !manualColumns
 
@@ -85,7 +87,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
 
       setCategoryRules(rules)
 
-      const account = accounts.find((a) => a.type === 'cash')?.id ?? accounts[0]?.id ?? ''
+      const account = lastAccountId(accounts, 'expense')
       setDefaultAccountId(account)
 
       const withDefaults = built.map((row, i) => {
@@ -107,13 +109,7 @@ export default function BankStatementImportSection({ accounts, categories }) {
     }
   }
 
-  function defaultCategoryFor(type, rules, note) {
-    const byRule = applyCategoryRules(note, type, rules)
-    if (byRule) return byRule
-    const fallbackName = type === 'income' ? 'Outros Ganhos' : 'Outros Gastos'
-    const fallback = categories.find((c) => c.type === type && c.name === fallbackName)
-    return fallback?.id ?? categories.find((c) => c.type === type)?.id ?? ''
-  }
+  const defaultCategoryFor = (type, rules, note) => startingCategoryId({ categories, rules, type, note })
 
   async function handleConfirmManualMapping(cols) {
     setManualColumns(cols)
@@ -160,9 +156,13 @@ export default function BankStatementImportSection({ accounts, categories }) {
     )
   }
 
-  function applyBulkCategory() {
-    if (!bulkCategoryId) return
-    setRows((prev) => prev.map((r) => (r.included ? { ...r, categoryId: bulkCategoryId } : r)))
+  // Só às linhas do mesmo tipo: uma categoria de gastos num ganho deixava o registo fora dos dois
+  // totais (ou a base de dados recusava a importação inteira).
+  function applyBulkCategory(categoryId) {
+    setBulkCategoryId(categoryId)
+    const type = categories.find((c) => c.id === categoryId)?.type
+    if (!type) return
+    setRows((prev) => prev.map((r) => (r.included && r.type === type ? { ...r, categoryId } : r)))
   }
 
   function resetAll() {
@@ -182,19 +182,24 @@ export default function BankStatementImportSection({ accounts, categories }) {
       setError(t('bank.missing'))
       return
     }
+    // A nota é o nome do registo na lista: alguns bancos deixam linhas sem descrição.
+    const unnamed = included.filter((r) => !String(r.note ?? '').trim()).length
+    if (unnamed > 0) {
+      setError(t(unnamed === 1 ? 'bank.noNote1' : 'bank.noNoteN', { n: unnamed }))
+      return
+    }
     setImporting(true)
     setError('')
     try {
-      await createTransactionsBulk(
-        included.map((r) => ({
-          occurredOn: r.occurredOn,
-          type: r.type,
-          amount: r.amount,
-          note: r.note,
-          categoryId: r.categoryId,
-          accountId: r.accountId,
-        })),
-      )
+      const values = included.map((r) => ({
+        occurredOn: r.occurredOn,
+        type: r.type,
+        amount: r.amount,
+        note: r.note,
+        categoryId: r.categoryId,
+        accountId: r.accountId,
+      }))
+      await saveOnce(values, (id) => createTransactionsBulk(values, id))
       toast.success(t('imp.imported', { n: included.length }))
       resetAll()
     } catch (err) {
@@ -207,26 +212,19 @@ export default function BankStatementImportSection({ accounts, categories }) {
   const includedCount = rows?.filter((r) => r.included).length ?? 0
 
   return (
-    <CollapsibleSection
-      title={t('bank.title')}
-      icon={FileSpreadsheet}
-      description={t('bank.desc')}
-      open={showSection}
-      onToggle={() => setShowSection((v) => !v)}
-    >
-      {error && <p className="text-sm text-negative">{error}</p>}
+    <>
+      <PageHeader title={t('bank.title')} subtitle={t('bank.desc')} />
 
       {!detection && (
-        <label className="flex flex-col items-center justify-center gap-2 rounded-control border-2 border-dashed border-separator px-4 py-10 text-center text-sm text-label-2 transition-colors hover:border-separator hover:bg-fill">
-          <Upload size={22} className="text-label-3" aria-hidden="true" />
-          <span className="font-medium text-label">
+        <label className="pressable flex cursor-pointer flex-col items-center justify-center gap-2 rounded-group bg-surface px-4 py-10 text-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
+          <Upload size={24} className="text-accent" aria-hidden="true" />
+          <span className="text-base font-medium text-label">
             {parsing ? t('bank.reading') : t('bank.choose')}
           </span>
-          <span className="text-xs text-label-3">{t('bank.drag')}</span>
           <input
             type="file"
             accept=".csv,text/csv"
-            className="hidden"
+            className="sr-only"
             disabled={parsing}
             onChange={(e) => handleFile(e.target.files?.[0])}
           />
@@ -237,19 +235,23 @@ export default function BankStatementImportSection({ accounts, categories }) {
         <ManualColumnMapping headers={detection.headers} onConfirm={handleConfirmManualMapping} disabled={parsing} />
       )}
 
+      {!rows && error && (
+        <p role="alert" className="px-1 text-sm text-negative">
+          {error}
+        </p>
+      )}
+
       {rows && rows.length > 0 && (
-        <div className="space-y-3">
-          <div className="space-y-2 rounded-control border border-warning/30 bg-warning/10 p-3">
-            <p className="text-xs font-medium text-warning">
-              {t('bank.bulk')}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+        <div data-unsaved className="space-y-4">
+          <Group header={t('bank.bulk')} footer={t('bank.swapHelp')}>
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs text-warning">{t('bank.allAccount')}</label>
+                <label htmlFor="bank-account" className={labelClass}>{t('bank.allAccount')}</label>
                 <select
+                  id="bank-account"
                   value={defaultAccountId}
                   onChange={(e) => applyDefaultAccountToAll(e.target.value)}
-                  className={selectClass}
+                  className={inputClass}
                 >
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -259,47 +261,39 @@ export default function BankStatementImportSection({ accounts, categories }) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-warning">{t('bank.selCategory')}</label>
-                <div className="flex gap-1">
-                  <select
-                    value={bulkCategoryId}
-                    onChange={(e) => setBulkCategoryId(e.target.value)}
-                    className={selectClass}
-                  >
-                    <option value="">{t('bank.choosePh')}</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={applyBulkCategory}
-                    disabled={!bulkCategoryId}
-                    className="shrink-0 rounded-control bg-warning px-3 text-xs font-medium text-white disabled:opacity-40"
-                  >
-                    {t('bank.apply')}
-                  </button>
-                </div>
+                <label htmlFor="bank-category" className={labelClass}>{t('bank.selCategory')}</label>
+                <select
+                  id="bank-category"
+                  value={bulkCategoryId}
+                  onChange={(e) => applyBulkCategory(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">{t('bank.choosePh')}</option>
+                  {ROW_TYPES.map((opt) => (
+                    <optgroup key={opt.value} label={t(opt.labelKey)}>
+                      {categories
+                        .filter((c) => c.type === opt.value)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </select>
               </div>
             </div>
             <button
               type="button"
               onClick={invertAllTypes}
-              className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-control border border-warning/30 px-3 text-xs font-medium text-warning"
+              className={`${secondaryButton} mt-4 flex w-full items-center justify-center gap-1.5`}
             >
-              <ArrowLeftRight size={12} aria-hidden="true" />
+              <ArrowLeftRight size={16} aria-hidden="true" />
               {t('bank.swap')}
             </button>
-            <p className="text-xs leading-relaxed text-warning">
-              {t('bank.swapHelp')}
-            </p>
-          </div>
+          </Group>
 
-          <p className="text-xs text-label-2">
-            {t('bank.readCount', { rows: rows.length, sel: includedCount })}
-          </p>
+          <p className="px-1 text-xs text-label-2">{t('bank.readCount', { rows: rows.length, sel: includedCount })}</p>
 
           <ul className="space-y-2">
             {rows.map((row) => (
@@ -314,37 +308,35 @@ export default function BankStatementImportSection({ accounts, categories }) {
             ))}
           </ul>
 
+          {error && (
+            <p role="alert" className="px-1 text-sm text-negative">
+              {error}
+            </p>
+          )}
           <div className="flex gap-2">
-            <button
-              onClick={handleImport}
-              disabled={importing || includedCount === 0}
-              className="flex flex-1 items-center justify-center gap-1.5 min-h-11 rounded-control bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-50"
-            >
-              <Upload size={15} />
-              {importing ? t('imp.importing') : t('imp.importN', { n: includedCount })}
+            <button type="button" onClick={resetAll} disabled={importing} className={secondaryButton}>
+              {t('common.cancel')}
             </button>
             <button
-              onClick={resetAll}
-              disabled={importing}
-              className="min-h-11 rounded-control bg-fill px-4 text-[0.9375rem] font-semibold text-label"
+              type="button"
+              onClick={handleImport}
+              disabled={importing || includedCount === 0}
+              className={`${primaryButton} flex flex-1 items-center justify-center gap-1.5`}
             >
-              {t('common.cancel')}
+              <Upload size={16} aria-hidden="true" />
+              {importing ? t('imp.importing') : t('imp.importN', { n: includedCount })}
             </button>
           </div>
         </div>
       )}
-    </CollapsibleSection>
+    </>
   )
 }
 
 function RowCard({ row, accounts, categories, onChange, onTypeChange }) {
   return (
     <li
-      className={`space-y-2 rounded-control border p-3 ${
-        row.invalid
-          ? 'border-negative/30 bg-negative/10'
-          : 'border-separator'
-      }`}
+      className={`space-y-2 rounded-group p-4 ${row.invalid ? 'bg-negative/10' : 'bg-surface'}`}
     >
       <label className="flex items-start gap-2.5">
         <input
@@ -352,23 +344,23 @@ function RowCard({ row, accounts, categories, onChange, onTypeChange }) {
           checked={row.included}
           disabled={row.invalid}
           onChange={(e) => onChange({ included: e.target.checked })}
-          className="mt-1 size-4 shrink-0"
+          className={checkboxClass}
         />
         <span className="min-w-0 flex-1 text-sm">
-          <span className="flex items-center justify-between gap-2">
+          <span className="flex items-baseline justify-between gap-2">
             <span className="text-label-2">{row.originalDate || t('bank.noDate')}</span>
-            <span className={row.type === 'income' ? 'font-semibold text-positive' : 'font-semibold text-negative'}>
+            <span className={`amount text-base font-semibold ${row.type === 'income' ? 'text-positive' : 'text-negative'}`}>
               {row.invalid ? row.originalAmount || '—' : eur(row.amount)}
             </span>
           </span>
           {row.invalid && (
-            <span className="mt-0.5 flex items-center gap-1 text-xs text-negative">
-              <TriangleAlert size={12} /> {t('bank.unreadable')}
+            <span className="mt-0.5 flex items-center gap-1 text-xs leading-snug text-negative">
+              <TriangleAlert size={14} aria-hidden="true" className="shrink-0" /> {t('bank.unreadable')}
             </span>
           )}
           {row.likelyDuplicate && (
-            <span className="mt-0.5 flex items-center gap-1 text-xs text-warning">
-              <TriangleAlert size={12} className="shrink-0" />{' '}
+            <span className="mt-0.5 flex items-center gap-1 text-xs leading-snug text-warning">
+              <TriangleAlert size={14} aria-hidden="true" className="shrink-0" />{' '}
               {row.duplicateLevel === 'likely'
                 ? t('bank.duplicateLikely', { note: row.duplicateOf || t('common.noNote') })
                 : t('bank.duplicate')}
@@ -378,30 +370,20 @@ function RowCard({ row, accounts, categories, onChange, onTypeChange }) {
       </label>
 
       {!row.invalid && (
-        <div className="space-y-2 pl-6">
-          <div role="group" aria-label={t('bank.typeAria')} className="flex rounded-control bg-fill p-0.5">
-            {ROW_TYPES.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                disabled={!row.included}
-                onClick={() => onTypeChange(opt.value)}
-                aria-pressed={row.type === opt.value}
-                className={`min-h-8 flex-1 rounded-md text-xs font-medium transition-colors disabled:opacity-50 ${
-                  row.type === opt.value
-                    ? 'bg-surface text-label shadow-sm'
-                    : 'text-label-2'
-                }`}
-              >
-                {t(opt.labelKey)}
-              </button>
-            ))}
-          </div>
+        <div className="space-y-2">
+          <Segmented
+            label={t('bank.typeAria')}
+            value={row.type}
+            disabled={!row.included}
+            onChange={onTypeChange}
+            options={ROW_TYPES.map((opt) => ({ value: opt.value, label: t(opt.labelKey), tone: opt.tone }))}
+          />
           <input
             type="text"
             value={row.note}
             onChange={(e) => onChange({ note: e.target.value })}
-            placeholder={t('bank.titleNote')}
+            placeholder={t('common.note')}
+            aria-label={t('common.note')}
             disabled={!row.included}
             className={inputClass}
           />
@@ -409,8 +391,9 @@ function RowCard({ row, accounts, categories, onChange, onTypeChange }) {
             <select
               value={row.accountId}
               onChange={(e) => onChange({ accountId: e.target.value })}
+              aria-label={t('common.account')}
               disabled={!row.included}
-              className={selectClass}
+              className={inputClass}
             >
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -421,8 +404,9 @@ function RowCard({ row, accounts, categories, onChange, onTypeChange }) {
             <select
               value={row.categoryId}
               onChange={(e) => onChange({ categoryId: e.target.value })}
+              aria-label={t('common.category')}
               disabled={!row.included}
-              className={selectClass}
+              className={inputClass}
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -451,17 +435,16 @@ function ManualColumnMapping({ headers, onConfirm, disabled }) {
   const canConfirm = useMemo(() => Boolean(cols.date) && (Boolean(cols.amount) || (cols.debit && cols.credit)), [cols])
 
   return (
-    <div className="space-y-3 rounded-control border border-separator p-3">
-      <p className="text-xs text-label-2">
-        {t('bank.manualHelp')}
-      </p>
+    <div className="space-y-3 rounded-group bg-surface p-4">
+      <p className="text-sm leading-snug text-label-2">{t('bank.manualHelp')}</p>
       {Object.entries(ROLE_LABELS).map(([role, label]) => (
         <div key={role}>
-          <label className="mb-1 block text-xs font-medium text-label-2">{t(label)}</label>
+          <label htmlFor={`bank-col-${role}`} className={labelClass}>{t(label)}</label>
           <select
+            id={`bank-col-${role}`}
             value={cols[role]}
             onChange={(e) => setCols((prev) => ({ ...prev, [role]: e.target.value }))}
-            className={selectClass}
+            className={inputClass}
           >
             <option value="">{t('bank.none')}</option>
             {headers.map((h) => (
@@ -476,7 +459,7 @@ function ManualColumnMapping({ headers, onConfirm, disabled }) {
         type="button"
         onClick={() => onConfirm(cols)}
         disabled={!canConfirm || disabled}
-        className="w-full min-h-11 rounded-control bg-accent-fill px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-50"
+        className={`${primaryButton} w-full`}
       >
         {t('bank.confirmCols')}
       </button>

@@ -8,9 +8,10 @@
 // cadeado só pode terminar sessão e entrar com a password.
 //
 // Quando pede: sempre que a app é aberta de novo (carregamento novo da página
-// ou depois de fechar o separador/a app). Voltar de outra app sem fechar não
-// pede. A marca de "desbloqueado" vive em sessionStorage, que o browser apaga
-// ao fechar o separador.
+// ou depois de fechar o separador/a app) e ao voltar depois de RELOCK_AFTER_MS
+// fora dela. Voltar logo de outra app não pede. A marca de "desbloqueado" vive
+// em sessionStorage, que o browser apaga ao fechar o separador.
+export const RELOCK_AFTER_MS = 5 * 60 * 1000
 
 const ENABLED_KEY = (userId) => `stingy.appLock.${userId}`
 const UNLOCKED_KEY = 'stingy.appLock.unlocked'
@@ -68,6 +69,10 @@ export function isUnlockedThisSession(userId) {
 
 export function markUnlocked(userId) {
   safeSet(sessionStorage, UNLOCKED_KEY, userId)
+}
+
+export function lockApp() {
+  safeSet(sessionStorage, UNLOCKED_KEY, null)
 }
 
 // Liga o bloqueio: cria uma credencial no autenticador do aparelho (pede o

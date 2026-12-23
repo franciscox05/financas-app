@@ -1,4 +1,4 @@
-import { normalize } from './categorySuggest'
+import { normalize } from './categorySuggest.js'
 
 /**
  * Aplica o dicionário de regras do utilizador (palavra-chave -> categoria) a

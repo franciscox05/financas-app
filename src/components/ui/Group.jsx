@@ -23,8 +23,8 @@ export default function Group({
     <Tag className={className} {...rest}>
       {(header || aside) && (
         <div className="mb-2 flex min-h-6 items-baseline justify-between gap-3 px-4">
-          {header && <h2 className="text-[0.8125rem] font-semibold tracking-wide text-label-2 uppercase">{header}</h2>}
-          {aside && <div className="amount text-[0.9375rem] font-semibold text-label">{aside}</div>}
+          {header && <h2 className="text-xs font-semibold tracking-wide text-label-2 uppercase">{header}</h2>}
+          {aside && <div className="amount text-sm font-semibold text-label">{aside}</div>}
         </div>
       )}
       {list ? (
@@ -34,7 +34,7 @@ export default function Group({
       ) : (
         <div className="rounded-group bg-surface p-4">{children}</div>
       )}
-      {footer && <p className="mt-2 px-4 text-[0.8125rem] leading-snug text-label-2">{footer}</p>}
+      {footer && <p className="mt-2 px-4 text-xs leading-snug text-label-2">{footer}</p>}
     </Tag>
   )
 }
@@ -71,15 +71,15 @@ export function Row({
       >
         {leading}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[1.0625rem] leading-snug text-label">{title}</span>
-          {subtitle && <span className="block truncate text-[0.8125rem] leading-snug text-label-2">{subtitle}</span>}
+          <span className="block truncate text-base leading-snug text-label">{title}</span>
+          {subtitle && <span className="block truncate text-xs leading-snug text-label-2">{subtitle}</span>}
         </span>
         {(value != null || valueNote) && (
           <span className="shrink-0 text-right">
             {value != null && (
-              <span className={`amount block text-[1.0625rem] leading-snug ${valueClassName}`}>{value}</span>
+              <span className={`amount block text-base leading-snug ${valueClassName}`}>{value}</span>
             )}
-            {valueNote && <span className={`block text-[0.8125rem] leading-snug ${valueClassName}`}>{valueNote}</span>}
+            {valueNote && <span className={`block text-xs leading-snug ${valueClassName}`}>{valueNote}</span>}
           </span>
         )}
         {children}

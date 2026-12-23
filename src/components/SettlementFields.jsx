@@ -1,20 +1,15 @@
 import { t } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { listAccounts, listCategories } from '../lib/db'
+import { defaultAccountId } from '../lib/defaultAccount'
 import { defaultLendingCategoryId, lendingCategories } from '../lib/repaymentInput'
+import { settlementOptions } from '../lib/settlementOptions'
+import ChoiceList from './ui/ChoiceList'
 import { inputClass, labelClass } from './ui/styles'
 
-const OPTIONS = [
-  {
-    value: 'bank',
-    titleKey: 'sheet.intoYourAccount',
-    hintKey: 'sheet.intoYourAccountHint',
-  },
-  { value: 'offset', titleKey: 'sheet.offset', hintKey: 'sheet.offsetHint' },
-]
-
 // "Como foi pago?" para quem aceita uma devolução: forma + (se banco) conta e
-// categoria. Entrega `value` ao pai via onChange e diz se já pode submeter.
+// categoria. Entrega `value` ao pai via onChange e diz se já pode submeter (com banco e
+// categoryId null falta a categoria de empréstimos/devoluções: o pai cria-a).
 // `kind` é o tipo do movimento do ponto de vista de quem aceita. `initialSettlement`
 // pré-seleciona a opção que o remetente indicou (continua editável).
 export default function SettlementFields({ kind, idPrefix, disabled, onChange, initialSettlement = '' }) {
@@ -42,8 +37,8 @@ export default function SettlementFields({ kind, idPrefix, disabled, onChange, i
         if (cancelled) return
         setAccounts(accs)
         setCategories(cats)
-        setAccountId((prev) => prev || (accs[0]?.id ?? ''))
-        setCategoryId((prev) => defaultLendingCategoryId(cats, kind === 'repaid_to_me' ? 'income' : 'expense', prev))
+        setAccountId((prev) => prev || defaultAccountId(accs, type))
+        setCategoryId((prev) => defaultLendingCategoryId(cats, type, prev))
       })
       .catch(() => {
         if (!cancelled) setListsFailed(true)
@@ -54,17 +49,15 @@ export default function SettlementFields({ kind, idPrefix, disabled, onChange, i
     return () => {
       cancelled = true
     }
-  }, [wantsBank, kind])
+  }, [wantsBank, type])
 
   let problem = ''
   if (wantsBank && !loadingLists) {
     if (listsFailed) problem = t('sheet.accountsFailed')
     else if (accounts.length === 0) problem = t('sheet.noAccounts')
-    else if (categoryOptions.length === 0) problem = t('sheet.noLendingCategory')
   }
 
-  const ready =
-    settlement === 'offset' || (wantsBank && !loadingLists && !problem && Boolean(accountId) && Boolean(categoryId))
+  const ready = settlement === 'offset' || (wantsBank && !loadingLists && !problem && Boolean(accountId))
 
   // Avisa o pai sempre que a escolha muda.
   useEffect(() => {
@@ -72,34 +65,20 @@ export default function SettlementFields({ kind, idPrefix, disabled, onChange, i
       ready,
       settlement,
       accountId: wantsBank ? accountId : null,
-      categoryId: wantsBank ? categoryId : null,
+      categoryId: (wantsBank && categoryId) || null,
     })
   }, [ready, settlement, wantsBank, accountId, categoryId, onChange])
 
   return (
     <div className="space-y-3">
-      <fieldset className="space-y-2" disabled={disabled}>
-        <legend className={labelClass}>{t('sheet.howPaid')}</legend>
-        {OPTIONS.map((opt) => (
-          <label
-            key={opt.value}
-            className="flex min-h-14 cursor-pointer items-start gap-3 rounded-control border border-separator px-3 py-2.5 transition-colors duration-150 ease-out has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-accent motion-reduce:transition-none"
-          >
-            <input
-              type="radio"
-              name={`${idPrefix}-settlement`}
-              value={opt.value}
-              checked={settlement === opt.value}
-              onChange={() => setSettlement(opt.value)}
-              className="mt-1 size-4 accent-accent"
-            />
-            <span>
-              <span className="block font-medium text-label">{t(opt.titleKey)}</span>
-              <span className="block text-sm text-label-2">{t(opt.hintKey)}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <ChoiceList
+        name={`${idPrefix}-settlement`}
+        legend={t('sheet.howPaid')}
+        disabled={disabled}
+        value={settlement}
+        onChange={setSettlement}
+        options={settlementOptions(kind)}
+      />
 
       {problem && (
         <p role="alert" className="text-sm text-negative">
@@ -127,7 +106,7 @@ export default function SettlementFields({ kind, idPrefix, disabled, onChange, i
               ))}
             </select>
           </div>
-          <div className="min-w-0">
+          <div className={`min-w-0 ${categoryOptions.length <= 1 ? 'hidden' : ''}`}>
             <label htmlFor={`${idPrefix}-category`} className={labelClass}>
               {t('common.category')}
             </label>

@@ -44,6 +44,12 @@ function detect() {
 }
 
 let current = detect()
+markDocument()
+
+// Idioma da página, para os leitores de ecrã lerem com a pronúncia certa.
+function markDocument() {
+  if (globalThis.document) document.documentElement.lang = languageInfo(current).locale
+}
 
 export function getLanguage() {
   return current
@@ -57,6 +63,7 @@ export function setLanguage(code) {
   } catch {
     // não guardar não é grave
   }
+  markDocument()
   listeners.forEach((l) => l())
 }
 

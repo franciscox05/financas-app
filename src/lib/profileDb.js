@@ -1,6 +1,13 @@
 import { t } from '../i18n/index.js'
 import { supabase } from './supabase'
 import { getCurrentUserId } from './db'
+import { readSaved, writeSaved } from './savedState'
+
+// Cópia do perfil neste aparelho (ProtectedRoute): acompanha o que se muda nas Definições.
+function patchSavedProfile(patch) {
+  const saved = readSaved('profile')
+  if (saved) writeSaved('profile', { ...saved, ...patch })
+}
 
 export async function getFullName() {
   const userId = await getCurrentUserId()
@@ -153,10 +160,10 @@ export async function savePreferences(patch) {
   const { data, error } = await supabase.from('profiles').select('preferences').eq('id', userId).maybeSingle()
   if (error) throw error
   const base = data?.preferences && typeof data.preferences === 'object' ? data.preferences : {}
-  const { error: saveError } = await supabase
-    .from('profiles')
-    .upsert({ id: userId, preferences: { ...base, ...patch } })
+  const preferences = { ...base, ...patch }
+  const { error: saveError } = await supabase.from('profiles').upsert({ id: userId, preferences })
   if (saveError) throw saveError
+  patchSavedProfile({ preferences })
 }
 
 // Guarda o idioma e a moeda no perfil (o ProtectedRoute volta a aplicá-los ao
@@ -165,6 +172,7 @@ export async function saveLocalePreferences({ locale, currency }) {
   const userId = await getCurrentUserId()
   const { error } = await supabase.from('profiles').upsert({ id: userId, locale, currency })
   if (error) throw error
+  patchSavedProfile({ locale, currency })
 }
 
 // Hora (0-23, Lisboa) a que o utilizador quer o lembrete diário. 23 por omissão.
@@ -182,8 +190,24 @@ export async function saveReminderHour(hour) {
   if (error) throw error
 }
 
+// Apaga a conta e tudo o que lhe pertence, para sempre. A fotografia sai primeiro: está no Storage, que
+// só a deixa apagar ao dono com a sessão aberta.
+export async function deleteAccount() {
+  const userId = await getCurrentUserId()
+  const avatars = supabase.storage.from('avatars')
+  const { data: files, error: listError } = await avatars.list(userId)
+  if (listError) throw listError
+  if (files.length > 0) {
+    const { error: removeError } = await avatars.remove(files.map((f) => `${userId}/${f.name}`))
+    if (removeError) throw removeError
+  }
+  const { error } = await supabase.rpc('delete_my_account')
+  if (error) throw error
+}
+
 // Cria contas e categorias escolhidas e marca o onboarding como feito (função SQL transacional).
 export async function completeOnboarding(payload) {
   const { error } = await supabase.rpc('complete_onboarding', { p_payload: payload })
-  if (error) throw error
+  // Já estava feito (noutro aparelho, ou a resposta perdeu-se): segue para a app.
+  if (error && error.message !== 'onboarding already completed') throw error
 }

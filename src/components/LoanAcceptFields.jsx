@@ -1,13 +1,14 @@
 import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { listAccounts, listCategories } from '../lib/db'
+import { defaultAccountId } from '../lib/defaultAccount'
 import { defaultLendingCategoryId } from '../lib/repaymentInput'
 import { inputClass, labelClass } from './ui/styles'
 
 // Aceitar um empréstimo de dinheiro de um amigo ligado: em que conta entrou (`type` 'income')
 // ou de que conta saiu ('expense'). A categoria é sempre a de empréstimos/devoluções desse tipo,
 // como em "Nova dívida": o dinheiro não conta como ganho nem como gasto. Entrega ao pai
-// {ready, accountId, categoryId} via onChange.
+// {ready, accountId, categoryId} via onChange (categoryId null = falta a categoria, o pai cria-a).
 export default function LoanAcceptFields({ type, idPrefix, disabled, onChange }) {
   const [accounts, setAccounts] = useState([])
   const [categoryId, setCategoryId] = useState('')
@@ -21,7 +22,7 @@ export default function LoanAcceptFields({ type, idPrefix, disabled, onChange })
       .then(([accs, cats]) => {
         if (cancelled) return
         setAccounts(accs)
-        setAccountId((prev) => prev || (accs[0]?.id ?? ''))
+        setAccountId((prev) => prev || defaultAccountId(accs, type))
         setCategoryId(defaultLendingCategoryId(cats, type))
       })
       .catch(() => {
@@ -39,9 +40,8 @@ export default function LoanAcceptFields({ type, idPrefix, disabled, onChange })
   if (!loading) {
     if (failed) problem = t('sheet.accountsFailed')
     else if (accounts.length === 0) problem = t('sheet.needAccount')
-    else if (!categoryId) problem = t('sheet.noLendingCategory')
   }
-  const ready = !loading && !problem && Boolean(accountId) && Boolean(categoryId)
+  const ready = !loading && !problem && Boolean(accountId)
 
   useEffect(() => {
     onChange({ ready, accountId: accountId || null, categoryId: categoryId || null })

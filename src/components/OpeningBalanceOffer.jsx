@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../context/toastContext'
-import { eur } from '../lib/format'
+import { useMoneyText } from '../context/privacyContext'
 import { describeBalance } from '../lib/ledgerMath'
 import { shareOpeningBalance } from '../lib/linkedDb'
 import { notifyPendingChanged } from '../lib/pendingEvents'
@@ -13,6 +13,7 @@ import { errorText } from '../lib/errorText'
 // `balance` é o saldo dos movimentos privados; `onShared` recarrega o ecrã.
 export default function OpeningBalanceOffer({ friend, balance, onShared }) {
   const toast = useToast()
+  const money = useMoneyText()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -28,7 +29,7 @@ export default function OpeningBalanceOffer({ friend, balance, onShared }) {
 
   const { state, amount } = describeBalance(balance)
   const summary =
-    state === 'owes_me' ? t('ob.owesYou', { name: friend.name, value: eur(amount) }) : t('ob.youOwe', { name: friend.name, value: eur(amount) })
+    state === 'owes_me' ? t('ob.owesYou', { name: friend.name, value: money(amount) }) : t('ob.youOwe', { name: friend.name, value: money(amount) })
 
   async function handleShare() {
     setConfirming(false)
@@ -51,9 +52,9 @@ export default function OpeningBalanceOffer({ friend, balance, onShared }) {
   }
 
   return (
-    <div className="space-y-3 rounded-control border border-separator p-4">
+    <div className="space-y-3 rounded-group bg-surface p-4">
       <div className="space-y-1">
-        <p className="text-sm font-medium text-label">{t('ob.title')}</p>
+        <p className="text-base font-medium text-label">{t('ob.title')}</p>
         <p className="text-sm text-label-2">
           {t('ob.body', { name: friend.name })}
         </p>

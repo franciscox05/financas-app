@@ -1,14 +1,16 @@
-import { BookOpen, ChevronLeft, FileText, ShieldCheck } from 'lucide-react'
+import { BookOpen, FileText, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppLockSection from '../components/AppLockSection'
 import DataExportSection from '../components/DataExportSection'
+import DeleteAccountSection from '../components/DeleteAccountSection'
 import LanguageSection from '../components/LanguageSection'
 import NotificationToggle from '../components/NotificationToggle'
 import ReminderSection from '../components/ReminderSection'
+import ChoiceList from '../components/ui/ChoiceList'
 import Group, { Row } from '../components/ui/Group'
+import PageHeader from '../components/ui/PageHeader'
 import Switch from '../components/ui/Switch'
-import { focusRing } from '../components/ui/styles'
 import { useToast } from '../context/toastContext'
 import { useT } from '../i18n'
 import { applySettings, getSettings, subscribeSettings } from '../lib/appSettings'
@@ -43,15 +45,7 @@ export default function Settings() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <Link
-          to="/perfil"
-          className={`pressable -ml-2 inline-flex min-h-11 items-center gap-0.5 rounded-control pr-3 pl-1 text-[1.0625rem] text-accent ${focusRing}`}
-        >
-          <ChevronLeft size={24} strokeWidth={2.1} aria-hidden="true" /> {t('set.back')}
-        </Link>
-        <h1 className="px-1 text-[2rem] leading-tight font-bold tracking-tight text-label">{t('set.title')}</h1>
-      </header>
+      <PageHeader title={t('set.title')} back="/perfil" />
 
       <Group list inset="3.25rem">
         <Row
@@ -68,7 +62,7 @@ export default function Settings() {
       <Group header={t('set.general')}>
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[1.0625rem] text-label">{t('set.darkMode')}</p>
+            <p className="text-base text-label">{t('set.darkMode')}</p>
             <Switch checked={isDark} label={t('set.darkMode')} onChange={(on) => update({ theme: on ? 'dark' : 'light' })} />
           </div>
           <div className="border-t-[0.5px] border-separator pt-3">
@@ -78,30 +72,20 @@ export default function Settings() {
       </Group>
 
       <Group header={t('set.lending')} footer={t('set.lendingFooter')}>
-        <fieldset className="space-y-2">
-          <legend className="sr-only">{t('set.lending')}</legend>
-          {[
-            { value: false, title: t('set.lendingApart'), hint: t('set.lendingApartHint') },
-            { value: true, title: t('set.lendingAll'), hint: t('set.lendingAllHint') },
-          ].map((opt) => (
-            <label
-              key={String(opt.value)}
-              className="flex min-h-14 cursor-pointer items-start gap-3 rounded-control border border-separator px-3 py-2.5 transition-colors duration-150 ease-out has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-accent motion-reduce:transition-none"
-            >
-              <input
-                type="radio"
-                name="lending-mode"
-                checked={settings.lendingInTotals === opt.value}
-                onChange={() => update({ lendingInTotals: opt.value })}
-                className="mt-1 size-4 accent-accent"
-              />
-              <span>
-                <span className="block font-medium text-label">{opt.title}</span>
-                <span className="block text-sm text-label-2">{opt.hint}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <div className="-my-4">
+          <ChoiceList
+            bare
+            name="lending-mode"
+            legend={t('set.lending')}
+            hideLegend
+            value={settings.lendingInTotals}
+            onChange={(value) => update({ lendingInTotals: value })}
+            options={[
+              { value: false, title: t('set.lendingApart'), hint: t('set.lendingApartHint') },
+              { value: true, title: t('set.lendingAll'), hint: t('set.lendingAllHint') },
+            ]}
+          />
+        </div>
       </Group>
 
       <Group header={t('set.notifications')} footer={t('set.notifFooter')}>
@@ -115,8 +99,8 @@ export default function Settings() {
             ].map((n) => (
               <div key={n.key} className="flex items-center justify-between gap-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-[1.0625rem] text-label">{n.title}</p>
-                  <p className="text-[0.8125rem] text-label-2">{n.hint}</p>
+                  <p className="text-base text-label">{n.title}</p>
+                  <p className="text-xs text-label-2">{n.hint}</p>
                 </div>
                 <Switch
                   checked={settings.notify[n.key]}
@@ -126,11 +110,7 @@ export default function Settings() {
               </div>
             ))}
           </div>
-          {settings.notify.daily && (
-            <div className="border-t-[0.5px] border-separator pt-3">
-              <ReminderSection />
-            </div>
-          )}
+          {settings.notify.daily && <ReminderSection />}
         </div>
       </Group>
 
@@ -158,6 +138,8 @@ export default function Settings() {
           title={t('legal.privacy')}
         />
       </Group>
+
+      <DeleteAccountSection />
     </div>
   )
 }

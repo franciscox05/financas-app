@@ -2,6 +2,7 @@ import { Bell, Check, ChevronRight, PiggyBank, Wallet, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useT } from '../i18n'
+import { listBudgets } from '../lib/db'
 import { getExistingSubscription, isPushSupported } from '../lib/push'
 import Card from './Card'
 import MascotTile from './MascotTile'
@@ -40,18 +41,29 @@ function useNotificationsOn() {
 
 // Primeiros passos para quem começa: registar, definir um orçamento e ligar o
 // lembrete diário. Desaparece quando está tudo feito ou quando se fecha.
-export default function FirstSteps({ hasTransactions, hasBudget, onAddFirst }) {
+export default function FirstSteps({ hasTransactions, onAddFirst }) {
   const t = useT()
   const notificationsOn = useNotificationsOn()
   const [dismissed, setDismissed] = useState(readDismissed)
+  const [hasBudget, setHasBudget] = useState(true)
+
+  useEffect(() => {
+    if (dismissed) return
+    // Sem resposta, o passo dá-se por feito: antes não o mostrar do que pedir o que já fizeste.
+    listBudgets()
+      .then((budgets) => setHasBudget(budgets.length > 0))
+      .catch(() => {})
+  }, [dismissed])
 
   const steps = [
     { id: 'tx', done: hasTransactions, Icon: Wallet, label: t('steps.tx'), action: onAddFirst },
-    { id: 'budget', done: hasBudget, Icon: PiggyBank, label: t('steps.budget'), to: '/gestao' },
-    { id: 'notif', done: notificationsOn === true, Icon: Bell, label: t('steps.notif'), hint: t('steps.notifHint') },
+    { id: 'budget', done: hasBudget, Icon: PiggyBank, label: t('steps.budget'), to: '/gestao/orcamentos' },
+    { id: 'notif', done: notificationsOn === true, Icon: Bell, label: t('steps.notif'), to: '/definicoes' },
   ]
   const doneCount = steps.filter((s) => s.done).length
-  if (dismissed || notificationsOn === null || doneCount === steps.length) return null
+  // Enquanto não se sabe das notificações, o cartão só aparece se houver outro passo por fazer: quem já
+  // tem tudo não o vê a piscar, e quem começa não espera por ele.
+  if (dismissed || doneCount === steps.length || (notificationsOn === null && doneCount === steps.length - 1)) return null
 
   function dismiss() {
     setDismissed(true)
@@ -68,8 +80,8 @@ export default function FirstSteps({ hasTransactions, hasBudget, onAddFirst }) {
         <div className="flex items-center gap-3">
           <MascotTile size={48} motion="idle" />
           <div>
-            <h2 className="text-[1.0625rem] font-bold tracking-tight text-label">{t('steps.title')}</h2>
-            <p className="text-[0.8125rem] text-label-2">{t('steps.progress', { done: doneCount, total: steps.length })}</p>
+            <h2 className="text-base font-bold tracking-tight text-label">{t('steps.title')}</h2>
+            <p className="text-xs text-label-2">{t('steps.progress', { done: doneCount, total: steps.length })}</p>
           </div>
         </div>
         <button
@@ -88,7 +100,7 @@ export default function FirstSteps({ hasTransactions, hasBudget, onAddFirst }) {
         />
       </div>
       <ul className="divide-y divide-separator">
-        {steps.map(({ id, done, Icon, label, action, to, hint }) => {
+        {steps.map(({ id, done, Icon, label, action, to }) => {
           const content = (
             <>
               <span
@@ -97,8 +109,7 @@ export default function FirstSteps({ hasTransactions, hasBudget, onAddFirst }) {
                 {done ? <Check size={16} strokeWidth={2.6} aria-hidden="true" /> : <Icon size={16} aria-hidden="true" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className={`block text-[0.9375rem] ${done ? 'text-label-3 line-through' : 'text-label'}`}>{label}</span>
-                {!done && hint && <span className="block text-[0.75rem] text-label-3">{hint}</span>}
+                <span className={`block text-sm ${done ? 'text-label-2 line-through' : 'text-label'}`}>{label}</span>
               </span>
               {!done && (action || to) && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-label-3" />}
             </>

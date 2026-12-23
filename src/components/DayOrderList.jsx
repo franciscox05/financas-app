@@ -14,16 +14,19 @@ import { errorText } from '../lib/errorText'
 
 // Modo "Ordenar" do Registo: os movimentos do mês agrupados por dia; os que não
 // têm hora arrastam-se pela pega dentro do seu dia (regras em lib/dayOrder.js).
-// Cada largada grava logo; se falhar, volta à ordem anterior.
-export default function DayOrderList({ dateFrom, dateTo, onDone }) {
+// Cada largada grava logo; se falhar, volta à ordem anterior. `month` = { from, to }.
+export default function DayOrderList({ month, onDone }) {
   const toast = useToast()
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [changed, setChanged] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const { from, to } = month
 
   useEffect(() => {
     let cancelled = false
-    listMovementsPage({ limit: 1000, offset: 0, smart: { dateFrom, dateTo, textTerms: [] } })
+    setError('')
+    listMovementsPage({ limit: 1000, month: { from, to } })
       .then(({ rows: r }) => {
         if (!cancelled) setRows(r)
       })
@@ -33,7 +36,7 @@ export default function DayOrderList({ dateFrom, dateTo, onDone }) {
     return () => {
       cancelled = true
     }
-  }, [dateFrom, dateTo])
+  }, [from, to, attempt])
 
   async function handleReorder(day, newItems) {
     // Partes do mesmo registo mexem-se juntas: desfaz os blocos pela nova ordem.
@@ -65,7 +68,7 @@ export default function DayOrderList({ dateFrom, dateTo, onDone }) {
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[0.8125rem] leading-snug text-label-2">{t('order.help')}</p>
+        <p className="text-xs leading-snug text-label-2">{t('order.help')}</p>
         <button
           type="button"
           onClick={() => onDone(changed)}
@@ -76,7 +79,7 @@ export default function DayOrderList({ dateFrom, dateTo, onDone }) {
       </div>
 
       {error ? (
-        <ErrorNotice message={error} />
+        <ErrorNotice message={error} onRetry={() => setAttempt((n) => n + 1)} />
       ) : !rows ? (
         <ListSkeleton rows={5} />
       ) : rows.length === 0 ? (
@@ -84,7 +87,7 @@ export default function DayOrderList({ dateFrom, dateTo, onDone }) {
       ) : (
         groupByDay(rows).map(({ day, rows: dayRows }) => (
           <section key={day} aria-label={dayHeading(day)}>
-            <h3 className="px-1 pb-1.5 text-[0.8125rem] font-semibold tracking-wide text-label-2 uppercase">
+            <h3 className="px-1 pb-1.5 text-xs font-semibold tracking-wide text-label-2 uppercase">
               {dayHeading(day)}
             </h3>
             <DragReorderList

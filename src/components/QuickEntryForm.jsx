@@ -1,71 +1,94 @@
-import { t } from '../i18n'
 import { Split, Undo2, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
+import { useMoneyText } from '../context/privacyContext'
 import { useToast } from '../context/toastContext'
+import { t } from '../i18n'
+import { suggestAmount, suggestCategoryId } from '../lib/categorySuggest'
 import { today } from '../lib/dates'
-import { createCategory, createTransaction, createTransfer, listCategories, supportsTransactionGroups } from '../lib/db'
+import { createCategory, createTransaction, createTransfer, ensureLendingCategory, listCategories } from '../lib/db'
+import { defaultAccountId, rememberAccount } from '../lib/defaultAccount'
+import { clearEntryDraft, loadEntryDraft, saveEntryDraft } from '../lib/entryDraft'
+import { errorText } from '../lib/errorText'
+import { parseExpenseAmount } from '../lib/expenseInput'
 import { eur, ptDate } from '../lib/format'
 import { createFriend, listFriendsWithBalance } from '../lib/friendsDb'
 import { emptyPart, toCents, validateParts } from '../lib/parts'
 import { savePartsGroup } from '../lib/partsDb'
-import OptionalTimeField from './OptionalTimeField'
-import PartsEditor from './PartsEditor'
+import { createSaveOnce } from '../lib/saveOnce'
 import FriendPaymentSheet from './FriendPaymentSheet'
 import Modal from './Modal'
+import PartsEditor from './PartsEditor'
+import WhenField from './WhenField'
+import AmountInput from './ui/AmountInput'
+import Field, { FieldError } from './ui/Field'
 import Segmented from './ui/Segmented'
-import { errorText } from '../lib/errorText'
+import { checkboxClass, focusRing, inputClass, primaryButton } from './ui/styles'
 
-export default function QuickEntryForm({ accounts, categories, transactions, onCreated, onTransferCreated }) {
-  const toast = useToast()
-  const [type, setType] = useState('expense')
-  const [amount, setAmount] = useState('')
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? '')
-  const [categoryId, setCategoryId] = useState('')
-  const [occurredOn, setOccurredOn] = useState(today())
-  const [occurredTime, setOccurredTime] = useState('')
-  const [note, setNote] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState('')
-  const [suggested, setSuggested] = useState(false)
-  const [amountSuggested, setAmountSuggested] = useState(false)
-  const categoryTouchedRef = useRef(false)
-  const amountTouchedRef = useRef(false)
-
-  // Terceiro modo, ao lado de Gasto/Ganho: mover dinheiro entre as tuas
-  // próprias contas (ex. investimento: Conta à Ordem -> XTB). Por omissão é
-  // neutro (não conta como Gasto/Ganho); marcar "Conta como gasto do mês"
-  // faz-o entrar no Balanço com categoria — sempre UM registo, que atualiza
-  // as duas contas sozinho.
-  const [transferToId, setTransferToId] = useState('')
-  const [transferCountsAsExpense, setTransferCountsAsExpense] = useState(false)
-
-  const [friends, setFriends] = useState([])
-
-  // "Dividir em partes": o valor de cima é o total que saiu/entrou da conta e
-  // cada parte tem valor, categoria (ou pessoa) e descrição (lib/parts.js).
-  const [canSplit, setCanSplit] = useState(false)
-  const [partsOn, setPartsOn] = useState(false)
-  const [parts, setParts] = useState([])
-  // Registar um pagamento de/para um amigo sem sair do Registo: 'in' | 'out' | null.
-  const [friendPayment, setFriendPayment] = useState(null)
+// Formulário vazio. Vazio quer dizer "o que a app propõe": a conta usada da última vez, a categoria
+// e o valor sugeridos pela nota, hoje e agora. Só o que a pessoa escolheu é que fica aqui escrito.
+const EMPTY = {
+  type: 'expense',
+  amount: '',
+  typedAmount: false, // já mexeu no valor: deixa de se sugerir outro
+  note: '',
+  accountId: '',
+  categoryId: '',
+  occurredOn: '',
+  occurredTime: '',
+  // Transferência entre contas tuas: por omissão não conta como gasto nem ganho; "conta como gasto
+  // do mês" (ex.: investimentos) dá-lhe uma categoria. É sempre UM registo, que mexe nas duas contas.
+  transferToId: '',
+  countsAsExpense: false,
   // Ganho que é o reembolso de uma compra (a loja devolveu o dinheiro): desce o gasto dessa
   // categoria em vez de contar como ganho (lib/refunds.js).
-  const [refundOn, setRefundOn] = useState(false)
-  const [refundCategoryId, setRefundCategoryId] = useState('')
-  const [refundOfId, setRefundOfId] = useState('')
+  refundOn: false,
+  refundCategoryId: '',
+  refundOfId: '',
+  // "Dividir em partes": o valor de cima é o total que saiu da conta e cada parte tem valor,
+  // categoria (ou pessoa) e descrição (lib/parts.js).
+  partsOn: false,
+  parts: [],
+}
+
+const hasContent = (form) => (form.typedAmount && form.amount !== '') || form.note.trim() !== ''
+
+const textLink = `flex min-h-11 items-center gap-1.5 rounded-control text-sm font-medium text-accent ${focusRing}`
+
+// `history`: registos passados, para as sugestões e para escolher a compra de um reembolso.
+// `repeat`: valores de um registo a repetir (botão "Repetir" do detalhe); `onRepeatUsed` avisa que já
+// estão no formulário.
+export default function QuickEntryForm({ accounts, categories, history = [], repeat, onRepeatUsed, onSaved }) {
+  const toast = useToast()
+  const money = useMoneyText()
+  const [form, setForm] = useState(() => ({ ...EMPTY, ...loadEntryDraft() }))
+  const [submitting, setSubmitting] = useState(false)
+  const [saveOnce] = useState(createSaveOnce)
+  const [error, setError] = useState(null) // { field, message }
+  const [friends, setFriends] = useState([])
+  // Registar um pagamento de/para um amigo sem sair do Registo: 'in' | 'out' | null.
+  const [friendPayment, setFriendPayment] = useState(null)
+  const formRef = useRef(null)
+  const { type, note, parts, partsOn, refundCategoryId } = form
+  const isTransfer = type === 'transfer'
+  const isRefund = type === 'income' && form.refundOn && !partsOn
+
+  function patch(changes) {
+    setError(null)
+    setForm((prev) => ({ ...prev, ...changes }))
+  }
 
   useEffect(() => {
-    let cancelled = false
-    supportsTransactionGroups()
-      .then((ok) => {
-        if (!cancelled) setCanSplit(ok)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
+    if (hasContent(form)) saveEntryDraft(form)
+    else clearEntryDraft()
+  }, [form])
+
+  useEffect(() => {
+    if (!repeat) return
+    setError(null)
+    setForm({ ...EMPTY, ...repeat, amount: Number(repeat.amount).toFixed(2), typedAmount: true })
+    onRepeatUsed?.()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [repeat, onRepeatUsed])
 
   // Só carrega a lista quando o utilizador abre "Dividir em partes".
   useEffect(() => {
@@ -88,249 +111,168 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     return created
   }
 
-  // Transferência não tem categorias próprias — quando marcada como "conta
-  // como gasto", usa as categorias de Gasto normais.
-  const categoriesForType = useMemo(
-    () => categories.filter((c) => !c.is_lending && c.type === (type === 'transfer' ? 'expense' : type)),
-    [categories, type],
+  // Uma transferência que conta como gasto usa as categorias de gasto normais.
+  const options = useMemo(
+    () => categories.filter((c) => !c.is_lending && c.type === (isTransfer ? 'expense' : type)),
+    [categories, isTransfer, type],
   )
+  const expenseOptions = useMemo(() => categories.filter((c) => c.type === 'expense' && !c.is_lending), [categories])
+  const isOption = (id) => options.some((c) => c.id === id)
 
-  const effectiveCategoryId = categoriesForType.some((c) => c.id === categoryId)
-    ? categoryId
-    : categoriesForType[0]?.id ?? ''
+  // Sugestões a partir do histórico. São calculadas a cada render e não guardadas: ao mudar a nota,
+  // o que deixa de bater certo desaparece sozinho.
+  const suggestedCategory = useMemo(
+    () => (isTransfer ? null : suggestCategoryId(note, type, history)),
+    [history, isTransfer, note, type],
+  )
+  const suggestedAmount = useMemo(
+    () => (isTransfer || form.typedAmount ? null : suggestAmount(note, type, history)),
+    [form.typedAmount, history, isTransfer, note, type],
+  )
+  const picked = isOption(form.categoryId)
+  const categoryId = picked ? form.categoryId : isOption(suggestedCategory) ? suggestedCategory : ''
+  const amount = suggestedAmount ? suggestedAmount.toFixed(2) : form.amount
+  const value = parseExpenseAmount(amount)
 
-  // Sugere categoria a partir do histórico quando o utilizador escreve uma nota,
-  // desde que não tenha escolhido a categoria manualmente para esta transação.
-  useEffect(() => {
-    if (type === 'transfer' || categoryTouchedRef.current) return
-    const id = suggestCategoryId(note, type, transactions ?? [])
-    if (id && categoriesForType.some((c) => c.id === id)) {
-      setCategoryId(id)
-      setSuggested(true)
-    } else {
-      setSuggested(false)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [note, type])
+  const accountId = accounts.some((a) => a.id === form.accountId) ? form.accountId : defaultAccountId(accounts, type)
+  const lastTarget = defaultAccountId(accounts, 'transferTo')
+  const transferToId = form.transferToId || (lastTarget !== accounts[0]?.id && lastTarget !== accountId ? lastTarget : '')
 
-  // Além da categoria, sugere também o valor da transação mais recente com
-  // nota semelhante (ex. "gasóleo" é quase sempre o mesmo valor) — só
-  // enquanto o utilizador não tiver escrito nada no campo valor.
-  useEffect(() => {
-    if (type === 'transfer' || amountTouchedRef.current) return
-    const value = suggestAmount(note, type, transactions ?? [])
-    if (value) {
-      setAmount(String(value))
-      setAmountSuggested(true)
-    } else {
-      setAmountSuggested(false)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [note, type])
-
-  // Gasto e ganho têm textos e campos diferentes: ao trocar, fecha a secção.
-  useEffect(() => {
-    setTransferToId('')
-    setTransferCountsAsExpense(false)
-    setPartsOn(false)
-    setParts([])
-  }, [type])
-
-  const numericAmount = Number(amount)
   // Compras recentes da categoria escolhida, para ligar o reembolso a uma em concreto (opcional).
   const refundCandidates = useMemo(
-    () =>
-      (transactions ?? [])
-        .filter((tx) => tx.type === 'expense' && tx.category_id === refundCategoryId && !tx.synthetic)
-        .slice(0, 15),
-    [transactions, refundCategoryId],
+    () => history.filter((tx) => tx.type === 'expense' && tx.category_id === refundCategoryId).slice(0, 15),
+    [history, refundCategoryId],
   )
 
-  function togglePartsOn() {
+  // Gasto, ganho e transferência têm campos diferentes: ao trocar só fica o que é comum.
+  function changeType(next) {
+    const { amount: typed, typedAmount, note: written, occurredOn, occurredTime } = form
+    patch({ ...EMPTY, type: next, amount: typed, typedAmount, note: written, occurredOn, occurredTime })
+  }
+
+  function toggleParts() {
     if (partsOn) {
-      setPartsOn(false)
-      setParts([])
+      patch({ partsOn: false, parts: [] })
       return
     }
     // Duas partes à partida: a tua (com o valor todo, para baixares) e uma em
     // branco para escolheres a pessoa ou outra categoria.
-    setParts([emptyPart({ amount: numericAmount > 0 ? numericAmount.toFixed(2) : '', categoryId: effectiveCategoryId }), emptyPart()])
-    setPartsOn(true)
+    patch({ partsOn: true, parts: [emptyPart({ amount: value ? value.toFixed(2) : '', categoryId }), emptyPart()] })
   }
 
-  async function submitParts() {
-    const totalCents = toCents(numericAmount)
-    const problem = validateParts(totalCents, parts, { type, requireNote: true })
-    if (problem) {
-      setError(t(problem, { total: eur(numericAmount) }))
-      return
+  // Erro junto ao campo, e o campo recebe o foco (o leitor de ecrã lê a mensagem).
+  function fail(field, message) {
+    setError({ field, message })
+    formRef.current?.querySelector(`#${field}`)?.focus()
+  }
+
+  const errorFor = (field) => (error?.field === field ? error.message : null)
+  const invalid = (field) => (error?.field === field ? { 'aria-invalid': true, 'aria-describedby': `${field}-error` } : {})
+
+  function problem() {
+    if (!value) return ['qe-amount', t('qe.err.amount')]
+    if (!note.trim()) return ['qe-note', t('qe.err.note')]
+    if (!accountId) return ['qe-account', t('qe.err.account')]
+    if (isTransfer) {
+      if (!transferToId) return ['qe-to', t('qe.err.toAccount')]
+      if (transferToId === accountId) return ['qe-to', t('qe.err.sameAccount')]
+      if (form.countsAsExpense && !categoryId) return ['qe-category', t('qe.err.expenseCategory')]
+      return null
     }
-    const lendingCategoryId = categories.find((c) => c.type === 'expense' && c.is_lending)?.id
-    if (parts.some((p) => p.friendId) && !lendingCategoryId) {
-      setError(t('parts.err.noLending'))
-      return
+    if (partsOn) {
+      const key = validateParts(toCents(value), parts, { type, requireNote: true })
+      return key ? ['qe-parts', t(key, { total: eur(value) })] : null
     }
-    setSubmitting(true)
-    setError('')
+    if (isRefund) return refundCategoryId ? null : ['qe-refund', t('qe.err.refundCategory')]
+    return categoryId ? null : ['qe-category', t('qe.err.category')]
+  }
+
+  // O ganho do reembolso fica numa categoria de ganhos "Reembolsos" (criada à primeira vez).
+  async function refundIncomeCategory() {
+    const name = t('cat.refunds')
+    const find = (list) => list.find((c) => c.type === 'income' && !c.is_lending && c.name === name)
+    const existing = find(categories)
+    if (existing) return existing.id
     try {
+      return (await createCategory({ name, type: 'income' })).id
+    } catch (err) {
+      // Já existia (a lista deste ecrã estava desatualizada): usa-a.
+      const other = find(await listCategories())
+      if (!other) throw err
+      return other.id
+    }
+  }
+
+  // `id`: ver lib/saveOnce.js.
+  async function save(id) {
+    const base = { occurredOn: form.occurredOn || today(), occurredTime: form.occurredTime }
+    if (isTransfer) {
+      await createTransfer({
+        ...base,
+        id,
+        fromAccountId: accountId,
+        toAccountId: transferToId,
+        amount: value,
+        note: note.trim(),
+        categoryId: form.countsAsExpense ? categoryId : undefined,
+        countsAsExpense: form.countsAsExpense,
+      })
+      return
+    }
+    if (partsOn) {
+      const lendingCategoryId = parts.some((p) => p.friendId) ? (await ensureLendingCategory('expense')).id : undefined
       await savePartsGroup({
-        base: { type, accountId, occurredOn, occurredTime },
-        groupId: null,
+        base: { ...base, type, accountId },
+        groupId: id,
         // A nota do registo passa a ser o nome do registo dividido; cada parte
         // tem a sua descrição (sem ela mostra-se a categoria).
         groupTitle: note,
         parts,
         existing: [],
-        totalCents,
+        totalCents: toCents(value),
         lendingCategoryId,
         friends,
       })
-      setAmount('')
-      setNote('')
-      setOccurredOn(today())
-      setOccurredTime('')
-      setCategoryId('')
-      setSuggested(false)
-      setAmountSuggested(false)
-      categoryTouchedRef.current = false
-      amountTouchedRef.current = false
-      setPartsOn(false)
-      setParts([])
-      onTransferCreated?.()
-      toast.success(t('parts.created', { value: eur(numericAmount), n: parts.length }))
-    } catch (err) {
-      toast.error(t('qe.err.save', { msg: errorText(err) }))
-    } finally {
-      setSubmitting(false)
+      return
     }
+    await createTransaction({
+      ...base,
+      id,
+      amount: value,
+      type,
+      accountId,
+      categoryId: isRefund ? await refundIncomeCategory() : categoryId,
+      refundCategoryId: isRefund ? refundCategoryId : undefined,
+      refundOfTransactionId: isRefund && form.refundOfId ? form.refundOfId : undefined,
+      note: note.trim(),
+    })
+  }
+
+  function savedMessage() {
+    if (isTransfer) return t(form.countsAsExpense ? 'qe.ok.transferExpense' : 'qe.ok.transfer', { value: eur(value) })
+    if (partsOn) return t('parts.created', { value: eur(value), n: parts.length })
+    return t(type === 'income' ? 'qe.ok.income' : 'qe.ok.expense', { value: eur(value) })
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!numericAmount || numericAmount <= 0) {
-      setError(t('qe.err.amount'))
+    if (submitting) return
+    const found = problem()
+    if (found) {
+      fail(...found)
       return
     }
-
-    if (!accountId) {
-      setError(t('qe.err.account'))
-      return
-    }
-    if (!note.trim()) {
-      setError(t('qe.err.note'))
-      return
-    }
-
-    // Transferência: um único registo que atualiza as duas contas sozinho —
-    // opcionalmente conta como Gasto do mês (ex. investimentos), senão é
-    // neutra. Não há segunda forma de o fazer.
-    if (type === 'transfer') {
-      if (!transferToId) {
-        setError(t('qe.err.toAccount'))
-        return
-      }
-      if (transferToId === accountId) {
-        setError(t('qe.err.sameAccount'))
-        return
-      }
-      if (transferCountsAsExpense && !effectiveCategoryId) {
-        setError(t('qe.err.expenseCategory'))
-        return
-      }
-      setSubmitting(true)
-      setError('')
-      try {
-        await createTransfer({
-          fromAccountId: accountId,
-          toAccountId: transferToId,
-          amount: numericAmount,
-          occurredOn,
-          note: note.trim(),
-          categoryId: transferCountsAsExpense ? effectiveCategoryId : undefined,
-          countsAsExpense: transferCountsAsExpense,
-        })
-        setAmount('')
-        setNote('')
-        setOccurredOn(today())
-        amountTouchedRef.current = false
-        setAmountSuggested(false)
-        setTransferToId('')
-        setTransferCountsAsExpense(false)
-        onTransferCreated?.()
-        toast.success(
-          transferCountsAsExpense
-            ? t('qe.ok.transferExpense', { value: eur(numericAmount) })
-            : t('qe.ok.transfer', { value: eur(numericAmount) }),
-        )
-      } catch (err) {
-        toast.error(t('qe.err.save', { msg: errorText(err) }))
-      } finally {
-        setSubmitting(false)
-      }
-      return
-    }
-
-    if (partsOn) {
-      await submitParts()
-      return
-    }
-
-    const isRefund = type === 'income' && refundOn
-    if (isRefund && !refundCategoryId) {
-      setError(t('qe.err.refundCategory'))
-      return
-    }
-    if (!isRefund && !effectiveCategoryId) {
-      setError(t('qe.err.category'))
-      return
-    }
-
     setSubmitting(true)
-    setError('')
+    setError(null)
     try {
-      // O ganho do reembolso fica numa categoria de ganhos "Reembolsos" (criada à primeira vez).
-      let incomeCategoryId = effectiveCategoryId
-      if (isRefund) {
-        const name = t('cat.refunds')
-        const find = (list) => list.find((c) => c.type === 'income' && !c.is_lending && c.name === name)
-        let existing = find(categories)
-        if (!existing) {
-          try {
-            existing = await createCategory({ name, type: 'income' })
-          } catch (err) {
-            // Já existia (a lista deste ecrã estava desatualizada): usa-a.
-            existing = find(await listCategories())
-            if (!existing) throw err
-          }
-        }
-        incomeCategoryId = existing.id
-      }
-      const created = await createTransaction({
-        amount: numericAmount,
-        type,
-        accountId,
-        categoryId: incomeCategoryId,
-        refundCategoryId: isRefund ? refundCategoryId : undefined,
-        refundOfTransactionId: isRefund && refundOfId ? refundOfId : undefined,
-        occurredOn,
-        occurredTime,
-        note: note.trim(),
-      })
-
-      setAmount('')
-      setNote('')
-      setOccurredOn(today())
-      setOccurredTime('')
-      setCategoryId('')
-      setSuggested(false)
-      setAmountSuggested(false)
-      setRefundOn(false)
-      setRefundCategoryId('')
-      setRefundOfId('')
-      categoryTouchedRef.current = false
-      amountTouchedRef.current = false
-      onCreated(created)
-      toast.success(t(type === 'income' ? 'qe.ok.income' : 'qe.ok.expense', { value: eur(numericAmount) }))
+      await saveOnce({ form, value, accountId, categoryId, transferToId }, save)
+      rememberAccount(type, accountId)
+      if (isTransfer) rememberAccount('transferTo', transferToId)
+      // Fica o tipo escolhido; o resto volta ao início, pronto para o registo seguinte.
+      setForm({ ...EMPTY, type })
+      // Aviso pequeno em baixo: ao registar vários seguidos, o do centro tapava o formulário.
+      toast.success(savedMessage(), { compact: true })
+      onSaved?.()
     } catch (err) {
       toast.error(t('qe.err.save', { msg: errorText(err) }))
     } finally {
@@ -338,334 +280,236 @@ export default function QuickEntryForm({ accounts, categories, transactions, onC
     }
   }
 
+  const accountOptions = accounts.map((a) => (
+    <option key={a.id} value={a.id}>
+      {a.name}
+    </option>
+  ))
+
+  const categoryField = (
+    <Field id="qe-category" label={t('common.category')} hint={!picked && categoryId ? t('qe.suggested') : null} error={errorFor('qe-category')}>
+      <select
+        id="qe-category"
+        value={categoryId}
+        onChange={(e) => patch({ categoryId: e.target.value })}
+        className={inputClass}
+        {...invalid('qe-category')}
+      >
+        {!categoryId && <option value="">{t('qe.pickCategory')}</option>}
+        {options.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  )
+
   return (
     <>
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-3 rounded-group bg-surface p-4"
-    >
-      {/* A cor deixou de pintar o botão inteiro: a opção escolhida é a pastilha
-          elevada, e a cor (vermelho/verde/azul) fica só no texto dela. A
-          Transferência só existe com mais de uma conta, como antes. */}
-      <Segmented
-        label={t('qe.typeLabel')}
-        value={type}
-        onChange={setType}
-        options={[
-          { value: 'expense', label: t('kind.expense'), tone: 'negative' },
-          { value: 'income', label: t('kind.income'), tone: 'positive' },
-          ...(accounts.length > 1 ? [{ value: 'transfer', label: t('kind.transfer'), tone: 'accent' }] : []),
-        ]}
-      />
-
-      <div>
-        <label htmlFor="quick-entry-amount" className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">
-          {t('common.amount')}
-        </label>
-        <input
-          id="quick-entry-amount"
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0"
-          required
-          placeholder={eur(0)}
-          value={amount}
-          onChange={(e) => {
-            amountTouchedRef.current = true
-            setAmountSuggested(false)
-            setAmount(e.target.value)
-          }}
-          className="amount w-full rounded-control border-0 bg-fill px-4 py-3 text-[2rem]! leading-tight font-bold tracking-tight text-label placeholder:text-label-3 focus:ring-2 focus:ring-accent"
+      <form ref={formRef} data-draft onSubmit={handleSubmit} noValidate className="space-y-3 rounded-group bg-surface p-4">
+        {/* A cor deixou de pintar o botão inteiro: a opção escolhida é a pastilha
+            elevada, e a cor (vermelho/verde/azul) fica só no texto dela. A
+            Transferência só existe com mais de uma conta, como antes. */}
+        <Segmented
+          label={t('qe.typeLabel')}
+          value={type}
+          onChange={changeType}
+          options={[
+            { value: 'expense', label: t('kind.expense'), tone: 'negative' },
+            { value: 'income', label: t('kind.income'), tone: 'positive' },
+            ...(accounts.length > 1 ? [{ value: 'transfer', label: t('kind.transfer'), tone: 'accent' }] : []),
+          ]}
         />
-        {amountSuggested && (
-          <p className="mt-0.5 text-[0.8125rem] leading-snug text-label-3">{t('qe.suggestedAmount')}</p>
-        )}
-      </div>
 
-      {type === 'transfer' ? (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="min-w-0">
-              <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('qe.fromAccount')}</label>
-              <select
-                value={accountId}
-                onChange={(e) => {
-                  setAccountId(e.target.value)
-                  if (e.target.value === transferToId) setTransferToId('')
-                }}
-                className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="min-w-0">
-              <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('qe.toAccount')}</label>
-              <select
-                value={transferToId}
-                onChange={(e) => setTransferToId(e.target.value)}
-                className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-              >
-                <option value="">{t('qe.pickAccount')}</option>
-                {accounts
-                  .filter((a) => a.id !== accountId)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
-          </div>
+        <div>
+          <AmountInput
+            id="qe-amount"
+            aria-label={t('common.amount')}
+            placeholder={eur(0)}
+            value={amount}
+            onChange={(text) => patch({ amount: text, typedAmount: true })}
+            className="w-full rounded-control border-0 bg-fill px-4 py-2.5 text-3xl! leading-tight font-bold tracking-tight text-label placeholder:text-label-3 focus:ring-2 focus:ring-accent"
+            {...invalid('qe-amount')}
+          />
+          {suggestedAmount && <p className="mt-0.5 text-xs leading-snug text-label-2">{t('qe.suggestedAmount')}</p>}
+          <FieldError id="qe-amount" error={errorFor('qe-amount')} />
+        </div>
 
-          <div>
-            <label className="flex min-h-11 items-center gap-3 text-[0.9375rem] text-label">
-              <input
-                type="checkbox"
-                checked={transferCountsAsExpense}
-                onChange={(e) => setTransferCountsAsExpense(e.target.checked)}
-                className="size-5 min-h-0! shrink-0 accent-accent"
-              />
-              {t('qe.countsAsExpense')}
-            </label>
-            <p className="mt-0.5 text-[0.8125rem] leading-snug text-label-3">
-              {transferCountsAsExpense
-                ? t('qe.countsHelp')
-                : t('qe.neutralHelp')}
-            </p>
-            {transferCountsAsExpense && (
-              <div className="mt-2 min-w-0">
-                <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.category')}</label>
-                <select
-                  value={effectiveCategoryId}
-                  onChange={(e) => {
-                    categoryTouchedRef.current = true
-                    setCategoryId(e.target.value)
-                  }}
-                  className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-                >
-                  {categoriesForType.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
-          {!partsOn && type === 'income' && refundOn && (
-          <div className="min-w-0">
-            <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('qe.refundOf')}</label>
-            <select
-              value={refundCategoryId}
-              onChange={(e) => {
-                setRefundCategoryId(e.target.value)
-                setRefundOfId('')
-              }}
-              className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-            >
-              <option value="">{t('qe.refundPick')}</option>
-              {categories
-                .filter((c) => c.type === 'expense' && !c.is_lending)
-                .map((c) => (
+        <Field id="qe-note" label={t('common.note')} error={errorFor('qe-note')}>
+          <input
+            id="qe-note"
+            type="text"
+            autoComplete="off"
+            enterKeyHint="done"
+            placeholder={t('qe.notePlaceholder')}
+            value={note}
+            onChange={(e) => patch({ note: e.target.value })}
+            className={inputClass}
+            {...invalid('qe-note')}
+          />
+        </Field>
+
+        <div className={partsOn ? '' : 'grid grid-cols-2 gap-3'}>
+          {!isTransfer && !partsOn && !isRefund && categoryField}
+          {isRefund && (
+            <Field id="qe-refund" label={t('qe.refundOf')} error={errorFor('qe-refund')}>
+              <select
+                id="qe-refund"
+                value={refundCategoryId}
+                onChange={(e) => patch({ refundCategoryId: e.target.value, refundOfId: '' })}
+                className={inputClass}
+                {...invalid('qe-refund')}
+              >
+                <option value="">{t('qe.pickCategory')}</option>
+                {expenseOptions.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-            </select>
-            {refundCategoryId && refundCandidates.length > 0 && (
-              <>
-                <label className="mt-2 mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('qe.refundPurchase')}</label>
-                <select
-                  value={refundOfId}
-                  onChange={(e) => {
-                    setRefundOfId(e.target.value)
-                    const picked = refundCandidates.find((c) => c.id === e.target.value)
-                    if (picked && !amount) setAmount(String(Number(picked.amount)))
-                  }}
-                  className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-                >
-                  <option value="">{t('qe.refundNoPurchase')}</option>
-                  {refundCandidates.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {`${c.note || c.category_name || t('common.noNote')} · ${ptDate(c.occurred_on)} · ${eur(c.amount)}`}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-          </div>
+              </select>
+            </Field>
           )}
-          {!partsOn && !(type === 'income' && refundOn) && (
-          <div className="min-w-0">
-            <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.category')}</label>
+          <Field id="qe-account" label={t(isTransfer ? 'qe.fromAccount' : 'common.account')} error={errorFor('qe-account')}>
             <select
-              value={effectiveCategoryId}
-              onChange={(e) => {
-                categoryTouchedRef.current = true
-                setSuggested(false)
-                setCategoryId(e.target.value)
-              }}
-              className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-            >
-              {categoriesForType.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            {suggested && (
-              <p className="mt-0.5 text-[0.8125rem] leading-snug text-label-3">{t('qe.suggested')}</p>
-            )}
-          </div>
-          )}
-
-          <div className="min-w-0">
-            <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.account')}</label>
-            <select
+              id="qe-account"
               value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
+              onChange={(e) => patch({ accountId: e.target.value })}
+              className={inputClass}
+              {...invalid('qe-account')}
             >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
+              {accountOptions}
+            </select>
+          </Field>
+          {isTransfer && (
+            <Field id="qe-to" label={t('qe.toAccount')} error={errorFor('qe-to')}>
+              <select
+                id="qe-to"
+                value={transferToId}
+                onChange={(e) => patch({ transferToId: e.target.value })}
+                className={inputClass}
+                {...invalid('qe-to')}
+              >
+                {!transferToId && <option value="">{t('qe.pickCategory')}</option>}
+                {accountOptions}
+              </select>
+            </Field>
+          )}
+        </div>
+
+        {isRefund && refundCategoryId && refundCandidates.length > 0 && (
+          <Field id="qe-refund-of" label={t('qe.refundPurchase')}>
+            <select
+              id="qe-refund-of"
+              value={form.refundOfId}
+              onChange={(e) => {
+                const purchase = refundCandidates.find((c) => c.id === e.target.value)
+                patch({
+                  refundOfId: e.target.value,
+                  ...(purchase && !amount ? { amount: Number(purchase.amount).toFixed(2), typedAmount: true } : {}),
+                })
+              }}
+              className={inputClass}
+            >
+              <option value="">{t('qe.refundNoPurchase')}</option>
+              {refundCandidates.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {`${c.note || t('common.noNote')} · ${ptDate(c.occurred_on)} · ${money(c.amount)}`}
                 </option>
               ))}
             </select>
+          </Field>
+        )}
+
+        {isTransfer && (
+          <div className="space-y-2">
+            <label className="flex min-h-11 items-center gap-3 text-sm text-label">
+              <input
+                type="checkbox"
+                checked={form.countsAsExpense}
+                onChange={(e) => patch({ countsAsExpense: e.target.checked })}
+                aria-describedby="qe-counts-help"
+                className={checkboxClass}
+              />
+              {t('qe.countsAsExpense')}
+            </label>
+            <p id="qe-counts-help" className="text-xs leading-snug text-label-2">
+              {t(form.countsAsExpense ? 'qe.countsHelp' : 'qe.neutralHelp')}
+            </p>
+            {form.countsAsExpense && categoryField}
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0">
-          <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.date')}</label>
-          <input
-            type="date"
-            value={occurredOn}
-            onChange={(e) => setOccurredOn(e.target.value)}
-            className="w-full min-w-0 appearance-none rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-          />
-        </div>
-        <OptionalTimeField
-          id="qe-time"
-          label={t('time.label')}
-          value={occurredTime}
-          onChange={setOccurredTime}
-          inputClass="w-full min-w-0 appearance-none rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
+        <WhenField
+          // Volta a fechar depois de registar.
+          key={form.occurredOn || form.occurredTime ? 'set' : 'now'}
+          date={form.occurredOn}
+          time={form.occurredTime}
+          onDate={(occurredOn) => patch({ occurredOn })}
+          onTime={(occurredTime) => patch({ occurredTime })}
         />
-      </div>
-      <div>
-        <div className="min-w-0">
-          <label className="mb-1.5 block text-[0.8125rem] font-medium text-label-2">{t('common.note')}</label>
-          <input
-            type="text"
-            placeholder={t('qe.notePlaceholder')}
-            required
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            className="w-full min-w-0 rounded-control border-0 bg-fill px-3 text-label focus:ring-2 focus:ring-accent"
-          />
-        </div>
-      </div>
 
-      {type !== 'transfer' && partsOn && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[0.9375rem] font-semibold text-label">{t('parts.titleNew')}</p>
-            <button type="button" onClick={togglePartsOn} className="min-h-11 px-1 text-[0.9375rem] font-medium text-accent">
-              {t('parts.cancelSplit')}
+        {partsOn && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-label">{t('parts.titleNew')}</p>
+              <button type="button" onClick={toggleParts} className={`${textLink} px-1`}>
+                {t('parts.cancelSplit')}
+              </button>
+            </div>
+            <p className="text-xs leading-snug text-label-2">{t('parts.howToNew')}</p>
+            <PartsEditor
+              totalCents={value ? toCents(value) : 0}
+              type={type}
+              categories={categories}
+              friends={friends}
+              onCreateFriend={createFriendInline}
+              parts={parts}
+              onChange={(next) => patch({ parts: next })}
+            />
+            <FieldError id="qe-parts" error={errorFor('qe-parts')} />
+          </div>
+        )}
+
+        <button type="submit" disabled={submitting} className={`${primaryButton} min-h-12 w-full text-base!`}>
+          {submitting ? t('common.saving') : t(isTransfer && !form.countsAsExpense ? 'qe.transfer' : 'qe.register')}
+        </button>
+
+        {!isTransfer && !partsOn && (
+          <div className="-mb-2 flex flex-wrap justify-center gap-x-5">
+            {type === 'income' && (
+              <button type="button" onClick={() => patch({ refundOn: !form.refundOn })} aria-pressed={form.refundOn} className={textLink}>
+                <Undo2 size={16} strokeWidth={2.2} aria-hidden="true" /> {t(form.refundOn ? 'qe.refundOff' : 'qe.refundOn')}
+              </button>
+            )}
+            {type === 'expense' && (
+              <button type="button" onClick={toggleParts} className={textLink}>
+                <Split size={16} strokeWidth={2.2} aria-hidden="true" /> {t('parts.split')}
+              </button>
+            )}
+            <button type="button" onClick={() => setFriendPayment(type === 'income' ? 'in' : 'out')} className={textLink}>
+              <Users size={16} strokeWidth={2.2} aria-hidden="true" /> {t(type === 'income' ? 'qe.friendPaidMe' : 'qe.iPaidFriend')}
             </button>
           </div>
-          <p className="text-[0.8125rem] leading-snug text-label-2">{t('parts.howToNew')}</p>
-          <PartsEditor
-            totalCents={toCents(numericAmount) || 0}
-            type={type}
-            categories={categories}
-            friends={friends}
-            onCreateFriend={createFriendInline}
-            parts={parts}
-            onChange={(next) => {
-              setError('')
-              setParts(next)
+        )}
+      </form>
+
+      <Modal
+        open={friendPayment !== null}
+        onClose={() => setFriendPayment(null)}
+        label={t(friendPayment === 'in' ? 'qe.friendPaidMe' : 'qe.iPaidFriend')}
+      >
+        {friendPayment && (
+          <FriendPaymentSheet
+            direction={friendPayment}
+            onClose={() => setFriendPayment(null)}
+            onDone={() => {
+              setFriendPayment(null)
+              onSaved?.()
             }}
           />
-        </div>
-      )}
-
-      {type !== 'transfer' && !partsOn && (
-      <div>
-        <div className="flex flex-wrap gap-x-4">
-          {type === 'income' && (
-            <button
-              type="button"
-              onClick={() => setRefundOn((v) => !v)}
-              aria-pressed={refundOn}
-              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
-            >
-              <Undo2 size={16} strokeWidth={2.2} aria-hidden="true" /> {refundOn ? t('qe.refundOff') : t('qe.refundOn')}
-            </button>
-          )}
-          {type === 'income' && (
-            <button
-              type="button"
-              onClick={() => setFriendPayment('in')}
-              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
-            >
-              <Users size={16} strokeWidth={2.2} aria-hidden="true" /> {t('qe.friendPaidMe')}
-            </button>
-          )}
-          {type === 'expense' && (
-            <button
-              type="button"
-              onClick={() => setFriendPayment('out')}
-              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
-            >
-              <Users size={16} strokeWidth={2.2} aria-hidden="true" /> {t('qe.iPaidFriend')}
-            </button>
-          )}
-          {type === 'expense' && canSplit && (
-            <button
-              type="button"
-              onClick={togglePartsOn}
-              className="flex min-h-11 items-center gap-1 text-[0.9375rem] font-medium text-accent"
-            >
-              <Split size={16} strokeWidth={2.2} aria-hidden="true" /> {t('parts.split')}
-            </button>
-          )}
-        </div>
-      </div>
-      )}
-
-      {error && <p role="alert" className="text-[0.9375rem] text-negative">{error}</p>}
-
-      <button
-        type="submit"
-        disabled={submitting}
-        className="min-h-12 w-full rounded-control bg-accent-fill py-3 text-[1.0625rem] font-semibold text-white transition-opacity duration-150 active:opacity-70 disabled:opacity-50"
-      >
-        {submitting ? t('common.saving') : type === 'transfer' && !transferCountsAsExpense ? t('qe.transfer') : t('qe.register')}
-      </button>
-    </form>
-    <Modal open={friendPayment !== null} onClose={() => setFriendPayment(null)}>
-      {friendPayment && (
-        <FriendPaymentSheet
-          direction={friendPayment}
-          onCancel={() => setFriendPayment(null)}
-          onDone={() => {
-            setFriendPayment(null)
-            onTransferCreated?.()
-          }}
-        />
-      )}
-    </Modal>
+        )}
+      </Modal>
     </>
   )
 }

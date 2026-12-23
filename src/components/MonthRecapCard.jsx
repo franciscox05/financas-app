@@ -6,7 +6,7 @@ import { whatsappUrl } from '../lib/contactMessage'
 import Card from './Card'
 import MascotTile from './MascotTile'
 import Money from './Money'
-import { focusRing } from './ui/styles'
+import { focusRing, secondaryButton } from './ui/styles'
 
 const KEY_PREFIX = 'stingy.recap.dismissed.'
 
@@ -26,7 +26,7 @@ export default function MonthRecapCard({ recap }) {
   const [hidden, setHidden] = useState(() => wasDismissed(recap.monthKey))
   if (hidden) return null
 
-  const { monthLabel, income, expense, top } = recap
+  const { month, income, expense, top } = recap
   const net = income - expense
 
   function dismiss() {
@@ -39,7 +39,7 @@ export default function MonthRecapCard({ recap }) {
   }
 
   const lines = [
-    t('recap.shareTitle', { month: monthLabel }),
+    t('recap.shareTitle', { month }),
     `${t('list.incomes')}: ${eur(income)}`,
     `${t('list.expenses')}: ${eur(expense)}`,
     `${net >= 0 ? t('r.saved') : t('r.overspent')}: ${eur(Math.abs(net))}`,
@@ -49,13 +49,13 @@ export default function MonthRecapCard({ recap }) {
   const shareHref = whatsappUrl('', lines.join('\n'))
 
   return (
-    <Card as="section" aria-label={t('recap.title', { month: monthLabel })} className="space-y-3">
+    <Card as="section" aria-label={t('recap.title', { month })} className="space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <MascotTile size={48} motion="cheer" />
           <div className="min-w-0">
-            <h2 className="text-[1.0625rem] font-bold tracking-tight text-label">{t('recap.title', { month: monthLabel })}</h2>
-            <p className="text-[0.8125rem] text-label-2">{net >= 0 ? t('recap.good') : t('recap.over')}</p>
+            <h2 className="text-base font-bold tracking-tight text-label">{t('recap.title', { month })}</h2>
+            <p className="text-xs text-label-2">{net >= 0 ? t('recap.good') : t('recap.over')}</p>
           </div>
         </div>
         <button
@@ -70,27 +70,27 @@ export default function MonthRecapCard({ recap }) {
 
       <dl className="grid grid-cols-3 gap-3 text-center">
         <div className="min-w-0">
-          <dt className="text-[0.75rem] text-label-2">{t('list.incomes')}</dt>
-          <dd className="amount truncate text-[1.0625rem] font-semibold text-positive">
+          <dt className="text-xs text-label-2">{t('list.incomes')}</dt>
+          <dd className="amount truncate text-base font-semibold text-positive">
             <Money value={income} />
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[0.75rem] text-label-2">{t('list.expenses')}</dt>
-          <dd className="amount truncate text-[1.0625rem] font-semibold text-negative">
+          <dt className="text-xs text-label-2">{t('list.expenses')}</dt>
+          <dd className="amount truncate text-base font-semibold text-negative">
             <Money value={expense} />
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[0.75rem] text-label-2">{net >= 0 ? t('r.saved') : t('r.overspent')}</dt>
-          <dd className={`amount truncate text-[1.0625rem] font-semibold ${net >= 0 ? 'text-label' : 'text-negative'}`}>
+          <dt className="text-xs text-label-2">{net >= 0 ? t('r.saved') : t('r.overspent')}</dt>
+          <dd className={`amount truncate text-base font-semibold ${net >= 0 ? 'text-label' : 'text-negative'}`}>
             <Money value={Math.abs(net)} />
           </dd>
         </div>
       </dl>
 
       {top && (
-        <p className="text-[0.8125rem] leading-snug text-label-2">
+        <p className="text-xs leading-snug text-label-2">
           {t('recap.top', { name: top.name })} <Money value={top.amount} />
         </p>
       )}
@@ -99,7 +99,7 @@ export default function MonthRecapCard({ recap }) {
         href={shareHref}
         target="_blank"
         rel="noopener"
-        className={`flex min-h-11 items-center justify-center gap-2 rounded-control border border-separator text-[0.9375rem] font-medium text-label transition-colors hover:bg-fill ${focusRing}`}
+        className={`${secondaryButton} flex items-center justify-center gap-2`}
       >
         <MessageCircle size={16} aria-hidden="true" /> {t('share.summary')}
       </a>

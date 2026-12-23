@@ -43,11 +43,18 @@ export function hasReliableBaseline(accountId, snapshots, asOfDate) {
 
 // Idem para um conjunto de contas (um ponto do gráfico de património): só é
 // fiável se todas as contas que já existiam nessa data tiverem base. Uma conta
-// criada depois não conta — não ter saldo antes de existir não é falta de dados.
-export function groupHasReliableBaseline(accounts, snapshots, asOfDate) {
-  return accounts
-    .filter((a) => !a.created_at || a.created_at.slice(0, 10) <= asOfDate)
-    .every((a) => hasReliableBaseline(a.id, snapshots, asOfDate))
+// criada depois não conta — não ter saldo antes de existir não é falta de dados —
+// a não ser que já tenha movimentos até essa data (histórico importado): aí o
+// saldo dela seria outra vez o fluxo de caixa desde zero.
+export function groupHasReliableBaseline(accounts, snapshots, asOfDate, transactions = [], transfers = []) {
+  return accounts.every((a) => {
+    if (hasReliableBaseline(a.id, snapshots, asOfDate)) return true
+    if (!a.created_at || a.created_at.slice(0, 10) <= asOfDate) return false
+    return !(
+      transactions.some((tx) => tx.account_id === a.id && tx.occurred_on <= asOfDate) ||
+      transfers.some((tr) => (tr.from_account_id === a.id || tr.to_account_id === a.id) && tr.occurred_on <= asOfDate)
+    )
+  })
 }
 
 export function balanceAt(accountId, transactions, snapshots, asOfDate, transfers = []) {
@@ -146,10 +153,4 @@ export function accountStatement(accountId, transactions, snapshots, asOfDate, t
     }
   }
   return lines.reverse()
-}
-
-// Chave usada para ligar uma linha da lista do Registo (`movements`: `source` +
-// `id`) à linha do extrato.
-export function statementKey(kind, id) {
-  return `${kind}:${id}`
 }

@@ -6,6 +6,9 @@ import { getExistingSubscription, isPushSupported } from '../lib/push'
 import { inputClass, labelClass } from './ui/styles'
 import { PUSH_CHANGED } from './NotificationToggle'
 
+// A linha por cima só existe quando há alguma coisa para mostrar.
+const boxClass = 'border-t-[0.5px] border-separator pt-3'
+
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const label = (h) => `${String(h).padStart(2, '0')}:00`
 
@@ -44,7 +47,7 @@ export default function ReminderSection() {
   if (!supported || hour === null) return null
 
   if (!subscribed) {
-    return <p className="text-[0.9375rem] text-label-2">{t('reminder.needsNotif')}</p>
+    return <p className={`${boxClass} text-sm text-label-2`}>{t('reminder.needsNotif')}</p>
   }
 
   async function onChange(e) {
@@ -64,7 +67,7 @@ export default function ReminderSection() {
   }
 
   return (
-    <div>
+    <div className={boxClass}>
       <label htmlFor="profile-reminder-hour" className={labelClass}>
         {t('reminder.label')}
       </label>
@@ -75,7 +78,7 @@ export default function ReminderSection() {
           </option>
         ))}
       </select>
-      <p className="mt-1 text-[0.8125rem] text-label-3">{t('reminder.help')}</p>
+      <p className="mt-1 text-xs text-label-2">{t('reminder.help')}</p>
     </div>
   )
 }

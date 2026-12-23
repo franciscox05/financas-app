@@ -74,6 +74,19 @@ export default function DragReorderList({
     })
   }
 
+  // Alternativa ao gesto: com o foco na pega, as setas mudam a linha uma posição.
+  function handleKeyDown(e, key) {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const from = items.findIndex((item) => keyExtractor(item) === key)
+    const to = from + step
+    if (from < 0 || to < 0 || to >= items.length) return
+    const handle = e.currentTarget
+    onReorder(moveItem(items, from, to))
+    requestAnimationFrame(() => handle.focus())
+  }
+
   return (
     <ul ref={listRef} className={className}>
       {/* eslint-disable-next-line react/refs -- dragHandleProps (abaixo) só liga handlePointerDown/Move/endDrag
@@ -112,6 +125,7 @@ export default function DragReorderList({
                 onPointerMove: handlePointerMove,
                 onPointerUp: endDrag,
                 onPointerCancel: endDrag,
+                onKeyDown: (e) => handleKeyDown(e, key),
                 style: { touchAction: 'none', cursor: isDragging ? 'grabbing' : 'grab' },
               },
             })}

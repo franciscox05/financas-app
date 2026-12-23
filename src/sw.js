@@ -1,7 +1,10 @@
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching'
+import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
+import { NavigationRoute, registerRoute } from 'workbox-routing'
 
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
+// Qualquer página da app (/balanco, /dividas/…) abre com a versão guardada, também sem rede.
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')))
 
 self.skipWaiting()
 self.addEventListener('activate', () => self.clients.claim())

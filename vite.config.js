@@ -9,16 +9,18 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      // Registamos manualmente via virtual:pwa-register em main.jsx (para
-      // conseguir forçar a atualização automática) — sem isto o plugin
-      // injeta um <script> extra que faz um registo duplicado e "burro".
+      // Registado à mão em src/lib/appUpdate.js, que decide quando recarregar.
       injectRegister: false,
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.js',
       includeAssets: ['favicon.svg'],
+      // Peças do jsPDF para converter HTML e SVG, que a app não usa: não se guardam no aparelho.
+      injectManifest: { globIgnores: ['**/html2canvas-*.js', '**/purify.es-*.js', '**/index.es-*.js'] },
       manifest: {
+        id: '/',
+        lang: 'pt',
+        categories: ['finance'],
         name: 'Stingy',
         short_name: 'Stingy',
         description: 'Registo diário de gastos/ganhos, balanço e património.',

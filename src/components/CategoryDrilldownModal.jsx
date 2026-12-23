@@ -1,66 +1,42 @@
-import { t } from '../i18n'
-import { Tag, X } from 'lucide-react'
+import { Tag } from 'lucide-react'
 import { useId } from 'react'
+import { t } from '../i18n'
+import { eur, listDate } from '../lib/format'
 import Modal from './Modal'
 import Money from './Money'
-import { ptDate } from '../lib/format'
-import { focusRing } from './ui/styles'
+import MovementButton from './MovementButton'
+import SheetTitle from './ui/SheetTitle'
 
-// Lista as transações de uma categoria num mês (drill-down das barras do
-// Balanço) — só leitura, para editar/apagar usa-se o modal de detalhe já
-// existente a partir do Registo. Reutiliza o Modal.jsx partilhado (nunca
-// <dialog> nativo, não se comporta como modal real no iPhone).
-export default function CategoryDrilldownModal({ category, color, onClose }) {
+// Movimentos de uma categoria num mês (barras do Balanço), do mais recente para o mais antigo, com o
+// total em cima. Tocar num abre-o.
+export default function CategoryDrilldownModal({ category, color, onOpen, onClose }) {
   const titleId = useId()
-  const open = category !== null
-
-  const txs = category?.txs ?? []
-  const total = txs.reduce((sum, tx) => sum + Number(tx.amount), 0)
-
   return (
-    <Modal open={open} onClose={onClose} labelledBy={titleId}>
-      {open && (
+    <Modal open={category !== null} onClose={onClose} labelledBy={titleId}>
+      {category && (
         <>
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <h2
-              id={titleId}
-              className="flex min-w-0 items-center gap-2 pt-1.5 text-[1.25rem] leading-tight font-bold tracking-tight text-label"
-            >
-              <Tag size={17} className="shrink-0" style={{ color }} aria-hidden="true" />
-              {category.name}
-            </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('common.close')}
-              className={`pressable -mt-1.5 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full bg-fill text-label-2 ${focusRing}`}
-            >
-              <X size={20} strokeWidth={2.4} aria-hidden="true" />
-            </button>
+          <div className="mb-3">
+            <SheetTitle id={titleId} className="flex min-w-0 items-center gap-2">
+              <Tag size={18} className="shrink-0" style={{ color }} aria-hidden="true" />
+              <span className="truncate">{category.name}</span>
+            </SheetTitle>
+            <p className="amount mt-0.5 text-sm text-label-2">
+              <Money value={category.amount} /> · {t(category.txs.length === 1 ? 'list.count1' : 'list.countN', { n: category.txs.length })}
+            </p>
           </div>
 
           <ul className="divide-y divide-separator">
-            {txs.map((tx) => (
-              <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <div className="min-w-0">
-                  <p className="truncate text-label">{tx.note || t('common.noNote')}</p>
-                  <p className="text-xs text-label-2">
-                    {ptDate(tx.occurred_on)} · {tx.account_name ?? tx.accounts?.name ?? t('common.account')}
-                  </p>
-                </div>
-                <span className="shrink-0 font-medium text-label">
-                  <Money value={Number(tx.amount)} />
-                </span>
+            {category.txs.map((tx) => (
+              <li key={tx.id}>
+                <MovementButton
+                  title={tx.note || t('common.noNote')}
+                  meta={[listDate(tx.occurred_on, tx.occurred_time), tx.accounts?.name]}
+                  amount={eur(tx.amount)}
+                  onClick={() => onOpen(tx)}
+                />
               </li>
             ))}
           </ul>
-
-          <div className="mt-2 flex items-center justify-between border-t border-separator pt-3 text-sm font-semibold">
-            <span className="text-label">{t('bal.total')}</span>
-            <span className="text-label">
-              <Money value={total} />
-            </span>
-          </div>
         </>
       )}
     </Modal>

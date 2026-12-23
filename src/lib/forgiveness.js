@@ -7,7 +7,7 @@ import { replayLedger } from './ledgerReplay.js'
 // "ele pagou por mim" só conta quando lhe pagas, ver owedExpenses.js). O
 // movimento não mexe em nenhuma conta, por isso aqui vira uma "transação de
 // mentira" só para entrar nas somas e nas categorias do Balanço e do Registo.
-// `entries` = o que devolve `forgivenessByDebtDate` (friendsDb listForgivenessInRange).
+// `entries` = o que devolve `forgivenessByDebtDate` (ver forgivenessIn em ledgerViews.js).
 export function forgivenessAsTransactions(entries) {
   return (entries ?? []).filter((e) => e.kind === 'repaid_to_me').map((e) => ({
     id: `forgive-${e.id}`,
@@ -17,12 +17,11 @@ export function forgivenessAsTransactions(entries) {
     amount: Number(e.amount),
     occurred_on: e.occurred_on,
     category_id: null,
+    friend_id: e.friend_id,
     note: e.note ?? null,
     categories: { name: t('forgive.category') },
   }))
 }
-
-const cents = (v) => Math.round(Number(v) * 100)
 
 // Para cada perdão, que dívidas ele cobriu: pela mesma regra do resto da app
 // (`replayLedger`), o que se paga (ou perdoa) cobre as dívidas mais antigas.
@@ -37,10 +36,10 @@ export function forgivenessByDebtDate(entries) {
       if (!e.is_forgiveness) return
       // Só dívidas verdadeiras têm data própria; um adiantamento sobrado usa a do perdão.
       const isDebt = item.entry.kind === 'paid_for_them' || item.entry.kind === 'paid_for_me'
-      out.push({ id: `${e.id}:${item.entry.id}`, debtId: isDebt ? item.entry.id : null, kind: e.kind, amount: used / 100, note: e.note, occurred_on: isDebt ? item.entry.occurred_on : e.occurred_on })
+      out.push({ id: `${e.id}:${item.entry.id}`, debtId: isDebt ? item.entry.id : null, friend_id: e.friend_id, kind: e.kind, amount: used / 100, note: e.note, occurred_on: isDebt ? item.entry.occurred_on : e.occurred_on })
     },
     onRest: (e, rest) => {
-      if (e.is_forgiveness) out.push({ id: `${e.id}:rest`, kind: e.kind, amount: rest / 100, note: e.note, occurred_on: e.occurred_on })
+      if (e.is_forgiveness) out.push({ id: `${e.id}:rest`, friend_id: e.friend_id, kind: e.kind, amount: rest / 100, note: e.note, occurred_on: e.occurred_on })
     },
   })
   return out

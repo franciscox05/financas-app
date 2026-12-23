@@ -4,7 +4,8 @@ import { READY_LANGUAGES, getLanguage, languageInfo, setLanguage, useT } from '.
 import { getFormat, setFormat } from '../lib/format'
 import { CURRENCIES } from '../lib/onboardingTemplates'
 import { saveLocalePreferences } from '../lib/profileDb'
-import { focusRing, inputClass, labelClass } from './ui/styles'
+import ChoiceList from './ui/ChoiceList'
+import { inputClass, labelClass } from './ui/styles'
 
 function currencyName(code, language) {
   try {
@@ -45,30 +46,14 @@ export default function LanguageSection() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <p className={labelClass}>{t('lang.language')}</p>
-        <div role="radiogroup" aria-label={t('lang.language')} className="space-y-2">
-          {READY_LANGUAGES.map((l) => {
-            const selected = language === l.code
-            return (
-              <button
-                key={l.code}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={busy}
-                onClick={() => !selected && save(l.code, currency)}
-                className={`flex min-h-12 w-full items-center justify-between rounded-control border px-3.5 text-left text-[1.0625rem] transition-colors duration-150 disabled:opacity-60 ${focusRing} ${
-                  selected ? 'border-accent bg-accent/10 font-semibold text-label' : 'border-separator text-label-2'
-                }`}
-              >
-                {l.label}
-                {selected && <span className="text-accent">✓</span>}
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <ChoiceList
+        name="profile-language"
+        legend={t('lang.language')}
+        value={language}
+        disabled={busy}
+        onChange={(code) => save(code, currency)}
+        options={READY_LANGUAGES.map((l) => ({ value: l.code, title: l.label }))}
+      />
       <div>
         <label htmlFor="profile-currency" className={labelClass}>
           {t('lang.currency')}
@@ -86,7 +71,7 @@ export default function LanguageSection() {
             </option>
           ))}
         </select>
-        <p className="mt-1 text-[0.8125rem] text-label-3">{t('lang.currencyHelp')}</p>
+        <p className="mt-1 text-xs text-label-2">{t('lang.currencyHelp')}</p>
       </div>
     </div>
   )

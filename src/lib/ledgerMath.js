@@ -21,7 +21,6 @@ const LABELS = {
   repaid_to_them: 'kind.repaidToThem',
 }
 
-export const KINDS = Object.freeze(Object.keys(SIGNS))
 
 export function signedCents(kind, amount) {
   if (!Object.hasOwn(SIGNS, kind)) throw new Error(`Tipo de movimento desconhecido: ${kind}`)
@@ -34,11 +33,14 @@ export function signedCents(kind, amount) {
 // mesmo que o amigo recuse ("declined" é só um aviso, nunca reverte sozinho); quem
 // pede a anulação deixa de o ver contar do seu lado já (sem apagar nada a sério: se
 // o amigo recusar o pedido, volta a "confirmed" e reaparece sozinho); só o saldo da
-// OUTRA pessoa é que espera pela resposta dela, em ambos os casos.
+// OUTRA pessoa é que espera pela resposta dela, em ambos os casos. Exceção: o saldo anterior
+// recusado não conta, porque os movimentos que resumia voltaram a contar por si.
+// A mesma regra está na base de dados, em `ledger_entry_counts` (migração 20261222050000).
 export function entryCounts(entry) {
   const status = entry.status ?? 'confirmed'
   if (status === 'confirmed') return true
   if (status === 'cancel_requested') return entry.cancel_requested_by !== entry.user_id
+  if (status === 'declined' && entry.is_opening) return false
   if (status === 'pending' || status === 'declined') return entry.created_by === entry.user_id
   return false
 }
@@ -53,31 +55,9 @@ export function balanceOf(entries) {
   return entries.filter(entryCounts).reduce((sum, e) => sum + signedCents(e.kind, e.amount), 0) / 100
 }
 
-// Saldo de conta-corrente até uma data (inclusive), para o gráfico de
-// património no modo Global: um crédito só conta a partir do dia em que o
-// dinheiro mudou de mãos (`occurred_on`), não desde sempre. Mesmas regras de
-// `balanceOf` quanto ao que conta.
-export function balanceOfAt(entries, asOfDate) {
-  return balanceOf(entries.filter((e) => e.occurred_on <= asOfDate))
-}
-
-// Separa o saldo total em quanto há a receber e quanto há a pagar, por amigo —
-// 50€ a receber de um e 30€ a pagar a outro não são "20€", são duas posições
-// diferentes e o cartão do Património mostra as duas.
-export function receivablesAndPayables(entriesByFriend) {
-  let receivable = 0
-  let payable = 0
-  for (const entries of entriesByFriend) {
-    const balance = balanceOf(entries)
-    if (balance > 0) receivable += balance
-    else if (balance < 0) payable += -balance
-  }
-  return { receivable, payable, net: receivable - payable }
-}
-
-// Igual a `receivablesAndPayables`, mas a partir dos saldos já calculados por
-// amigo (a lista de Amigos recebe-os da vista `friend_balances`, sem os
-// movimentos). Soma em cêntimos para não acumular erros de vírgula flutuante.
+// Separa o saldo total em quanto há a receber e quanto há a pagar, por amigo: 50 € a receber de um e
+// 30 € a pagar a outro não são "20 €", são duas posições diferentes. Soma em cêntimos para não
+// acumular erros de vírgula flutuante.
 export function positionsFromBalances(balances) {
   let receivable = 0
   let payable = 0
@@ -102,15 +82,6 @@ export function suggestedRepayment(balance) {
   if (state === 'owes_me') return { kind: 'repaid_to_me', amount }
   if (state === 'i_owe') return { kind: 'repaid_to_them', amount }
   return null
-}
-
-// Movimento que perdoa a diferença depois de uma devolução por um valor diferente
-// do que faltava (ex.: pagou 12€ de um bilhete quando só faltavam 9,99€, mas
-// combinaram ficar quites na mesma) — zera o saldo que ficou depois dessa
-// devolução, sem mexer no valor real já registado. null se não sobra diferença.
-export function forgivenessEntry(kind, balanceBefore, amount) {
-  const balanceAfter = balanceBefore + signedCents(kind, amount) / 100
-  return suggestedRepayment(balanceAfter)
 }
 
 // O que ainda está por pagar, movimento a movimento: as devoluções pagam
@@ -191,21 +162,29 @@ export function coveredBy(items, amount) {
   return { lines, extra: Math.max(0, rest) / 100 }
 }
 
-export function entryLabel(kind) {
+// O que aconteceu, em duas palavras: "emprestei-lhe", "devolveu-me", "perdoou-me".
+export function entryLabel({ kind, is_loan: isLoan, is_forgiveness: isForgiveness }) {
+  if (isForgiveness) return t(kind === 'repaid_to_me' ? 'kind.forgiven' : 'kind.forgivenMe')
+  if (isLoan) return t('kind.lentToMe')
   return LABELS[kind] ? t(LABELS[kind]) : undefined
 }
 
 // Totais históricos (desde sempre), por direção — ao contrário do saldo, uma devolução
 // não reduz o que já foi emprestado: só diz quanto falta. Útil para "quanto já lhe
-// emprestei no total", independente de já estar tudo pago ou não.
+// emprestei no total", independente de já estar tudo pago ou não. O que se perdoou não foi
+// devolvido: vem à parte.
 export function lifetimeTotals(entries) {
   const counting = entries.filter(entryCounts)
-  const sumKind = (kind) =>
-    counting.filter((e) => e.kind === kind).reduce((total, e) => total + cents(e.amount), 0) / 100
+  const sum = (kind, forgiven = false) =>
+    counting
+      .filter((e) => e.kind === kind && Boolean(e.is_forgiveness) === forgiven)
+      .reduce((total, e) => total + cents(e.amount), 0) / 100
   return {
-    lent: sumKind('paid_for_them'),
-    borrowed: sumKind('paid_for_me'),
-    repaidToMe: sumKind('repaid_to_me'),
-    repaidToThem: sumKind('repaid_to_them'),
+    lent: sum('paid_for_them'),
+    borrowed: sum('paid_for_me'),
+    repaidToMe: sum('repaid_to_me'),
+    repaidToThem: sum('repaid_to_them'),
+    forgiven: sum('repaid_to_me', true),
+    forgivenMe: sum('repaid_to_them', true),
   }
 }

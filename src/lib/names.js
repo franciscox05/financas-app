@@ -1,7 +1,15 @@
 import { t } from '../i18n/index.js'
-import { normalizeText } from './filters'
 
 export const MAX_NAME_LENGTH = 40
+
+// Minúsculas e sem acentos: "Café" e "cafe" são o mesmo nome.
+function normalizeText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
 
 // Valida um nome de conta/categoria. `siblings` são os itens contra os quais o
 // nome tem de ser único (comparação sem acentos nem maiúsculas); `selfId` exclui

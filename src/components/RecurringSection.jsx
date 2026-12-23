@@ -1,379 +1,291 @@
-import { Pause, Pencil, Play, Plus, Repeat } from 'lucide-react'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { useToast } from '../context/toastContext'
-import { useT } from '../i18n'
+import { t } from '../i18n'
 import { today } from '../lib/dates'
-import { createRecurring, deleteRecurring, findMonthMatch, listRecurring, updateRecurring } from '../lib/db'
+import { createRecurring, deleteRecurring, findMonthMatch, listRecurring, restoreRecurring, updateRecurring } from '../lib/db'
+import { defaultAccountId } from '../lib/defaultAccount'
+import { errorText } from '../lib/errorText'
 import { parseExpenseAmount } from '../lib/expenseInput'
-import { eur } from '../lib/format'
-import { monthOf, monthlyRecurringTotals, recurringState } from '../lib/recurring'
-import { ErrorNotice, ListSkeleton } from './Feedback'
+import { currencySymbol, eur } from '../lib/format'
+import { monthOf, monthlyRecurringTotals, occurrenceDate, recurringState } from '../lib/recurring'
+import { createSaveOnce } from '../lib/saveOnce'
+import { EmptyState, ErrorNotice, ListSkeleton } from './Feedback'
 import Modal from './Modal'
 import Money from './Money'
+import AmountInput from './ui/AmountInput'
+import Field, { FieldError } from './ui/Field'
+import Group, { Row } from './ui/Group'
+import IconButton from './ui/IconButton'
+import PageHeader from './ui/PageHeader'
 import Segmented from './ui/Segmented'
-import { dangerButton, focusRing, inputClass, labelClass, primaryButton, secondaryButton } from './ui/styles'
-import { errorText } from '../lib/errorText'
+import SheetTitle from './ui/SheetTitle'
+import { dangerButton, inputClass, primaryButton, secondaryButton } from './ui/styles'
 
-const DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
 
-function emptyForm(accounts, categories) {
-  return {
-    type: 'expense',
-    amount: '',
-    accountId: accounts[0]?.id ?? '',
-    categoryId: categories.find((c) => c.type === 'expense')?.id ?? '',
-    dayOfMonth: Number(today().slice(8, 10)) > 28 ? 28 : Number(today().slice(8, 10)),
-    note: '',
-  }
-}
+const nameOf = (rec) => rec.note || rec.categories?.name || t('rec.title')
 
-function formFrom(rec) {
-  return {
-    type: rec.type,
-    amount: String(Number(rec.amount)).replace('.', ','),
-    accountId: rec.account_id,
-    categoryId: rec.category_id,
-    dayOfMonth: rec.day_of_month,
-    note: rec.note ?? '',
-  }
-}
+// Gestão → Recorrentes: os modelos que o Registo propõe lançar no dia (ver lib/recurring.js). Tocar num
+// abre a folha para o mudar, pôr em pausa ou apagar.
+export default function RecurringSection({ accounts, categories }) {
+  const [list, setList] = useState(null)
+  const [error, setError] = useState('')
+  const [openId, setOpenId] = useState(null) // recorrente aberto na folha; 'new' = criar
 
-// Folha para criar ou editar um recorrente. `editing` = recorrente a editar ou
-// null para um novo. Apagar pede uma segunda confirmação no próprio botão.
-function RecurringSheet({ open, editing, accounts, categories, onClose, onSaved, onDeleted }) {
-  const t = useT()
-  const toast = useToast()
-  const titleId = useId()
-  const [form, setForm] = useState(() => emptyForm(accounts, categories))
-  const [saving, setSaving] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const load = useCallback(async () => {
+    try {
+      setList(await listRecurring())
+      setError('')
+    } catch (err) {
+      setError(errorText(err))
+    }
+  }, [])
 
   useEffect(() => {
-    if (!open) return
-    setForm(editing ? formFrom(editing) : emptyForm(accounts, categories))
-    setConfirmDelete(false)
-  }, [open, editing, accounts, categories])
+    load()
+  }, [load])
 
-  const typeOptions = [
-    { value: 'expense', label: t('rec.field.expense') },
-    { value: 'income', label: t('rec.field.income') },
-  ]
-  const categoryOptions = categories.filter((c) => c.type === form.type)
+  const now = today()
+  const totals = monthlyRecurringTotals(list)
 
-  function setType(type) {
-    const keep = categories.find((c) => c.id === form.categoryId)?.type === type
-    setForm((f) => ({ ...f, type, categoryId: keep ? f.categoryId : (categories.find((c) => c.type === type)?.id ?? '') }))
+  return (
+    <>
+      <PageHeader
+        title={t('rec.title')}
+        subtitle={t('rec.subtitle')}
+        trailing={
+          <IconButton label={t('rec.add')} tone="accent" onClick={() => setOpenId('new')}>
+            <Plus size={26} strokeWidth={2.1} aria-hidden="true" />
+          </IconButton>
+        }
+      />
+      {error && <ErrorNotice message={error} onRetry={load} />}
+      {!list ? (
+        !error && <ListSkeleton rows={3} />
+      ) : list.length === 0 ? (
+        <EmptyState title={t('rec.empty')} actionLabel={t('rec.add')} onAction={() => setOpenId('new')} />
+      ) : (
+        <Group list footer={<Money>{t('rec.totals', { expense: eur(totals.expense), income: eur(totals.income) })}</Money>}>
+          {list.map((rec) => {
+            const state = recurringState(rec, now)
+            const meta = [t('rec.dayOf', { day: rec.day_of_month }), rec.accounts?.name]
+            if (state === 'paused') meta.push(t('rec.paused'))
+            if (state === 'done') meta.push(t('rec.doneThisMonth'))
+            return (
+              <Row
+                key={rec.id}
+                as="button"
+                onClick={() => setOpenId(rec.id)}
+                className={state === 'paused' ? 'opacity-60' : ''}
+                title={nameOf(rec)}
+                subtitle={meta.filter(Boolean).join(' · ')}
+                value={<Money>{`${rec.type === 'income' ? '+' : '−'}${eur(rec.amount)}`}</Money>}
+                valueClassName={`font-semibold ${rec.type === 'income' ? 'text-positive' : 'text-negative'}`}
+                chevron
+              />
+            )
+          })}
+        </Group>
+      )}
+
+      <Modal open={openId !== null} onClose={() => setOpenId(null)} label={t(openId === 'new' ? 'rec.add' : 'rec.edit')}>
+        <RecurringForm
+          rec={list?.find((r) => r.id === openId)}
+          accounts={accounts}
+          categories={categories}
+          onChanged={load}
+          onClose={() => setOpenId(null)}
+        />
+      </Modal>
+    </>
+  )
+}
+
+function RecurringForm({ rec, accounts, categories, onChanged, onClose }) {
+  const toast = useToast()
+  // Uma categoria de empréstimos não faz sentido aqui (o amigo é que ficava por escolher); a que um
+  // recorrente antigo já tiver mantém-se.
+  const optionsFor = (type) => categories.filter((c) => c.type === type && (!c.is_lending || c.id === rec?.category_id))
+  const [form, setForm] = useState(() => ({
+    type: rec?.type ?? 'expense',
+    amount: rec ? Number(rec.amount).toFixed(2) : '',
+    note: rec?.note ?? '',
+    categoryId: rec?.category_id ?? optionsFor('expense')[0]?.id ?? '',
+    accountId: defaultAccountId(accounts, rec?.type ?? 'expense', rec?.account_id),
+    dayOfMonth: rec?.day_of_month ?? Number(today().slice(8, 10)),
+  }))
+  const [error, setError] = useState(null) // { field, text }
+  const [saving, setSaving] = useState(false)
+  const [saveOnce] = useState(createSaveOnce)
+
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }))
+  const errorIn = (field) => (error?.field === field ? error.text : '')
+
+  // Pede para lançar já este mês? Se o movimento já está no Registo, só conta a partir do próximo.
+  async function isAlreadyThisMonth(values) {
+    const now = today()
+    if (rec || now < occurrenceDate({ day_of_month: values.dayOfMonth }, now)) return false
+    return findMonthMatch({ ...values, monthIso: monthOf(now) }).then(Boolean, () => false)
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
+    if (saving) return
     const amount = parseExpenseAmount(form.amount)
-    if (amount === null) {
-      toast.error(t('rec.invalidAmount'))
-      return
-    }
+    if (amount === null) return setError({ field: 'amount', text: t('rec.invalidAmount') })
+    if (!form.note.trim()) return setError({ field: 'note', text: t('qe.err.note') })
+    if (!form.categoryId || !form.accountId) return setError({ field: 'form', text: t('sheet.pickAccountCategory') })
     setSaving(true)
+    setError(null)
     try {
-      const values = {
-        type: form.type,
-        amount,
-        accountId: form.accountId,
-        categoryId: form.categoryId,
-        dayOfMonth: Number(form.dayOfMonth),
-        note: form.note.trim(),
+      const values = { ...form, amount, note: form.note.trim() }
+      const already = await isAlreadyThisMonth(values)
+      if (rec) await updateRecurring(rec.id, values)
+      else {
+        const created = already ? { ...values, lastGeneratedMonth: monthOf(today()) } : values
+        await saveOnce(created, (id) => createRecurring({ ...created, id }))
       }
-      let alreadyThisMonth = false
-      if (!editing && values.dayOfMonth <= Number(today().slice(8, 10))) {
-        // Dia deste mês já passou: se o movimento já está no Registo, não o
-        // voltes a pedir (fica só para o mês que vem).
-        try {
-          alreadyThisMonth = Boolean(await findMonthMatch({ ...values, monthIso: monthOf(today()) }))
-        } catch {
-          alreadyThisMonth = false
-        }
-        if (alreadyThisMonth) values.lastGeneratedMonth = monthOf(today())
-      }
-      const saved = editing ? await updateRecurring(editing.id, values) : await createRecurring(values)
-      toast.success(alreadyThisMonth ? t('rec.savedAlready') : t('rec.saved'))
-      onSaved(saved)
+      toast.success(t(already ? 'rec.savedAlready' : 'rec.saved'))
+      onChanged()
+      onClose()
     } catch (err) {
-      toast.error(t('rec.error', { message: errorText(err) }))
-    } finally {
+      setError({ field: 'form', text: errorText(err) })
       setSaving(false)
     }
   }
 
-  async function handleDelete() {
-    if (!confirmDelete) {
-      setConfirmDelete(true)
-      return
-    }
+  async function run(action) {
+    if (saving) return
     setSaving(true)
+    setError(null)
     try {
-      await deleteRecurring(editing.id)
-      toast.success(t('rec.deleted'))
-      onDeleted(editing.id)
+      await action()
+      onChanged()
+      onClose()
     } catch (err) {
-      toast.error(t('rec.error', { message: errorText(err) }))
-    } finally {
+      setError({ field: 'form', text: errorText(err) })
       setSaving(false)
     }
   }
 
-  return (
-    <Modal open={open} onClose={onClose} labelledBy={titleId}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <h2 id={titleId} className="text-[1.25rem] font-bold tracking-tight text-label">
-          {editing ? t('rec.edit') : t('rec.add')}
-        </h2>
+  const togglePause = () =>
+    run(async () => {
+      await updateRecurring(rec.id, { active: !rec.active })
+      toast.success(t(rec.active ? 'rec.pausedDone' : 'rec.resumedDone', { name: nameOf(rec) }))
+    })
 
-        <Segmented label={t('rec.field.type')} options={typeOptions} value={form.type} onChange={setType} />
-
-        <div>
-          <label htmlFor="rec-amount" className={labelClass}>
-            {t('rec.field.amount')}
-          </label>
-          <div>
-            <input
-              id="rec-amount"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              required
-              value={form.amount}
-              placeholder={eur(0)}
-              onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-              className={`${inputClass} amount`}
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="rec-category" className={labelClass}>
-              {t('rec.field.category')}
-            </label>
-            <select
-              id="rec-category"
-              required
-              value={form.categoryId}
-              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-              className={inputClass}
-            >
-              {categoryOptions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="rec-account" className={labelClass}>
-              {t('rec.field.account')}
-            </label>
-            <select
-              id="rec-account"
-              required
-              value={form.accountId}
-              onChange={(e) => setForm((f) => ({ ...f, accountId: e.target.value }))}
-              className={inputClass}
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="rec-day" className={labelClass}>
-              {t('rec.field.day')}
-            </label>
-            <select
-              id="rec-day"
-              value={form.dayOfMonth}
-              onChange={(e) => setForm((f) => ({ ...f, dayOfMonth: Number(e.target.value) }))}
-              aria-describedby="rec-day-hint"
-              className={inputClass}
-            >
-              {DAYS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="rec-note" className={labelClass}>
-              {t('rec.field.note')}
-            </label>
-            <input
-              id="rec-note"
-              type="text"
-              value={form.note}
-              maxLength={120}
-              placeholder={t('rec.field.notePlaceholder')}
-              onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
-              className={inputClass}
-            />
-          </div>
-        </div>
-        <p id="rec-day-hint" className="-mt-2 text-xs text-label-3">
-          {t('rec.field.dayHint')}
-        </p>
-
-        <div className="flex gap-2 pt-1">
-          <button type="button" onClick={onClose} className={`${secondaryButton} flex-1`}>
-            {t('rec.cancel')}
-          </button>
-          <button type="submit" disabled={saving} className={`${primaryButton} flex-1`}>
-            {t('rec.save')}
-          </button>
-        </div>
-        {editing && (
-          <button type="button" onClick={handleDelete} disabled={saving} className={`${dangerButton} w-full`}>
-            {confirmDelete ? t('rec.deleteConfirm') : t('rec.delete')}
-          </button>
-        )}
-      </form>
-    </Modal>
-  )
-}
-
-// Gestão → Recorrentes: lista com pausa/retomar e edição numa folha.
-export default function RecurringSection({ accounts, categories, cardClass }) {
-  const t = useT()
-  const toast = useToast()
-  const [list, setList] = useState(null)
-  const [error, setError] = useState('')
-  const [sheet, setSheet] = useState({ open: false, editing: null })
-
-  useEffect(() => {
-    let cancelled = false
-    listRecurring()
-      .then((rows) => !cancelled && setList(rows))
-      .catch((err) => !cancelled && setError(errorText(err)))
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const totals = useMemo(() => monthlyRecurringTotals(list ?? []), [list])
-  const now = today()
-
-  async function toggleActive(rec) {
-    try {
-      const updated = await updateRecurring(rec.id, { active: !rec.active })
-      setList((prev) => prev.map((r) => (r.id === rec.id ? updated : r)))
-    } catch (err) {
-      toast.error(t('rec.error', { message: errorText(err) }))
-    }
-  }
-
-  const iconButton = `flex size-11 shrink-0 items-center justify-center rounded-full text-label-2 hover:bg-fill ${focusRing}`
+  const remove = () =>
+    run(async () => {
+      const removed = await deleteRecurring(rec.id)
+      toast.success(t('rec.deleted'), {
+        action: removed && {
+          label: t('common.undo'),
+          onClick: () =>
+            restoreRecurring(removed)
+              .then(onChanged)
+              .catch((err) => toast.error(t('common.undoFailed', { msg: errorText(err) }))),
+        },
+      })
+    })
 
   return (
-    <div id="recorrentes" className={`${cardClass} scroll-mt-20`}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-[1.25rem] font-bold tracking-tight text-label">
-          <Repeat size={20} strokeWidth={2.1} aria-hidden="true" className="text-accent" />
-          {t('rec.title')}
-        </h2>
-        <button
-          type="button"
-          onClick={() => setSheet({ open: true, editing: null })}
-          aria-label={t('rec.add')}
-          className={`${iconButton} -mr-2 text-accent`}
-        >
-          <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
-        </button>
-      </div>
-      <p className="mt-1 text-[0.8125rem] leading-snug text-label-2">{t('rec.subtitle')}</p>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <SheetTitle>{t(rec ? 'rec.edit' : 'rec.add')}</SheetTitle>
 
-      {error ? (
-        <div className="mt-3">
-          <ErrorNotice message={error} />
-        </div>
-      ) : list === null ? (
-        <div className="mt-3">
-          <ListSkeleton rows={2} />
-        </div>
-      ) : list.length === 0 ? (
-        <button
-          type="button"
-          onClick={() => setSheet({ open: true, editing: null })}
-          className={`mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-fill text-[0.9375rem] font-medium text-accent ${focusRing}`}
-        >
-          <Plus size={18} aria-hidden="true" />
-          {t('rec.add')}
-        </button>
-      ) : (
-        <>
-          <ul className="mt-3 divide-y divide-separator">
-            {list.map((r) => {
-              const state = recurringState(r, now)
-              const name = r.note || r.categories?.name || t('rec.title')
-              const meta = [t('rec.dayOf', { day: r.day_of_month }), r.accounts?.name]
-              if (state === 'paused') meta.push(t('rec.paused'))
-              if (state === 'done') meta.push(t('rec.doneThisMonth'))
-              return (
-                <li key={r.id} className={`flex items-center gap-2 py-2 ${state === 'paused' ? 'opacity-60' : ''}`}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[0.9375rem] font-medium text-label">{name}</p>
-                    <p className="truncate text-xs text-label-2">{meta.filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <span
-                    className={`amount shrink-0 text-sm font-semibold ${r.type === 'income' ? 'text-positive' : 'text-negative'}`}
-                  >
-                    <Money>{`${r.type === 'income' ? '+' : '-'}${eur(r.amount)}`}</Money>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => toggleActive(r)}
-                    aria-label={`${r.active ? t('rec.pause') : t('rec.resume')}: ${name}`}
-                    className={iconButton}
-                  >
-                    {r.active ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSheet({ open: true, editing: r })}
-                    aria-label={`${t('rec.edit')}: ${name}`}
-                    className={`${iconButton} -mr-2`}
-                  >
-                    <Pencil size={17} aria-hidden="true" />
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-          <p className="mt-2 text-xs text-label-3">
-            <Money>{t('rec.totals', { expense: eur(totals.expense), income: eur(totals.income) })}</Money>
-          </p>
-        </>
-      )}
-
-      <RecurringSheet
-        open={sheet.open}
-        editing={sheet.editing}
-        accounts={accounts}
-        categories={categories}
-        onClose={() => setSheet({ open: false, editing: null })}
-        onSaved={(saved) => {
-          setList((prev) => {
-            const rest = (prev ?? []).filter((r) => r.id !== saved.id)
-            return [...rest, saved].sort((a, b) => a.day_of_month - b.day_of_month)
-          })
-          setSheet({ open: false, editing: null })
-        }}
-        onDeleted={(id) => {
-          setList((prev) => prev.filter((r) => r.id !== id))
-          setSheet({ open: false, editing: null })
-        }}
+      <Segmented
+        label={t('rec.field.type')}
+        value={form.type}
+        onChange={(type) => set({ type, categoryId: optionsFor(type)[0]?.id ?? '' })}
+        options={[
+          { value: 'expense', label: t('kind.expense'), tone: 'negative' },
+          { value: 'income', label: t('kind.income'), tone: 'positive' },
+        ]}
       />
-    </div>
+
+      <Field id="rec-amount" label={t('common.amountIn', { symbol: currencySymbol() })} error={errorIn('amount')}>
+        <AmountInput
+          id="rec-amount"
+          placeholder={t('common.amountPh')}
+          value={form.amount}
+          onChange={(amount) => set({ amount })}
+          aria-invalid={Boolean(errorIn('amount'))}
+          aria-describedby={errorIn('amount') ? 'rec-amount-error' : undefined}
+          className={inputClass}
+        />
+      </Field>
+
+      <Field id="rec-note" label={t('common.note')} error={errorIn('note')}>
+        <input
+          id="rec-note"
+          type="text"
+          autoComplete="off"
+          maxLength={120}
+          placeholder={t('rec.field.notePlaceholder')}
+          value={form.note}
+          onChange={(e) => set({ note: e.target.value })}
+          aria-invalid={Boolean(errorIn('note'))}
+          aria-describedby={errorIn('note') ? 'rec-note-error' : undefined}
+          className={inputClass}
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="rec-category" label={t('common.category')}>
+          <select id="rec-category" value={form.categoryId} onChange={(e) => set({ categoryId: e.target.value })} className={inputClass}>
+            {optionsFor(form.type).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="rec-account" label={t('common.account')}>
+          <select id="rec-account" value={form.accountId} onChange={(e) => set({ accountId: e.target.value })} className={inputClass}>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <Field id="rec-day" label={t('rec.field.day')}>
+        <select
+          id="rec-day"
+          value={form.dayOfMonth}
+          onChange={(e) => set({ dayOfMonth: Number(e.target.value) })}
+          aria-describedby={form.dayOfMonth > 28 ? 'rec-day-hint' : undefined}
+          className={inputClass}
+        >
+          {DAYS.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+        {form.dayOfMonth > 28 && (
+          <p id="rec-day-hint" className="mt-1.5 text-xs leading-snug text-label-2">
+            {t('rec.field.dayHint')}
+          </p>
+        )}
+      </Field>
+
+      <FieldError id="rec-form" error={errorIn('form')} />
+      <button type="submit" disabled={saving} className={`${primaryButton} w-full`}>
+        {saving ? t('common.saving') : t('common.save')}
+      </button>
+      {rec && (
+        <div className="flex gap-2">
+          <button type="button" onClick={togglePause} disabled={saving} className={`${secondaryButton} flex-1`}>
+            {t(rec.active ? 'rec.pause' : 'rec.resume')}
+          </button>
+          <button type="button" onClick={remove} disabled={saving} className={`${dangerButton} flex-1`}>
+            {t('common.delete')}
+          </button>
+        </div>
+      )}
+    </form>
   )
 }

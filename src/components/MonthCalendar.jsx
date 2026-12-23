@@ -1,8 +1,10 @@
-import { languageInfo, t } from '../i18n'
 import { useMemo, useState } from 'react'
+import { languageInfo, t } from '../i18n'
+import { dayHeading, monthKey } from '../lib/dates'
 import { eurCompact, eurSigned } from '../lib/format'
 import Money from './Money'
-import Card from './Card'
+import MovementButton from './MovementButton'
+import Group from './ui/Group'
 
 // Dias da semana (segunda primeiro) no idioma ativo; 1/1/2024 foi uma segunda-feira.
 function weekdayLabels() {
@@ -12,164 +14,127 @@ function weekdayLabels() {
   })
 }
 
+const toneOf = (value) => (value >= 0 ? 'text-positive' : 'text-negative')
+
 // Resumo do dia aberto: num dia só de gastos (ou só de ganhos) basta o total;
 // num dia misto discrimina Ganhos / Gastos / Saldo, porque o número da célula
 // do calendário é só o saldo líquido e não diz de onde vem.
 function DaySummary({ entry }) {
   const net = entry.income - entry.expense
   const mixed = entry.income > 0 && entry.expense > 0
+  const lines = [
+    ...(mixed
+      ? [
+          { label: t('list.incomes'), value: entry.income },
+          { label: t('list.expenses'), value: -entry.expense },
+        ]
+      : []),
+    { label: t(mixed ? 'cal.dayBalance' : 'cal.dayTotal'), value: net, bold: true },
+  ]
   return (
-    <dl className="space-y-0.5 border-t border-separator pt-1.5 text-sm">
-      {mixed ? (
-        <>
-          <SummaryRow label={t('list.incomes')} tone="text-positive">
-            {eurSigned(entry.income)}
-          </SummaryRow>
-          <SummaryRow label={t('list.expenses')} tone="text-negative">
-            {eurSigned(-entry.expense)}
-          </SummaryRow>
-          <SummaryRow label={t('cal.dayBalance')} tone={net >= 0 ? 'text-positive' : 'text-negative'} bold>
-            {eurSigned(net)}
-          </SummaryRow>
-        </>
-      ) : (
-        <SummaryRow label={t('cal.dayTotal')} tone={net >= 0 ? 'text-positive' : 'text-negative'} bold>
-          {eurSigned(net)}
-        </SummaryRow>
-      )}
+    <dl className="space-y-0.5 border-t border-separator pt-2 text-sm">
+      {lines.map(({ label, value, bold }) => (
+        <div key={label} className={`flex items-center justify-between gap-2 ${bold ? 'font-semibold' : ''}`}>
+          <dt className="text-label-2">{label}</dt>
+          <dd className={`amount ${toneOf(value)}`}>
+            <Money>{eurSigned(value)}</Money>
+          </dd>
+        </div>
+      ))}
     </dl>
   )
 }
 
-function SummaryRow({ label, tone, bold = false, children }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <dt className={`text-label-2 ${bold ? 'font-semibold' : ''}`}>{label}</dt>
-      <dd className={`${tone} ${bold ? 'font-semibold' : 'font-medium'}`}>
-        <Money>{children}</Money>
-      </dd>
-    </div>
-  )
-}
-
-// Calendário do mês selecionado: o dia de hoje leva um anel azul à volta da
-// célula (e o número a negrito), em vez de um ponto no canto — visível mesmo
-// num dia sem transações, e sem depender só da cor. Cada dia mostra o saldo líquido desse dia
-// (ganhos - gastos; verde se ≥0, vermelho se negativo), e clicar num dia
-// revela as transações desse dia ao detalhe. occurred_on já vem em
-// "YYYY-MM-DD", por isso o dia é lido diretamente da string — sem criar Date
-// e sem risco do bug de fuso horário que já apanhámos noutro sítio (ver
-// lib/dates.js).
-export default function MonthCalendar({ monthDate, transactions }) {
+// Calendário do mês: cada dia mostra o saldo desse dia (verde se ≥ 0, vermelho se negativo), hoje leva
+// um anel, e tocar num dia mostra os movimentos dele. `occurred_on` lê-se diretamente da string, sem
+// criar datas (ver o desvio de fuso em lib/dates.js).
+export default function MonthCalendar({ monthDate, transactions, onOpen }) {
   const [selectedDay, setSelectedDay] = useState(null)
 
   const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate()
   const firstWeekday = (new Date(monthDate.getFullYear(), monthDate.getMonth(), 1).getDay() + 6) % 7
-
   const now = new Date()
-  const isCurrentMonth = monthDate.getFullYear() === now.getFullYear() && monthDate.getMonth() === now.getMonth()
-  const todayDay = now.getDate()
+  const todayDay = monthKey(monthDate) === monthKey(now) ? now.getDate() : null
 
   const byDay = useMemo(() => {
     const map = new Map()
     for (const tx of transactions) {
       const day = Number(tx.occurred_on.slice(8, 10))
       const entry = map.get(day) ?? { income: 0, expense: 0, txs: [] }
-      if (tx.type === 'income') entry.income += Number(tx.amount)
-      else entry.expense += Number(tx.amount)
+      entry[tx.type === 'income' ? 'income' : 'expense'] += Number(tx.amount)
       entry.txs.push(tx)
       map.set(day, entry)
     }
     return map
   }, [transactions])
 
-  const cells = []
-  for (let i = 0; i < firstWeekday; i++) cells.push(null)
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d)
-
-  const selectedEntry = selectedDay ? byDay.get(selectedDay) : null
+  const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)]
+  const isoDay = (day) => `${monthKey(monthDate)}-${String(day).padStart(2, '0')}`
+  const selected = selectedDay ? byDay.get(selectedDay) : null
 
   return (
-    <Card as="section" className="space-y-3">
-      <h3 className="text-center text-sm font-semibold text-label-2">{t('cal.title')}</h3>
-
-      <div className="space-y-3">
-        <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-label-3">
-          {weekdayLabels().map((label) => (
-            <div key={label}>{label}</div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {cells.map((day, i) => {
-            if (day === null) return <div key={`blank-${i}`} />
-            const entry = byDay.get(day)
-            const isSelected = selectedDay === day
-            const isToday = isCurrentMonth && day === todayDay
-            return (
-              <button
-                key={day}
-                onClick={() => setSelectedDay(isSelected ? null : day)}
-                aria-current={isToday ? 'date' : undefined}
-                className={`relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-control py-1 text-[0.8125rem] transition-colors ${
-                  isToday ? 'ring-2 ring-accent ring-inset' : ''
-                } ${
-                  isSelected
-                    ? 'bg-accent-fill text-white'
-                    : entry
-                      ? 'bg-fill hover:bg-fill-strong'
-                      : 'text-label-3'
-                }`}
-              >
-                <span
-                  className={
-                    isToday ? (isSelected ? 'font-bold' : 'font-bold text-label dark:text-white') : undefined
-                  }
-                >
-                  {day}
+    <Group header={t('cal.title')}>
+      <div className="grid grid-cols-7 gap-1 text-center text-2xs text-label-2" aria-hidden="true">
+        {weekdayLabels().map((label) => (
+          <div key={label}>{label}</div>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-7 gap-1">
+        {cells.map((day, i) => {
+          if (day === null) return <div key={`blank-${i}`} />
+          const entry = byDay.get(day)
+          const net = entry && entry.income - entry.expense
+          const isSelected = selectedDay === day
+          const isToday = day === todayDay
+          return (
+            <button
+              key={day}
+              type="button"
+              onClick={() => setSelectedDay(isSelected ? null : day)}
+              aria-pressed={isSelected}
+              aria-current={isToday ? 'date' : undefined}
+              aria-label={dayHeading(isoDay(day))}
+              aria-describedby={entry ? `cal-${day}` : undefined}
+              className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-control py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+                isToday ? 'font-bold ring-2 ring-accent ring-inset' : ''
+              } ${isSelected ? 'bg-accent-fill text-white' : entry ? 'bg-fill text-label hover:bg-fill-strong' : 'text-label-2'}`}
+            >
+              {day}
+              {entry && (
+                <span id={`cal-${day}`} className={`amount text-2xs font-medium tracking-tight ${isSelected ? '' : toneOf(net)}`}>
+                  <Money mask="••">{eurCompact(net, { signed: true })}</Money>
                 </span>
-                {entry && (
-                  <span
-                    className={`text-[9px] ${
-                      isSelected ? '' : entry.income - entry.expense >= 0 ? 'text-positive' : 'text-negative'
-                    }`}
-                  >
-                    <Money mask="••">{eurCompact(entry.income - entry.expense, { signed: true })}</Money>
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>
+              )}
+            </button>
+          )
+        })}
+      </div>
 
-        {selectedDay && (
-          <div className="space-y-1.5 rounded-control border border-separator p-2">
-            <h4 className="text-xs font-semibold text-label-2">{t('cal.day', { day: selectedDay })}</h4>
-            {!selectedEntry || selectedEntry.txs.length === 0 ? (
-              <p className="py-1 text-center text-xs text-label-3">{t('cal.noTx')}</p>
-            ) : (
+      {selectedDay && (
+        <div className="mt-3 border-t border-separator pt-3">
+          <h3 className="text-sm font-semibold text-label first-letter:uppercase">{dayHeading(isoDay(selectedDay))}</h3>
+          {selected ? (
+            <>
               <ul className="divide-y divide-separator">
-                {selectedEntry.txs.map((tx) => (
-                  <li key={tx.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
-                    <span className="min-w-0 truncate text-label">
-                      {tx.note || tx.categories?.name || t('common.noNote')}
-                      {tx.note && ` · ${tx.categories?.name ?? t('common.noCategory')}`}
-                    </span>
-                    <span
-                      className={`shrink-0 font-medium ${
-                        tx.type === 'income' ? 'text-positive' : 'text-negative'
-                      }`}
-                    >
-                      {tx.type === 'income' ? '+' : '-'}
-                      <Money value={tx.amount} />
-                    </span>
+                {selected.txs.map((tx) => (
+                  <li key={tx.id}>
+                    <MovementButton
+                      title={tx.note || tx.categories?.name || t('common.noNote')}
+                      meta={[tx.occurred_time?.slice(0, 5), tx.note && (tx.categories?.name ?? t('common.noCategory')), tx.accounts?.name]}
+                      amount={eurSigned(tx.type === 'income' ? tx.amount : -tx.amount)}
+                      tone={toneOf(tx.type === 'income' ? tx.amount : -tx.amount)}
+                      onClick={() => onOpen?.(tx)}
+                    />
                   </li>
                 ))}
               </ul>
-            )}
-            {selectedEntry && selectedEntry.txs.length > 1 && <DaySummary entry={selectedEntry} />}
-          </div>
-        )}
-      </div>
-    </Card>
+              {selected.txs.length > 1 && <DaySummary entry={selected} />}
+            </>
+          ) : (
+            <p className="py-2 text-sm text-label-2">{t('cal.noTx')}</p>
+          )}
+        </div>
+      )}
+    </Group>
   )
 }

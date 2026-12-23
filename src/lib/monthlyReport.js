@@ -1,13 +1,9 @@
 import { t } from '../i18n/index.js'
-// Relatório mensal detalhado, para o mês atual ou qualquer mês do histórico.
-// Só transformação de dados — quem chama (Balance.jsx) já tem tudo calculado
-// para o ecrã e passa-o para cá, sem pedidos novos à base de dados.
-//
-// Duas saídas da mesma estrutura: um CSV por secções (para abrir no Excel ou
-// guardar) e um resumo em texto (para colar no WhatsApp, como o resumo de
-// conta-corrente em contactMessage.js).
-import { toCsv } from './csv.js'
-import { eur, shortDate } from './format.js'
+import { monthText } from './dates.js'
+// Contas do relatório de um mês e o resumo em texto (para colar numa conversa). Quem chama (Balance.jsx)
+// já tem os dados do ecrã e passa-os para cá, sem pedidos novos à base de dados. O PDF está em
+// monthlyReportPdf.js.
+import { eur } from './format.js'
 
 // Maiores despesas do mês, da maior para a menor.
 export function topExpenses(transactions, howMany = 5) {
@@ -76,99 +72,14 @@ export function expenseByAccount(transactions) {
     .sort((a, b) => b.amount - a.amount)
 }
 
-function summarySection({ monthLabel, income, expense, savingsAmount }) {
-  const saldo = netSavings(income, expense)
-  const rate = savingsRate(income, expense)
-  return {
-    title: t('r.summaryOf', { month: monthLabel }),
-    headers: [
-      { label: t('r.indicator'), value: (r) => r.label },
-      { label: t('r.value'), value: (r) => r.value },
-    ],
-    rows: [
-      { label: t('r.income'), value: eur(income) },
-      { label: t('r.expense'), value: eur(expense) },
-      { label: t('r.netSavings'), value: eur(saldo) },
-      { label: t('r.savingsRate'), value: rate === null ? '—' : `${rate}%` },
-      { label: t('r.toSavings'), value: eur(savingsAmount) },
-    ],
-  }
-}
-
-function categorySection(title, breakdown, total) {
-  return {
-    title,
-    headers: [
-      { label: t('r.category'), value: (r) => r.name },
-      { label: t('r.value'), value: (r) => eur(r.amount) },
-      { label: t('r.pctTotal'), value: (r) => (total > 0 ? `${Math.round((r.amount / total) * 100)}%` : '—') },
-    ],
-    rows: breakdown.map((c) => ({ name: c.name, amount: c.amount })),
-  }
-}
-
-function topExpensesSection(transactions) {
-  return {
-    title: t('r.topExpenses'),
-    headers: [
-      { label: t('r.date'), value: (r) => shortDate(r.occurred_on) },
-      { label: t('r.description'), value: (r) => r.note || t('rc.noNote') },
-      { label: t('r.category'), value: (r) => r.categories?.name ?? t('common.noCategory') },
-      { label: t('r.account'), value: (r) => r.accounts?.name ?? '—' },
-      { label: t('r.value'), value: (r) => eur(Number(r.amount)) },
-    ],
-    rows: topExpenses(transactions),
-  }
-}
-
-function evolutionSection(evolution) {
-  return {
-    title: t('r.evolution'),
-    headers: [
-      { label: t('r.month'), value: (r) => r.label },
-      { label: t('r.income'), value: (r) => eur(r.income) },
-      { label: t('r.expense'), value: (r) => eur(r.expense) },
-      { label: t('r.balance'), value: (r) => eur(r.income - r.expense) },
-    ],
-    rows: evolution,
-  }
-}
-
-export function monthlyReportSections(data) {
-  const sections = [
-    summarySection(data),
-    categorySection(t('r.expenseByCat'), data.expenseByCategory, data.expense),
-  ]
-  if (data.incomeByCategory.length > 0) {
-    sections.push(categorySection(t('r.incomeByCat'), data.incomeByCategory, data.income))
-  }
-  if (data.transactions.some((tx) => tx.type === 'expense')) {
-    sections.push(topExpensesSection(data.transactions))
-  }
-  sections.push(evolutionSection(data.evolution))
-  return sections
-}
-
-// Secções separadas por uma linha em branco, cada uma com o seu título numa
-// linha só — abre no Excel/Numbers e continua legível em texto simples.
-export function monthlyReportCsv(data) {
-  return monthlyReportSections(data)
-    .map((section) => `${section.title}\r\n${toCsv(section.rows, section.headers)}`)
-    .join('\r\n\r\n')
-}
-
-export function monthlyReportFilename(monthKeyValue) {
-  return `relatorio-${monthKeyValue}.csv`
-}
-
 // Versão curta para partilhar: os números que interessam, sem as tabelas todas.
 export function monthlyReportText(data) {
   const saldo = netSavings(data.income, data.expense)
   const lines = [
-    t('r.reportOf', { month: data.monthLabel }),
+    t('r.reportOf', { month: monthText(data.month) }),
     '',
-    `${t('r.income')}: ${eur(data.income)}`,
-    `${t('r.expense')}: ${eur(data.expense)}`,
+    `${t('list.incomes')}: ${eur(data.income)}`,
+    `${t('list.expenses')}: ${eur(data.expense)}`,
     `${saldo >= 0 ? t('r.saved') : t('r.overspent')}: ${eur(Math.abs(saldo))}`,
   ]
   if (data.savingsAmount > 0) {
@@ -181,7 +92,7 @@ export function monthlyReportText(data) {
     for (const c of top) lines.push(`- ${c.name}: ${eur(c.amount)}`)
   }
 
-  const biggest = topExpenses(data.transactions, 1)[0]
+  const biggest = topExpenses(data.spending, 1)[0]
   if (biggest) {
     lines.push('', t('r.biggest', { what: biggest.note || t('rc.noNote'), value: eur(Number(biggest.amount)) }))
   }

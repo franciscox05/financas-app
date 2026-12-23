@@ -42,8 +42,8 @@ export default function InstallHint() {
     <aside className="flex items-start gap-3 rounded-group bg-surface p-4">
       <Share size={20} strokeWidth={2.1} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
-        <p className="text-[0.9375rem] font-semibold text-label">{t('install.title')}</p>
-        <p className="text-[0.8125rem] leading-snug text-label-2">{t('install.body')}</p>
+        <p className="text-sm font-semibold text-label">{t('install.title')}</p>
+        <p className="text-xs leading-snug text-label-2">{t('install.body')}</p>
       </div>
       <button
         type="button"

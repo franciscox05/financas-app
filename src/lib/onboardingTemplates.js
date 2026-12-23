@@ -67,6 +67,16 @@ export function suggestAccounts(goals) {
   return accounts
 }
 
+// Junta as contas sugeridas às que já estão no ecrã. `own` = a pessoa escreveu nela ou criou-a:
+// nunca se mexe. As outras seguem a sugestão (nome no idioma atual) e saem se o objetivo saiu.
+// `removedIds` = sugestões que a pessoa tirou.
+export function mergeSuggestedAccounts(current, suggested, removedIds = []) {
+  const byId = new Map(suggested.map((a) => [a.id, a]))
+  const kept = current.filter((a) => a.own || byId.has(a.id)).map((a) => (a.own ? a : byId.get(a.id)))
+  const added = suggested.filter((a) => !current.some((c) => c.id === a.id) && !removedIds.includes(a.id))
+  return [...kept, ...added]
+}
+
 export const CURRENCIES = [
   'EUR', 'USD', 'GBP', 'BRL', 'CHF', 'CAD', 'AUD', 'NZD', 'JPY', 'CNY', 'INR', 'MXN', 'ARS', 'COP', 'CLP',
   'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'TRY', 'AED', 'SAR', 'ZAR', 'KRW', 'SGD', 'HKD',

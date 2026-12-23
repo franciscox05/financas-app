@@ -63,10 +63,6 @@ export function monthTotals(txs, categories = []) {
   }
 }
 
-export function isLendingCategory(categoryId, categories = []) {
-  return categories.some((c) => c.id === categoryId && c.is_lending)
-}
-
 // Numa despesa dividida com amigos, só a tua parte é gasto teu: a parte do amigo
 // (movimento "paguei por ele" ligado à transação) sai do gasto e passa a contar
 // como emprestada. `shares` = Map(id da transação -> parte do amigo, em euros).

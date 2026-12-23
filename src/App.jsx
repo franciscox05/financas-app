@@ -14,11 +14,11 @@ import { isRecoveryLink } from './lib/supabase'
 // Cada `import()` fica numa função para poder ser pedido antes da navegação (ver
 // `preloadPages`), e o `lazy` reutiliza o mesmo pedido.
 const pages = {
-  AccountHistory: () => import('./pages/AccountHistory'),
   Balance: () => import('./pages/Balance'),
   FriendLedger: () => import('./pages/FriendLedger'),
   Friends: () => import('./pages/Friends'),
   Manage: () => import('./pages/Manage'),
+  ManageArea: () => import('./pages/ManageArea'),
   Onboarding: () => import('./pages/Onboarding'),
   NetWorth: () => import('./pages/NetWorth'),
   Profile: () => import('./pages/Profile'),
@@ -29,11 +29,11 @@ const pages = {
   Signup: () => import('./pages/Signup'),
   ForgotPassword: () => import('./pages/ForgotPassword'),
 }
-const AccountHistory = lazy(pages.AccountHistory)
 const Balance = lazy(pages.Balance)
 const FriendLedger = lazy(pages.FriendLedger)
 const Friends = lazy(pages.Friends)
 const Manage = lazy(pages.Manage)
+const ManageArea = lazy(pages.ManageArea)
 const Onboarding = lazy(pages.Onboarding)
 const NetWorth = lazy(pages.NetWorth)
 const Profile = lazy(pages.Profile)
@@ -44,11 +44,20 @@ const ResetPassword = lazy(pages.ResetPassword)
 const Signup = lazy(pages.Signup)
 const ForgotPassword = lazy(pages.ForgotPassword)
 
+// Os cinco separadores: ficam montados depois de abertos (ver components/Pages.jsx).
+const TABS = {
+  '/': <Dashboard />,
+  '/balanco': <Balance />,
+  '/patrimonio': <NetWorth />,
+  '/dividas': <Friends />,
+  '/gestao': <Manage />,
+}
+
 // Depois do arranque, pede os separadores principais em segundo plano, para que trocar de
 // separador continue instantâneo. Falhas aqui não importam: o `lazy` volta a pedir.
 function preloadPages() {
   const run = () => {
-    for (const load of [pages.Balance, pages.NetWorth, pages.Friends, pages.Manage, pages.Profile]) {
+    for (const load of [pages.Balance, pages.NetWorth, pages.Friends, pages.FriendLedger, pages.Manage, pages.ManageArea, pages.Profile]) {
       load().catch(() => {})
     }
   }
@@ -95,14 +104,12 @@ function App() {
           <Route path="/privacidade" element={<LegalShell doc="privacy" />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/bem-vindo" element={<Onboarding />} />
-            <Route element={<AppLayout />}>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/balanco" element={<Balance />} />
-              <Route path="/patrimonio" element={<NetWorth />} />
-              <Route path="/patrimonio/conta/:accountId" element={<AccountHistory />} />
-              <Route path="/dividas" element={<Friends />} />
+            <Route element={<AppLayout tabs={TABS} />}>
+              {Object.keys(TABS).map((path) => (
+                <Route key={path} path={path} element={null} />
+              ))}
               <Route path="/dividas/:friendId" element={<FriendLedger />} />
-              <Route path="/gestao" element={<Manage />} />
+              <Route path="/gestao/:area" element={<ManageArea />} />
               <Route path="/perfil" element={<Profile />} />
               <Route path="/definicoes" element={<Settings />} />
               <Route path="/ajuda" element={<Help />} />
