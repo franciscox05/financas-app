@@ -10,11 +10,11 @@ insert into auth.users (id, email, email_confirmed_at) values
 insert into public.accounts (id, user_id, name, type) values
   ('cccccccc-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', 'Conta A', 'cash'),
   ('cccccccc-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1', 'Conta B', 'cash');
-insert into public.categories (id, user_id, name, type) values
-  ('cccccccc-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a1', 'Divida in', 'income'),
-  ('cccccccc-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a1', 'Divida out', 'expense'),
-  ('cccccccc-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', 'Divida in', 'income'),
-  ('cccccccc-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000b1', 'Divida out', 'expense');
+insert into public.categories (id, user_id, name, type, is_lending) values
+  ('cccccccc-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a1', 'Divida in', 'income', true),
+  ('cccccccc-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a1', 'Divida out', 'expense', true),
+  ('cccccccc-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', 'Divida in', 'income', true),
+  ('cccccccc-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000b1', 'Divida out', 'expense', true);
 
 -- Contactos já ligados entre si (A -> "Beto", B -> "Tiago")
 insert into public.friends (id, owner_id, name, status, linked_user_id) values
@@ -30,7 +30,8 @@ grant execute on function pg_temp.balance(uuid, uuid) to public;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1"}', true);
 
--- (a) create_shared_entry: duas linhas pending, kind invertido, mirror cruzado, sem transações, saldos intactos
+-- (a) create_shared_entry: duas linhas pending, kind invertido, mirror cruzado, sem transações; conta já
+--     para quem registou e só para o outro quando ele aceitar
 select public.create_shared_entry('aaaaaaaa-0000-0000-0000-0000000000f1', 'paid_for_them', 10, 'creatina', date '2026-10-20', null, null, null, null);
 do $$
 declare ea public.ledger_entries; eb public.ledger_entries; n int;
@@ -49,9 +50,9 @@ begin
   end if;
   select count(*) into n from public.transactions;
   if n <> 0 then raise exception 'pendente não devia criar transações'; end if;
-  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 0
+  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 10
      or pg_temp.balance('00000000-0000-0000-0000-0000000000b1', 'aaaaaaaa-0000-0000-0000-0000000000f2') <> 0 then
-    raise exception 'pendente não devia contar no saldo';
+    raise exception 'pendente devia contar só para quem registou';
   end if;
 end $$;
 
@@ -134,7 +135,7 @@ begin
 end $$;
 
 -- (d) devolução por banco: A regista "ele devolveu-me 4" (bank); B aceita como bank com a sua conta;
---     transações só ao confirmar, com os tipos certos
+--     a transação de A nasce ao registar e a de B ao aceitar, com os tipos certos
 select public.create_shared_entry('aaaaaaaa-0000-0000-0000-0000000000f1', 'repaid_to_me', 4, null, date '2026-10-21', null, 'bank',
   'cccccccc-0000-0000-0000-0000000000a1', 'cccccccc-0000-0000-0000-0000000000a2');
 do $$
@@ -142,7 +143,7 @@ declare n int;
 begin
   reset role;
   select count(*) into n from public.transactions;
-  if n <> 0 then raise exception 'sem confirmação não há transações (houve %)', n; end if;
+  if n <> 1 then raise exception 'antes de B aceitar só há a transação de A (houve %)', n; end if;
   set local role authenticated;
 end $$;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1"}', true);
@@ -178,7 +179,8 @@ begin
   set local role authenticated;
 end $$;
 
--- (e) contestar: criador fica declined com a nota, a outra cancelled, saldo inalterado
+-- (e) contestar: criador fica declined com a nota, a outra cancelled; continua a contar para quem registou
+--     até ele o retirar
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1"}', true);
 select public.create_shared_entry('aaaaaaaa-0000-0000-0000-0000000000f1', 'paid_for_them', 3, 'café', null, null, null, null, null);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1"}', true);
@@ -191,10 +193,19 @@ begin
   if (select status from public.ledger_entries where id = idb) <> 'cancelled' then raise exception 'linha de B devia ficar cancelled'; end if;
   if (select status from public.ledger_entries where mirror_id = idb) <> 'declined' then raise exception 'linha de A devia ficar declined'; end if;
   if (select decline_note from public.ledger_entries where mirror_id = idb) <> 'não foi assim' then raise exception 'nota em falta'; end if;
-  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 6 then
-    raise exception 'contestar não devia alterar o saldo';
+  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 9
+     or pg_temp.balance('00000000-0000-0000-0000-0000000000b1', 'aaaaaaaa-0000-0000-0000-0000000000f2') <> -6 then
+    raise exception 'contestado: conta para A (9) e não para B (-6)';
   end if;
   set local role authenticated;
+end $$;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1"}', true);
+do $$
+begin
+  perform public.retire_declined_entry((select id from public.ledger_entries where status = 'declined'));
+  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 6 then
+    raise exception 'retirado: A volta a 6';
+  end if;
 end $$;
 
 -- (f) cancel_pending_entry: só o criador, só pending
@@ -236,10 +247,13 @@ begin
   exception when raise_exception then
     if sqlerrm not like 'Só a outra pessoa%' then raise; end if;
   end;
-  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 6 then
-    raise exception 'cancel_requested continua a contar';
+  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 10 then
+    raise exception 'pedida a anulação, deixa de contar para quem a pediu';
   end if;
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1"}', true);
+  if pg_temp.balance('00000000-0000-0000-0000-0000000000b1', 'aaaaaaaa-0000-0000-0000-0000000000f2') <> -6 then
+    raise exception 'pedida a anulação, continua a contar para o outro até ele aceitar';
+  end if;
   perform public.respond_cancel(idb, false);
   reset role;
   if (select count(*) from public.ledger_entries where id in (ida, idb) and status = 'confirmed' and cancel_requested_by is null) <> 2 then
@@ -274,7 +288,7 @@ begin
   end if;
 end $$;
 
--- (i) conta bancária escolhida pelo criador apagada antes de o outro aceitar: aceitar continua a funcionar
+-- (i) a conta escolhida por quem registou não se apaga com o movimento lá; o outro aceita à sua maneira
 reset role;
 insert into public.accounts (id, user_id, name, type)
 values ('cccccccc-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000a1', 'Conta A2', 'cash');
@@ -282,9 +296,12 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1"}', true);
 select public.create_shared_entry('aaaaaaaa-0000-0000-0000-0000000000f1', 'repaid_to_me', 1, null, null, null, 'bank',
   'cccccccc-0000-0000-0000-0000000000a9', 'cccccccc-0000-0000-0000-0000000000a2');
-reset role;
-delete from public.accounts where id = 'cccccccc-0000-0000-0000-0000000000a9';
-set local role authenticated;
+do $$
+begin
+  delete from public.accounts where id = 'cccccccc-0000-0000-0000-0000000000a9';
+  raise exception 'apagar a conta com movimentos devia falhar';
+exception when foreign_key_violation then null;
+end $$;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1"}', true);
 do $$
 declare idb uuid;
@@ -293,15 +310,16 @@ begin
   perform public.respond_entry(idb, true, null, 'cash', null, null);
   reset role;
   if (select status from public.ledger_entries where id = idb) <> 'confirmed' then
-    raise exception 'aceitar devia funcionar mesmo sem a conta do criador';
+    raise exception 'aceitar em dinheiro devia confirmar';
   end if;
-  if (select count(*) from public.transactions where user_id = '00000000-0000-0000-0000-0000000000a1') <> 0 then
-    raise exception 'sem conta não há transação do criador';
+  if (select count(*) from public.transactions where user_id = '00000000-0000-0000-0000-0000000000a1') <> 1
+     or (select count(*) from public.transactions where user_id = '00000000-0000-0000-0000-0000000000b1') <> 0 then
+    raise exception 'só A tem movimento na conta';
   end if;
 end $$;
 
--- (j) o outro utilizador é apagado: o contacto volta a local, pendentes ficam cancelados e
---     anulações pedidas voltam a confirmed
+-- (j) o outro utilizador é apagado: o contacto volta a local, o que A registou fica como registo só dele e
+--     as anulações sem resposta voltam a confirmed
 reset role;
 do $$
 declare ida uuid;
@@ -321,8 +339,9 @@ begin
     raise exception 'a anulação pedida devia voltar a confirmed';
   end if;
   if (select count(*) from public.ledger_entries
-       where user_id = '00000000-0000-0000-0000-0000000000a1' and note = 'pendente' and status = 'cancelled') <> 1 then
-    raise exception 'o movimento pendente devia ficar cancelled';
+       where user_id = '00000000-0000-0000-0000-0000000000a1' and note = 'pendente' and status = 'confirmed'
+         and mirror_id is null) <> 1 then
+    raise exception 'o movimento por responder devia ficar como registo de A';
   end if;
   -- e o contacto volta a aceitar movimentos locais
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1"}', true);

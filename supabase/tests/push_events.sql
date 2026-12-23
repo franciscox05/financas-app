@@ -1,20 +1,25 @@
--- Testes das notificações push. Correr contra uma BD descartável com todas as migrations:
---   psql -v ON_ERROR_STOP=1 -f supabase/tests/push_events.sql
--- Cria stubs de net.http_post e vault dentro da transação (que termina em rollback).
+-- Testes das notificações push. Correr contra uma BD descartável com todas as migrations, como superuser:
+--   psql -U supabase_admin -v ON_ERROR_STOP=1 -f supabase/tests/push_events.sql
+-- Troca net.http_post por um registo em tabela, para nada sair para a rede. Tudo dentro de uma transação
+-- que termina em rollback.
 begin;
 
-create schema net;
 create table public.__push_log (id serial, url text, headers jsonb, body jsonb);
-create function net.http_post(url text, headers jsonb, body jsonb) returns bigint
+grant all on public.__push_log to public;
+grant all on sequence public.__push_log_id_seq to public;
+create or replace function net.http_post(
+  url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}',
+  timeout_milliseconds integer default 5000
+) returns bigint
 language plpgsql as $$
 begin
   if current_setting('app.push_fail', true) = 'on' then raise exception 'pg_net em baixo'; end if;
   insert into public.__push_log (url, headers, body) values (url, headers, body);
   return 1;
 end $$;
-create schema vault;
-create table vault.decrypted_secrets (name text, decrypted_secret text);
-insert into vault.decrypted_secrets values ('anon_key', 'anon-test'), ('cron_secret', 'cron-test');
+delete from vault.secrets where name in ('anon_key', 'cron_secret');
+select vault.create_secret('anon-test', 'anon_key');
+select vault.create_secret('cron-test', 'cron_secret');
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-0000000000a1', 'a@x.com', now()),
@@ -152,7 +157,7 @@ begin
   reset role;
   select * into l from public.__push_log;
   if (select count(*) from public.__push_log) <> 1 or l.body ->> 'user_id' <> '00000000-0000-0000-0000-0000000000c1'
-     or (l.body ->> 'body') !~ 'Tiago' then
+     or (l.body ->> 'title') !~ 'Tiago' then
     raise exception 'push de pedido por email errado: %', l.body;
   end if;
   delete from public.__push_log;
@@ -177,7 +182,7 @@ begin
   reset role;
   select * into l from public.__push_log;
   if (select count(*) from public.__push_log) <> 1 or l.body ->> 'user_id' <> '00000000-0000-0000-0000-0000000000a1'
-     or (l.body ->> 'body') !~ 'Carla' or (l.body ->> 'body') !~ 'Confirma' then
+     or (l.body ->> 'title') !~ 'Carla' or (l.body ->> 'body') !~ 'Confirma' then
     raise exception 'push de aceitação por número errado: %', l.body;
   end if;
   delete from public.__push_log;

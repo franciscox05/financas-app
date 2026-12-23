@@ -32,13 +32,13 @@ grant execute on function pg_temp.balance(uuid, uuid) to public;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1"}', true);
 
--- (a) partilhar: antigas archived, uma entrada is_opening de 7 (paid_for_them) pendente; saldo de A a 0
+-- (a) partilhar: antigas archived, uma entrada is_opening de 7 (paid_for_them) pendente; o saldo de A não muda
 select public.share_opening_balance('aaaaaaaa-0000-0000-0000-0000000000f1');
 do $$
 declare ea public.ledger_entries;
 begin
-  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 0 then
-    raise exception 'enquanto pendente, o saldo de A fica a 0 (antigas arquivadas)';
+  if pg_temp.balance('00000000-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-0000000000f1') <> 7 then
+    raise exception 'enquanto pendente, o saldo de A continua 7 (antigas arquivadas, conta o saldo anterior)';
   end if;
   reset role;
   if (select count(*) from public.ledger_entries
@@ -104,8 +104,8 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select public.share_opening_balance('aaaaaaaa-0000-0000-0000-0000000000f3');
 do $$
 begin
-  if pg_temp.balance('00000000-0000-0000-0000-0000000000c1', 'aaaaaaaa-0000-0000-0000-0000000000f3') <> 0 then
-    raise exception 'pendente: saldo de C a 0';
+  if pg_temp.balance('00000000-0000-0000-0000-0000000000c1', 'aaaaaaaa-0000-0000-0000-0000000000f3') <> -10 then
+    raise exception 'pendente: o saldo de C continua -10';
   end if;
 end $$;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1"}', true);

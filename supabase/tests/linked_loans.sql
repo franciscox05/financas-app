@@ -266,7 +266,7 @@ reset role;
 do $$
 begin
   if has_function_privilege('anon', 'public.get_mirror_is_loan(uuid)', 'execute')
-     or has_function_privilege('anon', 'public.create_shared_entry(uuid, text, numeric, text, date, date, text, uuid, uuid, uuid, boolean)', 'execute')
+     or has_function_privilege('anon', 'public.create_shared_entry(uuid, text, numeric, text, date, date, text, uuid, uuid, uuid, boolean, uuid)', 'execute')
      or has_function_privilege('authenticated', 'public._check_bank_choice(uuid, uuid, uuid, text)', 'execute') then
     raise exception '(12) privilégios a mais';
   end if;
