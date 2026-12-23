@@ -303,13 +303,13 @@ export default function RepaymentSheet({ friend, balance, entries = [], prefill,
 
       <div>
         <label htmlFor="repayment-amount" className={labelClass}>
-          Valor ({currencySymbol()})
+          {t('common.amountIn', { symbol: currencySymbol() })}
         </label>
         <input
           id="repayment-amount"
           type="text"
           inputMode="decimal"
-          placeholder="Ex: 11,50"
+          placeholder={t('common.amountExample')}
           autoComplete="off"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}

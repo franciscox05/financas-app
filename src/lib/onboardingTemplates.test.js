@@ -31,6 +31,12 @@ test('objetivos acrescentam poupança e empréstimos com as flags certas', () =>
   assert.ok(cats.find((c) => c.name === 'Devoluções' && c.is_lending && c.type === 'income'))
 })
 
+test('empréstimos e devoluções existem mesmo sem o objetivo de amigos', () => {
+  for (const id of TEMPLATE_IDS) {
+    assert.equal(buildCategories(id, [], tr).filter((c) => c.is_lending).length, 2, id)
+  }
+})
+
 test('sem repetidos quando o objetivo repete uma categoria do modelo', () => {
   const cats = buildCategories('basic', ['invest', 'invest'], tr)
   assert.equal(cats.filter((c) => c.name === 'Investimentos').length, 1)

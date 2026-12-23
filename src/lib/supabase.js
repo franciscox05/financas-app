@@ -12,4 +12,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // a app sabe na mesma que tem de pedir a nova password em vez de entrar diretamente.
 export const isRecoveryLink = /type=recovery/.test(window.location.hash + window.location.search)
 
+// Um link de email já usado ou fora de prazo volta com o erro no URL; o Login explica-o.
+export const authLink = { expired: /[#&]error_code=otp_expired/.test(window.location.hash) }
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)

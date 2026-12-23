@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: error.message }), { status: 500 })
   }
 
-  const message = JSON.stringify({ title: title || 'FinancasApp', body, url: safeUrl })
+  const message = JSON.stringify({ title: title || 'Stingy', body, url: safeUrl })
   const results = await Promise.allSettled(
     (subscriptions ?? []).map((sub) =>
       webpush.sendNotification(

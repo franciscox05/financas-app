@@ -10,7 +10,6 @@ import { addMonths, monthLabel, monthStart, today, toIsoDate } from '../lib/date
 import {
   listAccounts,
   listAllTransactionsForExport,
-  listBudgets,
   listCategories,
   listTransactions,
   listTransactionsInRange,
@@ -39,7 +38,6 @@ export default function Dashboard() {
   const [categories, setCategories] = useState([])
   const [transactions, setTransactions] = useState([])
   const [monthSummary, setMonthSummary] = useState(null)
-  const [hasBudget, setHasBudget] = useState(true)
   const [recap, setRecap] = useState(null)
   const [refreshToken, setRefreshToken] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -78,9 +76,6 @@ export default function Dashboard() {
       setMonthSummary(
         monthTotals([...applyFriendShares(applyRefunds(monthTxs, cats), shares, totalsCats), ...(splitFriendShares() ? [...forgivenessAsTransactions(monthForgiven), ...owedExpensesAsTransactions(monthOwed, cats)] : [])], totalsCats),
       )
-      // Primeiros passos: só precisa de saber se já há orçamento (falha = não mostra o passo).
-      const budgets = await listBudgets().catch(() => null)
-      setHasBudget(budgets ? budgets.length > 0 : true)
 
       // Resumo do mês passado: só nos primeiros dias do mês. Falhar não estraga o Registo.
       try {
@@ -198,7 +193,7 @@ export default function Dashboard() {
 
       {recap && <MonthRecapCard recap={recap} />}
 
-      <FirstSteps hasTransactions={transactions.length > 0} hasBudget={hasBudget} onAddFirst={focusQuickEntry} />
+      <FirstSteps hasTransactions={transactions.length > 0} onAddFirst={focusQuickEntry} />
 
       {monthSummary && (monthSummary.income > 0 || monthSummary.expense > 0) && (
         <button
