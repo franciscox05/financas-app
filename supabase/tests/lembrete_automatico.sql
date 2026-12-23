@@ -1,4 +1,4 @@
--- Testa a migração 20261206000000_lembrete_automatico.sql. Correr contra uma BD
+-- Testa a migração 20261223012646_lembrete_automatico.sql. Correr contra uma BD
 -- descartável com TODAS as migrações aplicadas:
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/lembrete_automatico.sql
 -- Tudo dentro de uma transação que termina em rollback.
