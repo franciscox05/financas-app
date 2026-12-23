@@ -14,7 +14,9 @@
   "fade": true,
   "tap": {
    "x": 195,
-   "y": 362
+   "y": 362,
+   "w": 326,
+   "h": 64
   }
  },
  {
@@ -46,7 +48,9 @@
   "fade": false,
   "tap": {
    "x": 195,
-   "y": 616
+   "y": 616,
+   "w": 326,
+   "h": 44
   }
  },
  {
@@ -120,128 +124,142 @@
   "fade": false,
   "tap": {
    "x": 111,
-   "y": 710
+   "y": 453,
+   "w": 157,
+   "h": 44
   }
  },
  {
   "src": "demo/016.png",
   "who": "Sofia",
   "chapter": "dividir",
-  "hold": 1.6,
+  "hold": 1,
   "fade": true,
   "tap": {
-   "x": 117,
-   "y": 591
+   "x": 100,
+   "y": 716,
+   "w": 137,
+   "h": 44
   }
  },
  {
   "src": "demo/017.png",
   "who": "Sofia",
   "chapter": "dividir",
-  "hold": 0.9,
+  "hold": 1.6,
   "fade": true,
   "tap": {
-   "x": 117,
-   "y": 647
+   "x": 195,
+   "y": 337,
+   "w": 300,
+   "h": 44
   }
  },
  {
   "src": "demo/018.png",
   "who": "Sofia",
   "chapter": "dividir",
-  "hold": 0.5,
+  "hold": 0.9,
   "fade": true,
   "tap": {
-   "x": 117,
-   "y": 643
+   "x": 100,
+   "y": 445,
+   "w": 135,
+   "h": 44
   }
  },
  {
   "src": "demo/019.png",
   "who": "Sofia",
   "chapter": "dividir",
-  "hold": 0.9,
+  "hold": 0.5,
   "fade": true,
   "tap": {
-   "x": 117,
-   "y": 699
+   "x": 195,
+   "y": 510,
+   "w": 300,
+   "h": 44
   }
  },
  {
   "src": "demo/020.png",
   "who": "Sofia",
   "chapter": "dividir",
-  "hold": 0.5,
+  "hold": 0.9,
   "fade": true,
   "tap": {
-   "x": 117,
-   "y": 695
+   "x": 100,
+   "y": 619,
+   "w": 135,
+   "h": 44
   }
  },
  {
   "src": "demo/021.png",
   "who": "Sofia",
   "chapter": "dividir",
-  "hold": 0.9,
+  "hold": 0.5,
   "fade": true,
   "tap": {
-   "x": 111,
-   "y": 273
+   "x": 195,
+   "y": 684,
+   "w": 300,
+   "h": 44
   }
  },
  {
   "src": "demo/022.png",
   "who": "Sofia",
   "chapter": "dividir",
-  "hold": 1,
-  "fade": true,
-  "tap": {
-   "x": 257,
-   "y": 713
-  }
+  "hold": 0.9,
+  "fade": true
  },
  {
   "src": "demo/023.png",
+  "who": "Sofia",
+  "chapter": "dividir",
+  "hold": 0.8,
+  "fade": true,
+  "tap": {
+   "x": 235,
+   "y": 622,
+   "w": 119,
+   "h": 44
+  }
+ },
+ {
+  "src": "demo/024.png",
   "who": "Sofia",
   "chapter": "dividir",
   "hold": 2.8,
   "fade": true
  },
  {
-  "src": "demo/024.png",
+  "src": "demo/025.png",
   "who": "Sofia",
   "chapter": "dividir",
   "hold": 1.2,
   "fade": true,
   "tap": {
    "x": 195,
-   "y": 585
+   "y": 585,
+   "w": 326,
+   "h": 50
   }
  },
  {
-  "src": "demo/025.png",
+  "src": "demo/026.png",
   "who": "Sofia",
   "chapter": "dividir",
   "hold": 2.2,
   "fade": true
  },
  {
-  "src": "demo/026.png",
+  "src": "demo/027.png",
   "who": "Sofia",
   "chapter": "dividir",
   "hold": 2.8,
   "fade": true
- },
- {
-  "src": "demo/027.png",
-  "who": "Rita",
-  "chapter": "confirmar",
-  "hold": 3,
-  "fade": true,
-  "tap": {
-   "x": 195,
-   "y": 449
-  }
  },
  {
   "src": "demo/028.png",
@@ -250,83 +268,103 @@
   "hold": 3,
   "fade": true,
   "tap": {
-   "x": 72,
-   "y": 444
+   "x": 195,
+   "y": 506,
+   "w": 358,
+   "h": 61
   }
  },
  {
   "src": "demo/029.png",
   "who": "Rita",
   "chapter": "confirmar",
-  "hold": 1.6,
-  "fade": true
+  "hold": 3,
+  "fade": true,
+  "tap": {
+   "x": 72,
+   "y": 444,
+   "w": 80,
+   "h": 44
+  }
  },
  {
   "src": "demo/030.png",
   "who": "Rita",
   "chapter": "confirmar",
-  "hold": 2.6,
+  "hold": 1.6,
   "fade": true
  },
  {
   "src": "demo/031.png",
+  "who": "Rita",
+  "chapter": "confirmar",
+  "hold": 1.4,
+  "fade": true,
+  "tap": {
+   "x": 254,
+   "y": 416,
+   "w": 225,
+   "h": 44
+  }
+ },
+ {
+  "src": "demo/032.png",
+  "who": "Rita",
+  "chapter": "confirmar",
+  "hold": 2.4,
+  "fade": true
+ },
+ {
+  "src": "demo/033.png",
   "who": "Sofia",
   "chapter": "receber",
   "hold": 3,
   "fade": true,
   "tap": {
    "x": 195,
-   "y": 448
+   "y": 448,
+   "w": 358,
+   "h": 61
   }
  },
  {
-  "src": "demo/032.png",
+  "src": "demo/034.png",
   "who": "Sofia",
   "chapter": "receber",
   "hold": 2.4,
   "fade": true,
   "tap": {
    "x": 277,
-   "y": 563
-  }
- },
- {
-  "src": "demo/033.png",
-  "who": "Sofia",
-  "chapter": "receber",
-  "hold": 3.6,
-  "fade": true
- },
- {
-  "src": "demo/034.png",
-  "who": "Sofia",
-  "chapter": "receber",
-  "hold": 1,
-  "fade": true,
-  "tap": {
-   "x": 195,
-   "y": 624
+   "y": 563,
+   "w": 155,
+   "h": 45
   }
  },
  {
   "src": "demo/035.png",
   "who": "Sofia",
   "chapter": "receber",
-  "hold": 0.35,
-  "fade": false
+  "hold": 3.6,
+  "fade": true
  },
  {
   "src": "demo/036.png",
   "who": "Sofia",
   "chapter": "receber",
-  "hold": 0.13,
-  "fade": false
+  "hold": 1,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 625,
+   "w": 350,
+   "h": 44
+  }
  },
  {
   "src": "demo/037.png",
   "who": "Sofia",
   "chapter": "receber",
-  "hold": 0.13,
+  "hold": 0.35,
   "fade": false
  },
  {
@@ -340,69 +378,287 @@
   "src": "demo/039.png",
   "who": "Sofia",
   "chapter": "receber",
-  "hold": 0.7,
+  "hold": 0.13,
   "fade": false
  },
  {
   "src": "demo/040.png",
   "who": "Sofia",
   "chapter": "receber",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/041.png",
+  "who": "Sofia",
+  "chapter": "receber",
+  "hold": 0.7,
+  "fade": false
+ },
+ {
+  "src": "demo/042.png",
+  "who": "Sofia",
+  "chapter": "receber",
   "hold": 1.2,
   "fade": true,
   "tap": {
    "x": 286,
-   "y": 770
+   "y": 770,
+   "w": 168,
+   "h": 44
   }
  },
  {
-  "src": "demo/041.png",
+  "src": "demo/043.png",
   "who": "Sofia",
   "chapter": "receber",
   "hold": 1.4,
   "fade": true
  },
  {
-  "src": "demo/042.png",
+  "src": "demo/044.png",
   "who": "Sofia",
   "chapter": "receber",
+  "hold": 2.4,
+  "fade": true
+ },
+ {
+  "src": "demo/045.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 1.8,
+  "fade": true
+ },
+ {
+  "src": "demo/046.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.8,
+  "fade": true,
+  "tap": {
+   "x": 170,
+   "y": 270,
+   "w": 90,
+   "h": 36
+  }
+ },
+ {
+  "src": "demo/047.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 1,
+  "fade": true,
+  "tap": {
+   "x": 149,
+   "y": 672,
+   "w": 235,
+   "h": 44
+  }
+ },
+ {
+  "src": "demo/048.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.8,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 362,
+   "w": 326,
+   "h": 64
+  }
+ },
+ {
+  "src": "demo/049.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.35,
+  "fade": false
+ },
+ {
+  "src": "demo/050.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/051.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/052.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/053.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.7,
+  "fade": false,
+  "tap": {
+   "x": 195,
+   "y": 616,
+   "w": 326,
+   "h": 44
+  }
+ },
+ {
+  "src": "demo/054.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.35,
+  "fade": false
+ },
+ {
+  "src": "demo/055.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/056.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/057.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/058.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/059.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/060.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/061.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.13,
+  "fade": false
+ },
+ {
+  "src": "demo/062.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 0.7,
+  "fade": false,
+  "tap": {
+   "x": 111,
+   "y": 453,
+   "w": 157,
+   "h": 44
+  }
+ },
+ {
+  "src": "demo/063.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 1.2,
+  "fade": true,
+  "tap": {
+   "x": 111,
+   "y": 550,
+   "w": 157,
+   "h": 44
+  }
+ },
+ {
+  "src": "demo/064.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 1.8,
+  "fade": true
+ },
+ {
+  "src": "demo/065.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
+  "hold": 1,
+  "fade": true,
+  "tap": {
+   "x": 195,
+   "y": 585,
+   "w": 326,
+   "h": 50
+  }
+ },
+ {
+  "src": "demo/066.png",
+  "who": "Sofia",
+  "chapter": "reembolso",
   "hold": 2.4,
   "fade": true,
   "tap": {
    "x": 117,
-   "y": 820
+   "y": 820,
+   "w": 78,
+   "h": 49
   }
  },
  {
-  "src": "demo/043.png",
+  "src": "demo/067.png",
   "who": "Sofia",
   "chapter": "balanco",
   "hold": 3.6,
   "fade": true
  },
  {
-  "src": "demo/044.png",
+  "src": "demo/068.png",
   "who": "Sofia",
   "chapter": "balanco",
   "hold": 3.2,
   "fade": true,
   "tap": {
    "x": 195,
-   "y": 820
+   "y": 820,
+   "w": 78,
+   "h": 49
   }
  },
  {
-  "src": "demo/045.png",
+  "src": "demo/069.png",
   "who": "Sofia",
   "chapter": "patrimonio",
   "hold": 3.4,
   "fade": true,
   "tap": {
    "x": 260,
-   "y": 56
+   "y": 56,
+   "w": 44,
+   "h": 44
   }
  },
  {
-  "src": "demo/046.png",
+  "src": "demo/070.png",
   "who": "Sofia",
   "chapter": "patrimonio",
   "hold": 3,

@@ -1,0 +1,37 @@
+// Render em blocos de 240 fotogramas (este PC fica sem RAM com o render inteiro de uma vez):
+// vídeo mudo por blocos, som à parte, junta com ffmpeg e masteriza com master.mjs.
+// Uso: node render-chunks.mjs <Composição> <nome> <largura:altura>
+//      ex.: node render-chunks.mjs PitchVertical stingy-tiktok-9x16 1080:1920
+import { bundle } from '@remotion/bundler'
+import { renderMedia, selectComposition } from '@remotion/renderer'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+
+const [id, name, size] = process.argv.slice(2)
+if (!id || !name || !size) throw new Error('Uso: node render-chunks.mjs <Composição> <nome> <largura:altura>')
+const CHUNK = 240
+const dir = `out/raw/${name}-blocos`
+rmSync(dir, { recursive: true, force: true })
+mkdirSync(dir, { recursive: true })
+
+const serveUrl = await bundle({ entryPoint: 'src/index.ts' })
+const composition = await selectComposition({ serveUrl, id })
+const total = composition.durationInFrames
+const parts = []
+for (let from = 0; from < total; from += CHUNK) {
+  const to = Math.min(total, from + CHUNK) - 1
+  const file = `${dir}/${String(parts.length).padStart(2, '0')}.mp4`
+  await renderMedia({ serveUrl, composition, codec: 'h264', crf: 14, colorSpace: 'bt709', scale: 2, concurrency: 2, muted: true, frameRange: [from, to], outputLocation: file })
+  parts.push(file)
+  console.log(`${id}: ${to + 1}/${total}`)
+}
+await renderMedia({ serveUrl, composition, codec: 'wav', concurrency: 2, outputLocation: `${dir}/audio.wav` })
+
+writeFileSync(`${dir}/lista.txt`, parts.map((p) => `file '${p.split('/').pop()}'`).join('\n'))
+const ffmpeg = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit' })
+ffmpeg(['-f', 'concat', '-safe', '0', '-i', `${dir}/lista.txt`, '-i', `${dir}/audio.wav`, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'pcm_s16le', '-shortest', `out/raw/${name}.mov`])
+// master.mjs lê out/raw/<nome>.mp4: o contentor mov aceita PCM; passa-se a aac aqui sem perdas audíveis.
+ffmpeg(['-i', `out/raw/${name}.mov`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', `out/raw/${name}.mp4`])
+execFileSync('node', ['master.mjs', name, size], { stdio: 'inherit' })
+rmSync(dir, { recursive: true, force: true })
+rmSync(`out/raw/${name}.mov`, { force: true })

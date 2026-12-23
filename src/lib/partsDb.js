@@ -11,7 +11,8 @@ import { planPartsSave, toCents } from './parts'
 export async function savePartsGroup({ base, groupId, groupTitle, parts, existing, lendingCategoryId, friends, totalCents }) {
   const plan = planPartsSave(parts, existing, { lendingCategoryId })
   const changed = new Set(plan.updates.map((u) => u.id))
-  const keep = parts.filter((p) => p.id && !changed.has(p.id)).map((p) => p.id)
+  const deleted = new Set(plan.deletes)
+  const keep = parts.filter((p) => p.id && !changed.has(p.id) && !deleted.has(p.id)).map((p) => p.id)
   const total = (totalCents ?? parts.reduce((s, p) => s + (p.locked ? toCents(p.amount) : toCents(p.amount || 0) + (p.lockedCents || 0)), 0)) / 100
 
   const { data, error } = await supabase.rpc('save_transaction_parts', {

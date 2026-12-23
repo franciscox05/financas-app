@@ -87,6 +87,23 @@ export function hasPendingOpening(entries) {
   return entries.some((e) => e.is_opening && e.status === 'pending')
 }
 
+// Empréstimo de dinheiro partilhado: ao aceitar, quem aceita escolhe a conta e fica com uma
+// transação na categoria de empréstimos/devoluções. Devolve o tipo dessa transação: 'income'
+// se o dinheiro me entrou (a minha linha é "paid_for_me" com is_loan), 'expense' se saiu de mim
+// (a minha linha é "paid_for_them" e a do outro é o empréstimo: `mirrorIsLoan`); senão null.
+export function loanAcceptType(entry, mirrorIsLoan = false) {
+  if (entry?.kind === 'paid_for_me' && entry.is_loan) return 'income'
+  if (entry?.kind === 'paid_for_them' && mirrorIsLoan) return 'expense'
+  return null
+}
+
+// Opção da folha "Nova dívida" ao corrigir e reenviar um movimento contestado.
+export function resendKind(entry, mirrorIsLoan = false) {
+  if (entry?.kind === 'paid_for_me' && entry.is_loan) return 'borrowed'
+  if (entry?.kind === 'paid_for_them' && mirrorIsLoan) return 'lent'
+  return entry?.kind
+}
+
 // Quem pediu a anulação foi o outro? (a resposta é minha)
 export function isCancelRequestForMe(entry, viewerId) {
   return entry.status === 'cancel_requested' && Boolean(entry.mirror_id) && entry.cancel_requested_by !== viewerId

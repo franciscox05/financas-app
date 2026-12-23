@@ -4,7 +4,7 @@ import { useToast } from '../context/toastContext'
 import { today } from '../lib/dates'
 import { createTransaction, deleteTransaction, listAccounts, listCategories } from '../lib/db'
 import { parseExpenseAmount } from '../lib/expenseInput'
-import { createExpense } from '../lib/friendsDb'
+import { createExpense, setEntryCategory } from '../lib/friendsDb'
 import { createSharedEntry, retireDeclinedEntry } from '../lib/linkedDb'
 import { isSharedGuardError } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
@@ -13,15 +13,24 @@ import { focusRing, inputClass, labelClass } from './ui/styles'
 import { currencySymbol } from '../lib/format'
 import { errorText } from '../lib/errorText'
 
+// "Emprestei-lhe dinheiro" e "Paguei uma compra dele" gravam o mesmo movimento (`paid_for_them`):
+// sai dinheiro de uma conta tua, fica na categoria de empréstimos e ele fica a dever-te. Só o
+// texto muda, para quem empresta não ter de escolher "paguei por ele". Com um amigo ligado há
+// uma diferença: no empréstimo, o lado dele recebe-o como empréstimo (is_loan), não como consumo.
 const OPTIONS = [
+  { kind: 'lent', titleKey: 'sheet.lent', hintKey: 'sheet.lentHint' },
   { kind: 'paid_for_them', titleKey: 'sheet.paidByMe', hintKey: 'sheet.paidByMeHint' },
   { kind: 'paid_for_me', titleKey: 'sheet.paidForMe', hintKey: 'sheet.paidForMeHint' },
+  // "Emprestou-me dinheiro": "pagou por mim" marcado como empréstimo (is_loan). Com um amigo
+  // ligado a marca chega ao outro lado (create_shared_entry com p_is_loan), tal como em
+  // "Emprestei-lhe dinheiro".
+  { kind: 'borrowed', titleKey: 'sheet.borrowed', hintKey: 'sheet.borrowedHint' },
 ]
 
 // `prefill` (opcional) repete os valores de um movimento contestado.
 export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onStale }) {
   const toast = useToast()
-  const [kind, setKind] = useState(prefill?.kind ?? 'paid_for_them')
+  const [kind, setKind] = useState(prefill?.kind ?? 'lent')
   const [amount, setAmount] = useState(prefill ? String(prefill.amount).replace('.', ',') : '')
   const [note, setNote] = useState(prefill?.note ?? '')
   const [occurredOn, setOccurredOn] = useState(prefill?.occurredOn || today())
@@ -30,14 +39,16 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
   const [error, setError] = useState('')
 
   // "Paguei por ele" sempre saiu de uma conta tua (banco ou "Dinheiro"), por isso exige
-  // sempre conta+categoria, tal como o Registo rápido — "ele pagou por mim" não tem
-  // conta nenhuma envolvida do teu lado, por isso nunca mostra estes campos.
+  // uma conta. A categoria é sempre a de empréstimos (como numa parte "de uma
+  // pessoa" ao dividir), para o dinheiro por receber ter uma só representação.
+  // "Ele pagou por mim" não tem conta nenhuma do teu lado, por isso nunca a mostra.
   const [accounts, setAccounts] = useState([])
   const [categories, setCategories] = useState([])
   const [loadingLists, setLoadingLists] = useState(true)
   const [listsFailed, setListsFailed] = useState(false)
   const [accountId, setAccountId] = useState('')
-  const [categoryId, setCategoryId] = useState('')
+  // "Ele pagou por mim" é um gasto teu: tem categoria e conta nos Gastos do mês.
+  const [spendCategoryId, setSpendCategoryId] = useState(prefill?.categoryId ?? '')
 
   useEffect(() => {
     let cancelled = false
@@ -45,9 +56,8 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
       .then(([accs, cats]) => {
         if (cancelled) return
         setAccounts(accs)
-        setCategories(cats.filter((c) => c.type === 'expense'))
+        setCategories(cats)
         setAccountId((prev) => prev || (accs[0]?.id ?? ''))
-        setCategoryId((prev) => prev || cats.find((c) => c.type === 'expense')?.id || '')
       })
       .catch(() => {
         if (!cancelled) setListsFailed(true)
@@ -60,8 +70,18 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
     }
   }, [])
 
-  const wantsAccount = kind === 'paid_for_them'
-  const accountBlocked = wantsAccount && (loadingLists || listsFailed || accounts.length === 0 || categories.length === 0)
+  const isBorrowed = kind === 'borrowed'
+  const entryKind = isBorrowed ? 'paid_for_me' : kind === 'lent' ? 'paid_for_them' : kind
+  // Dinheiro emprestado (num sentido ou no outro), não uma compra: com um amigo ligado, o outro
+  // lado recebe-o como empréstimo e não como consumo.
+  const isLoan = kind === 'lent' || isBorrowed
+  const wantsAccount = kind === 'lent' || kind === 'paid_for_them' || isBorrowed
+  const wantsCategory = kind === 'paid_for_me'
+  const spendCategories = categories.filter((c) => c.type === 'expense' && !c.is_lending)
+  // A transação do dinheiro fica na categoria de empréstimos/devoluções: de gastos se saiu de ti,
+  // de ganhos se entrou (emprestou-me).
+  const lendingCategoryId = categories.find((c) => c.type === (isBorrowed ? 'income' : 'expense') && c.is_lending)?.id ?? ''
+  const accountBlocked = wantsAccount && (loadingLists || listsFailed || accounts.length === 0 || !lendingCategoryId)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -71,8 +91,12 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
       setError(t('qe.err.amount'))
       return
     }
-    if (wantsAccount && (accountBlocked || !accountId || !categoryId)) {
-      setError(listsFailed ? t('sheet.accountsFailed') : t('sheet.pickAccountCategory'))
+    if (wantsAccount && (accountBlocked || !accountId)) {
+      setError(listsFailed ? t('sheet.accountsFailed') : !loadingLists && !lendingCategoryId ? t('parts.err.noLending') : t('sheet.pickAccount'))
+      return
+    }
+    if (wantsCategory && !spendCategoryId) {
+      setError(t('owed.needCategory'))
       return
     }
     setSaving(true)
@@ -83,18 +107,18 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
       if (wantsAccount) {
         const created = await createTransaction({
           amount: value,
-          type: 'expense',
+          type: isBorrowed ? 'income' : 'expense',
           accountId,
-          categoryId,
+          categoryId: lendingCategoryId,
           occurredOn: occurredOn || today(),
-          note: note.trim() || `Conta-corrente: ${friend.name}`,
+          note: note.trim() || t('sheet.defaultNote', { name: friend.name }),
         })
         transactionId = created.id
       }
 
       const fields = {
         friendId: friend.id,
-        kind,
+        kind: entryKind,
         amount: value,
         note: note.trim(),
         occurredOn: occurredOn || today(),
@@ -102,8 +126,12 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         transactionId,
       }
       if (friend.status === 'connected') {
-        await createSharedEntry(fields)
+        const entryId = await createSharedEntry({ ...fields, isLoan })
         notifyPendingChanged()
+        // A categoria do gasto é só tua: guarda-se à parte, no teu lado do movimento.
+        if (wantsCategory && entryId) {
+          await setEntryCategory(entryId, spendCategoryId).catch((err) => toast.error(t('owed.saveFailed', { msg: errorText(err) })))
+        }
         if (prefill?.id) {
           // O antigo (contestado) deixa de contar — senão o corrigido contava a dobrar.
           await retireDeclinedEntry(prefill.id).catch((err) => {
@@ -114,8 +142,8 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         }
         toast.success(t('sheet.sentToConfirm', { name: friend.name }))
       } else {
-        await createExpense(fields)
-        toast.success(t('sheet.expenseSaved'))
+        await createExpense({ ...fields, categoryId: wantsCategory ? spendCategoryId : undefined, isLoan: isBorrowed })
+        toast.success(t(isBorrowed ? 'sheet.borrowedSaved' : kind === 'lent' ? 'sheet.lentSaved' : 'sheet.expenseSaved'))
       }
       onDone()
     } catch (err) {
@@ -192,44 +220,50 @@ export default function NewExpenseSheet({ friend, prefill, onDone, onCancel, onS
         />
       </div>
 
+      {wantsCategory && (
+        <div>
+          <label htmlFor="expense-spend-category" className={labelClass}>
+            {t('owed.pick')}
+          </label>
+          <select
+            id="expense-spend-category"
+            value={spendCategoryId}
+            disabled={loadingLists}
+            onChange={(e) => setSpendCategoryId(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">{t('owed.pickPlaceholder')}</option>
+            {spendCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-[0.8125rem] leading-snug text-label-2">{t('owed.hint')}</p>
+        </div>
+      )}
+
       {wantsAccount && (
         <div>
-          <p className={labelClass}>{t('sheet.fromWhichAccount')}</p>
+          <p className={labelClass}>{t(isBorrowed ? 'sheet.intoWhichAccount' : 'sheet.fromWhichAccount')}</p>
           {listsFailed ? (
             <p className="text-sm text-negative">{t('sheet.accountsFailed')}</p>
-          ) : !loadingLists && (accounts.length === 0 || categories.length === 0) ? (
-            <p className="text-sm text-negative">
-              {t('sheet.needAccount')}
-            </p>
+          ) : !loadingLists && (accounts.length === 0 || !lendingCategoryId) ? (
+            <p className="text-sm text-negative">{accounts.length === 0 ? t('sheet.needAccount') : t('parts.err.noLending')}</p>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={accountId}
-                disabled={loadingLists}
-                onChange={(e) => setAccountId(e.target.value)}
-                aria-label={t('common.account')}
-                className="w-full min-w-0 rounded-control border border-separator px-3 py-2 text-sm"
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={categoryId}
-                disabled={loadingLists}
-                onChange={(e) => setCategoryId(e.target.value)}
-                aria-label={t('common.category')}
-                className="w-full min-w-0 rounded-control border border-separator px-3 py-2 text-sm"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={accountId}
+              disabled={loadingLists}
+              onChange={(e) => setAccountId(e.target.value)}
+              aria-label={t('common.account')}
+              className="w-full min-w-0 rounded-control border border-separator px-3 py-2 text-sm"
+            >
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
           )}
         </div>
       )}

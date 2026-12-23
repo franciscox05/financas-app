@@ -26,8 +26,11 @@ import Money from '../components/Money'
 import { usePrivacy } from '../context/privacyContext'
 import HiddenChartNotice from '../components/HiddenChartNotice'
 import { eur, eurSigned } from '../lib/format'
-import { applyFriendShares, monthTotals } from '../lib/monthTotals'
-import { listFriendSharesByTransaction } from '../lib/friendsDb'
+import { applyFriendShares, applyLendingKinds, monthTotals } from '../lib/monthTotals'
+import { applyRefunds, restoreRefunds } from '../lib/refunds'
+import { listForgivenessInRange, listFriendSharesByTransaction, listLendingKinds, listOwedExpensesInRange } from '../lib/friendsDb'
+import { owedExpensesAsTransactions } from '../lib/owedExpenses'
+import { forgivenessAsTransactions } from '../lib/forgiveness'
 import { categoryInsights } from '../lib/insights'
 import { categoriesForTotals, splitFriendShares } from '../lib/appSettings'
 import { t } from '../i18n'
@@ -84,7 +87,7 @@ function CategoryBars({ items, color, onSelectCategory }) {
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-fill">
               <div
                 className="h-full rounded-full"
-                style={{ width: `${(c.amount / max) * 100}%`, backgroundColor: color }}
+                style={{ width: `${max > 0 ? (Math.max(0, c.amount) / max) * 100 : 0}%`, backgroundColor: color }}
               />
             </div>
           </button>
@@ -111,6 +114,7 @@ export default function Balance() {
   const [breakdownTab, setBreakdownTab] = useState('expense')
   const [drilldownCategory, setDrilldownCategory] = useState(null)
   const [lendingTab, setLendingTab] = useState(null) // null = fechado; 'out' | 'back'
+  const [friendsPartial, setFriendsPartial] = useState(false) // falhou ler dados dos amigos
 
   // A janela de 6 meses acompanha o mês selecionado (termina nele), em vez de
   // ficar fixa nos últimos 6 meses a partir de hoje — assim é possível navegar
@@ -125,19 +129,40 @@ export default function Balance() {
       try {
         const rangeStart = addMonths(selectedMonth, -5)
         const rangeEnd = addMonths(selectedMonth, 1)
-        const [txs, rawCats] = await Promise.all([
+        let partial = false
+        const [txs, rawCats, forgiven, owed] = await Promise.all([
           listTransactionsInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }),
           listCategories(),
+          listForgivenessInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }).catch(() => {
+            partial = true
+            return []
+          }),
+          listOwedExpensesInRange({ from: toIsoDate(rangeStart), to: toIsoDate(rangeEnd) }).catch(() => {
+            partial = true
+            return []
+          }),
         ])
         // Definições > Empréstimos: com "conta tudo", empréstimos e devoluções
         // entram nos ganhos e gastos como os outros movimentos (appSettings.js).
         const cats = categoriesForTotals(rawCats)
         // Divisões com amigos: só a tua parte conta como gasto (ver monthTotals.js).
         // Se falhar, o Balanço continua com os valores inteiros.
+        const lendingIds = new Set(cats.filter((c) => c.is_lending).map((c) => c.id))
         const shares = splitFriendShares()
-          ? await listFriendSharesByTransaction(txs.map((t) => t.id)).catch(() => new Map())
+          ? await listFriendSharesByTransaction(txs.map((t) => t.id)).catch(() => {
+              partial = true
+              return new Map()
+            })
+          : new Map()
+        // Tipo de cada empréstimo (emprestar vs pagar de volta a um amigo).
+        const kinds = splitFriendShares()
+          ? await listLendingKinds(txs.filter((t) => lendingIds.has(t.category_id)).map((t) => t.id)).catch(() => {
+              partial = true
+              return new Map()
+            })
           : new Map()
         if (cancelled) return
+        setFriendsPartial(partial)
         setCategories(cats)
 
         // Agrupa por mês para o gráfico de evolução (6 meses terminados no selecionado).
@@ -146,7 +171,8 @@ export default function Balance() {
           const d = addMonths(rangeStart, i)
           byMonth.set(monthKey(d), { date: d, txs: [] })
         }
-        for (const tx of applyFriendShares(txs, shares, cats)) {
+        // Dívidas perdoadas contam no dia do registo (lib/forgiveness.js).
+        for (const tx of [...applyFriendShares(applyLendingKinds(applyRefunds(txs, rawCats), kinds), shares, cats), ...(splitFriendShares() ? [...forgivenessAsTransactions(forgiven), ...owedExpensesAsTransactions(owed, rawCats)] : [])]) {
           const d = new Date(`${tx.occurred_on}T00:00:00`)
           const bucket = byMonth.get(monthKey(d))
           if (!bucket) continue
@@ -191,6 +217,8 @@ export default function Balance() {
   const savingsAmount = selectedBucket?.savings ?? 0
   const lentOut = selectedBucket?.lentOut ?? 0
   const lentBack = selectedBucket?.lentBack ?? 0
+  const paidToFriends = selectedBucket?.paidToFriends ?? 0
+  const borrowed = selectedBucket?.borrowed ?? 0
 
   // Insight: categorias com gasto este mês >=20% acima da média dos meses anteriores
   // (até 3, só os que têm movimentos — ver lib/insights.js).
@@ -229,7 +257,7 @@ export default function Balance() {
       savingsAmount,
       expenseByCategory: categoryBreakdown,
       incomeByCategory: incomeBreakdown,
-      transactions: selectedBucket?.txs ?? [],
+      transactions: restoreRefunds(selectedBucket?.txs ?? []),
       evolution: sixMonthData.map((b) => ({
         label: shortMonthLabel(b.date),
         income: b.income,
@@ -355,7 +383,13 @@ export default function Balance() {
         )}
       </section>
 
-      {(lentOut > 0 || lentBack > 0) && (
+      {friendsPartial && (
+        <p role="alert" className="px-4 text-[0.8125rem] leading-snug text-warning">
+          {t('bal.friendsPartial')}
+        </p>
+      )}
+
+      {(lentOut > 0 || lentBack > 0 || paidToFriends > 0 || borrowed > 0) && (
         <Group
           header={t('bal.loans')}
           list
@@ -381,12 +415,40 @@ export default function Balance() {
               </button>
             </li>
           ))}
-          <li className="flex items-baseline justify-between gap-3 px-4 py-3 text-[0.9375rem]">
-            <span className="text-label-2">{lentOut >= lentBack ? t('bal.toReceive') : t('bal.overReceived')}</span>
-            <span className="amount font-semibold text-label">
-              <Money value={Math.abs(lentOut - lentBack)} />
-            </span>
-          </li>
+          {borrowed > 0 && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setLendingTab('borrowed')}
+                className="pressable flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="text-label-2">{t('bal.borrowed')}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="amount font-medium text-label">
+                    <Money value={borrowed} />
+                  </span>
+                  <ChevronRight size={17} className="text-label-3" aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          )}
+          {paidToFriends > 0 && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setLendingTab('paid')}
+                className="pressable flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="text-label-2">{t('bal.paidToFriends')}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="amount font-medium text-label">
+                    <Money value={paidToFriends} />
+                  </span>
+                  <ChevronRight size={17} className="text-label-3" aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          )}
         </Group>
       )}
 

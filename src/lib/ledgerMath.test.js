@@ -12,6 +12,7 @@ import {
   lifetimeTotals,
   entryCounts,
   forgivenessEntry,
+  entryStates,
 } from './ledgerMath.js'
 
 test('balanceOf soma com sinal', () => {
@@ -34,7 +35,7 @@ test('suggestedRepayment', () => {
   assert.equal(suggestedRepayment(0), null)
 })
 test('entryLabel', () => {
-  assert.equal(entryLabel('paid_for_them'), 'paguei eu')
+  assert.equal(entryLabel('paid_for_them'), 'emprestei-lhe')
   assert.equal(entryLabel('paid_for_me'), 'pagou por mim')
   assert.equal(entryLabel('repaid_to_me'), 'devolveu-me')
   assert.equal(entryLabel('repaid_to_them'), 'devolvi-lhe')
@@ -158,4 +159,90 @@ test('openItems: pagamento parcial deixa o resto da coisa em aberto', () => {
   const c = coveredBy(owesMe, 1)
   assert.deepEqual(c.lines.map((l) => [l.entry.id, l.paid, l.left]), [['b', 1, 3]])
   assert.equal(c.extra, 0)
+})
+
+test('entryStates: devolução paga primeiro as dívidas mais antigas', () => {
+  const entries = [
+    { id: 'a', kind: 'paid_for_them', amount: 15.2, occurred_on: '2026-11-29', created_at: '1' },
+    { id: 'b', kind: 'paid_for_them', amount: 1.65, occurred_on: '2026-12-01', created_at: '2' },
+    { id: 'c', kind: 'repaid_to_me', amount: 10, occurred_on: '2026-12-02', created_at: '3' },
+  ]
+  const s = entryStates(entries)
+  assert.deepEqual(s.get('a'), { total: 15.2, left: 5.2, paid: 10, forgiven: 0, paidOn: '2026-12-02', settled: false })
+  assert.deepEqual(s.get('b'), { total: 1.65, left: 1.65, paid: 0, forgiven: 0, paidOn: null, settled: false })
+  assert.equal(s.has('c'), false)
+})
+
+test('entryStates: pagamento total deixa tudo liquidado', () => {
+  const entries = [
+    { id: 'a', kind: 'paid_for_them', amount: 6.2, occurred_on: '2026-11-29', created_at: '1' },
+    { id: 'b', kind: 'paid_for_them', amount: 0.7, occurred_on: '2026-12-01', created_at: '2' },
+    { id: 'c', kind: 'repaid_to_me', amount: 6.9, occurred_on: '2026-12-01', created_at: '3' },
+  ]
+  const s = entryStates(entries)
+  assert.equal(s.get('a').settled, true)
+  assert.equal(s.get('b').settled, true)
+  assert.equal(s.get('b').left, 0)
+})
+
+test('entryStates: ignora movimentos que não contam', () => {
+  const s = entryStates([{ id: 'a', kind: 'paid_for_them', amount: 5, status: 'declined', created_by: 'x', user_id: 'y' }])
+  assert.equal(s.size, 0)
+})
+
+import { paymentCoverage } from './ledgerMath.js'
+
+test('paymentCoverage: o pagamento diz que dívidas cobriu, as mais antigas primeiro', () => {
+  const entries = [
+    { id: 'a', kind: 'paid_for_them', amount: 6.2, note: 'Capa', occurred_on: '2026-11-29', created_at: '1' },
+    { id: 'b', kind: 'paid_for_them', amount: 0.7, note: 'Pia', occurred_on: '2026-12-01', created_at: '2' },
+    { id: 'c', kind: 'repaid_to_me', amount: 6.9, occurred_on: '2026-12-02', created_at: '3' },
+  ]
+  const c = paymentCoverage(entries).get('c')
+  assert.deepEqual(c.map((x) => [x.note, x.amount]), [['Capa', 6.2], ['Pia', 0.7]])
+})
+
+test('paymentCoverage: pagamento sem dívida não cobre nada', () => {
+  assert.equal(paymentCoverage([{ id: 'c', kind: 'repaid_to_me', amount: 3, occurred_on: '2026-12-02', created_at: '1' }]).has('c'), false)
+})
+
+test('entryStates: dívida perdoada fica liquidada mas marcada como perdoada, não paga', () => {
+  const s = entryStates([
+    { id: 'd1', kind: 'paid_for_them', amount: 5, occurred_on: '2026-11-10', created_at: '1' },
+    { id: 'f1', kind: 'repaid_to_me', amount: 5, occurred_on: '2026-12-06', created_at: '2', is_forgiveness: true },
+  ])
+  assert.deepEqual(s.get('d1'), { total: 5, left: 0, paid: 0, forgiven: 5, paidOn: null, settled: true })
+})
+
+test('pagamento com dívida escolhida paga essa primeiro e deixa a mais antiga em aberto', () => {
+  const entries = [
+    { id: 'old', kind: 'paid_for_them', amount: 10, note: 'Antiga', occurred_on: '2026-10-01', created_at: '1' },
+    { id: 'new', kind: 'paid_for_them', amount: 4, note: 'Recente', occurred_on: '2026-11-20', created_at: '2' },
+    { id: 'pay', kind: 'repaid_to_me', amount: 4, occurred_on: '2026-12-01', created_at: '3', target_entry_id: 'new' },
+  ]
+  const s = entryStates(entries)
+  assert.equal(s.get('new').settled, true)
+  assert.deepEqual([s.get('old').left, s.get('old').settled], [10, false])
+  assert.deepEqual(paymentCoverage(entries).get('pay').map((c) => c.note), ['Recente'])
+  assert.equal(balanceOf(entries), 10)
+})
+
+test('pagamento maior que a dívida escolhida: o resto vai para as mais antigas', () => {
+  const entries = [
+    { id: 'old', kind: 'paid_for_them', amount: 10, note: 'Antiga', occurred_on: '2026-10-01', created_at: '1' },
+    { id: 'new', kind: 'paid_for_them', amount: 4, note: 'Recente', occurred_on: '2026-11-20', created_at: '2' },
+    { id: 'pay', kind: 'repaid_to_me', amount: 7, occurred_on: '2026-12-01', created_at: '3', target_entry_id: 'new' },
+  ]
+  const s = entryStates(entries)
+  assert.equal(s.get('new').left, 0)
+  assert.equal(s.get('old').left, 7)
+  assert.deepEqual(paymentCoverage(entries).get('pay').map((c) => [c.note, c.amount]), [['Recente', 4], ['Antiga', 3]])
+})
+
+test('dívida escolhida que já está paga ou não existe: cai no automático', () => {
+  const entries = [
+    { id: 'old', kind: 'paid_for_them', amount: 10, occurred_on: '2026-10-01', created_at: '1' },
+    { id: 'pay', kind: 'repaid_to_me', amount: 3, occurred_on: '2026-12-01', created_at: '2', target_entry_id: 'inexistente' },
+  ]
+  assert.equal(entryStates(entries).get('old').left, 7)
 })

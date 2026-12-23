@@ -3,15 +3,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../context/toastContext'
 import {
   cancelPendingEntry,
+  getMirrorIsLoan,
   getMirrorSettlement,
   requestCancel,
   respondCancel,
   respondEntry,
   retireDeclinedEntry,
 } from '../lib/linkedDb'
-import { canRequestCancel, canRespond, isCancelRequestForMe } from '../lib/linkedLogic'
+import { canRequestCancel, canRespond, isCancelRequestForMe, loanAcceptType } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import ConfirmDialog from './ConfirmDialog'
+import LoanAcceptFields from './LoanAcceptFields'
 import SettlementFields from './SettlementFields'
 import { inputClass, primaryButton, secondaryButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
@@ -22,7 +24,9 @@ const EMPTY_CHOICE = { ready: false, settlement: '', accountId: null, categoryId
 // o ecrã; `onResend` abre a folha pré-preenchida para corrigir um contestado.
 export default function PendingEntryActions({ entry, friend, viewerId, onChanged, onResend }) {
   const toast = useToast()
-  const [mode, setMode] = useState(null) // null | 'contest' | 'accept'
+  const [mode, setMode] = useState(null) // null | 'contest' | 'accept' | 'acceptLoan'
+  // Tipo da transação de um empréstimo aceite ('income' | 'expense'), ver loanAcceptType.
+  const [loanType, setLoanType] = useState(null)
   const [note, setNote] = useState('')
   const [choice, setChoice] = useState(EMPTY_CHOICE)
   const [suggestedSettlement, setSuggestedSettlement] = useState('')
@@ -144,6 +148,39 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
       )
     }
 
+    if (mode === 'acceptLoan' && loanType) {
+      return (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!choice.ready) return
+            run(
+              () =>
+                respondEntry({
+                  id: entry.id,
+                  accept: true,
+                  accountId: choice.accountId,
+                  categoryId: choice.categoryId,
+                }),
+              t('pend.accepted'),
+            )
+          }}
+        >
+          <LoanAcceptFields type={loanType} idPrefix={`accept-${entry.id}`} disabled={busy} onChange={setChoice} />
+          {errorLine}
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy || !choice.ready} className={primaryButton}>
+              {busy ? t('common.saving') : t('pend.accept')}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setMode(null)} className={secondaryButton}>
+              {t('pend.back')}
+            </button>
+          </div>
+        </form>
+      )
+    }
+
     return (
       <div className="space-y-2">
         <p className="text-sm text-label">{t('pend.isRight')}</p>
@@ -168,7 +205,31 @@ export default function PendingEntryActions({ entry, friend, viewerId, onChanged
                 }
                 if (mounted.current) setMode('accept')
               } else {
-                run(() => respondEntry({ id: entry.id, accept: true }), t('pend.accepted'))
+                // Empréstimo de dinheiro: pede a conta antes de aceitar. Do lado "paid_for_them"
+                // só o servidor sabe se o movimento do outro é um empréstimo.
+                let type = loanAcceptType(entry)
+                if (!type && entry.kind === 'paid_for_them') {
+                  setError('')
+                  setLoadingSuggestion(true)
+                  try {
+                    type = loanAcceptType(entry, await getMirrorIsLoan(entry.id))
+                  } catch (err) {
+                    // Sem saber se é um empréstimo não se aceita (faltaria a conta).
+                    if (mounted.current) setError(errorText(err))
+                    return
+                  } finally {
+                    if (mounted.current) setLoadingSuggestion(false)
+                  }
+                }
+                if (!mounted.current) return
+                if (type) {
+                  setChoice(EMPTY_CHOICE)
+                  setError('')
+                  setLoanType(type)
+                  setMode('acceptLoan')
+                } else {
+                  run(() => respondEntry({ id: entry.id, accept: true }), t('pend.accepted'))
+                }
               }
             }}
             className={primaryButton}

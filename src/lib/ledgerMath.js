@@ -1,4 +1,6 @@
 import { t } from '../i18n/index.js'
+import { forgivenessByDebtDate } from './forgiveness.js'
+import { replayLedger } from './ledgerReplay.js'
 // Valores em cêntimos para evitar erros de vírgula flutuante (0.1 + 0.2 = 0.3).
 // Saldo positivo = o amigo deve-me; negativo = eu devo-lhe.
 const cents = (value) => Math.round(Number(value) * 100)
@@ -39,6 +41,12 @@ export function entryCounts(entry) {
   if (status === 'cancel_requested') return entry.cancel_requested_by !== entry.user_id
   if (status === 'pending' || status === 'declined') return entry.created_by === entry.user_id
   return false
+}
+
+// Movimentos que já não interessam na lista: cancelados, anulados e arquivados. Não contam
+// para o saldo (`entryCounts` dá false) e ficam atrás do botão "Arquivados" na ficha do amigo.
+export function isArchivedEntry(entry) {
+  return entry.status === 'cancelled' || entry.status === 'archived'
 }
 
 export function balanceOf(entries) {
@@ -111,31 +119,61 @@ export function forgivenessEntry(kind, balanceBefore, amount) {
 // antiga para a mais recente. Serve para a folha "Devolveu" mostrar o que um
 // pagamento cobre ("Pia do cão 6,20 €…") em vez de só um número.
 export function openItems(entries) {
-  const counting = entries
-    .filter(entryCounts)
-    .slice()
-    .sort((a, b) =>
-      a.occurred_on !== b.occurred_on
-        ? (a.occurred_on < b.occurred_on ? -1 : 1)
-        : (a.created_at ?? '') < (b.created_at ?? '') ? -1 : (a.created_at ?? '') > (b.created_at ?? '') ? 1 : 0,
-    )
-  const queues = { 1: [], [-1]: [] }
-  for (const e of counting) {
-    const s = signedCents(e.kind, e.amount)
-    if (s === 0) continue
-    const sign = s > 0 ? 1 : -1
-    let rest = Math.abs(s)
-    const other = queues[-sign]
-    while (rest > 0 && other.length > 0) {
-      const used = Math.min(rest, other[0].left)
-      other[0].left -= used
-      rest -= used
-      if (other[0].left === 0) other.shift()
-    }
-    if (rest > 0) queues[sign].push({ entry: e, left: rest })
-  }
+  const queues = replayLedger(entries.filter(entryCounts))
   const out = (q) => q.map((i) => ({ entry: i.entry, left: i.left / 100 }))
   return { owesMe: out(queues[1]), iOwe: out(queues[-1]) }
+}
+
+// Estado de pagamento de cada dívida (movimento "paguei por ele" ou "ele pagou
+// por mim"), pela mesma regra de `openItems`: as devoluções pagam primeiro as
+// mais antigas. Devolve Map(id do movimento -> { total, left, paid, settled })
+// em euros. `settled` = já não falta nada. Só para mostrar "Ana deve 6,20 €" ou
+// "pago" ao lado do registo; não mexe em nenhum saldo.
+export function entryStates(entries) {
+  const { owesMe, iOwe } = openItems(entries)
+  const leftById = new Map([...owesMe, ...iOwe].map((i) => [i.entry.id, cents(i.left)]))
+  // Parte de cada dívida que foi perdoada (e não paga): "Perdoada" em vez de "Pago".
+  const forgivenById = new Map()
+  for (const f of forgivenessByDebtDate(entries.filter(entryCounts))) {
+    if (f.debtId) forgivenById.set(f.debtId, (forgivenById.get(f.debtId) ?? 0) + cents(f.amount))
+  }
+  // Dia em que cada dívida foi paga (o último pagamento que a cobriu; perdão não conta).
+  const paidOnById = new Map()
+  replayLedger(entries.filter(entryCounts), {
+    onConsume: (e, item) => {
+      if (e.is_forgiveness) return
+      const prev = paidOnById.get(item.entry.id)
+      if (!prev || e.occurred_on > prev) paidOnById.set(item.entry.id, e.occurred_on)
+    },
+  })
+  const out = new Map()
+  for (const e of entries.filter(entryCounts)) {
+    if (e.kind !== 'paid_for_them' && e.kind !== 'paid_for_me') continue
+    const total = cents(e.amount)
+    const left = Math.min(total, leftById.get(e.id) ?? 0)
+    const forgiven = Math.min(total - left, forgivenById.get(e.id) ?? 0)
+    out.set(e.id, { total: total / 100, left: left / 100, paid: (total - left - forgiven) / 100, forgiven: forgiven / 100, paidOn: paidOnById.get(e.id) ?? null, settled: left === 0 })
+  }
+  return out
+}
+
+// Que dívidas cobriu cada pagamento (devolução), pela mesma regra de `openItems`
+// (os mais antigos primeiro). Devolve Map(id do pagamento -> [{ note, amount,
+// occurredOn }]) em euros, uma linha por dívida coberta (total ou em parte).
+// Serve para a linha do Registo dizer "Paga: Gelado da Ana".
+export function paymentCoverage(entries) {
+  const out = new Map()
+  replayLedger(entries.filter(entryCounts), {
+    onConsume: (e, item, used) => {
+      const debt = item.entry
+      if ((e.kind === 'repaid_to_me' || e.kind === 'repaid_to_them') && (debt.kind === 'paid_for_them' || debt.kind === 'paid_for_me')) {
+        const list = out.get(e.id) ?? []
+        list.push({ note: debt.note ?? null, amount: used / 100, occurredOn: debt.occurred_on })
+        out.set(e.id, list)
+      }
+    },
+  })
+  return out
 }
 
 // Que movimentos um pagamento de `amount` cobre (dos mais antigos), e quanto

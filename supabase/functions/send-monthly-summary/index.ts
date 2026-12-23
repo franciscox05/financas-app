@@ -45,7 +45,6 @@ Deno.serve(async (req) => {
 
   const thisMonthStart = monthStartIso(now, 0)
   const lastMonthStart = monthStartIso(now, 1)
-  const twoMonthsAgoStart = monthStartIso(now, 2)
   const lastMonthLabel = new Date(`${lastMonthStart}T00:00:00Z`).toLocaleDateString('pt-PT', {
     month: 'long',
     timeZone: 'UTC',
@@ -77,38 +76,17 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: lastError.message }), { status: 500 })
   }
 
-  const { data: priorMonthTxs, error: priorError } = await supabase
-    .from('transactions')
-    .select('user_id, type, amount')
-    .gte('occurred_on', twoMonthsAgoStart)
-    .lt('occurred_on', lastMonthStart)
-  if (priorError) {
-    return new Response(JSON.stringify({ error: priorError.message }), { status: 500 })
-  }
-
   const lastMonthByUser = sumByUser(lastMonthTxs ?? [])
-  const priorMonthByUser = sumByUser(priorMonthTxs ?? [])
 
   function buildMessage(userId: string) {
     const last = lastMonthByUser.get(userId)
     if (!last || (last.income === 0 && last.expense === 0)) {
       return `Não registaste nada em ${lastMonthLabel}. Que tal começar o mês com o primeiro registo?`
     }
-    const saldo = last.income - last.expense
-    let comparison = ''
-    const prior = priorMonthByUser.get(userId)
-    if (prior && prior.expense >= 1) {
-      const diffPct = Math.round(((last.expense - prior.expense) / prior.expense) * 100)
-      if (diffPct !== 0) {
-        comparison = ` Gastaste ${Math.abs(diffPct)}% ${diffPct > 0 ? 'mais' : 'menos'} que no mês anterior.`
-      } else {
-        comparison = ' Gastaste o mesmo que no mês anterior.'
-      }
-    }
-    return (
-      `Resumo de ${lastMonthLabel}: ${last.income.toFixed(2)} € de ganhos, ` +
-      `${last.expense.toFixed(2)} € de gastos, saldo ${saldo.toFixed(2)} €.${comparison}`
-    )
+    // Sem números de propósito: o Balanço da app tem regras (empréstimos e devoluções à
+    // parte, partes de amigos, dívidas perdoadas, o que pagaste por amigos) que esta função
+    // não replica, e um total diferente do Balanço confundia. O resumo certo está lá.
+    return `O resumo de ${lastMonthLabel} já está pronto. Abre o Balanço para ver como correu o mês.`
   }
 
   const toNotify = (subscriptions ?? []).map((sub) => ({ ...sub, body: buildMessage(sub.user_id) }))

@@ -16,13 +16,16 @@ import ReminderButtons from '../components/ReminderButtons'
 import RepaymentSheet from '../components/RepaymentSheet'
 import ShareSummaryButtons from '../components/ShareSummaryButtons'
 import { useToast } from '../context/toastContext'
-import { getCurrentUserId } from '../lib/db'
-import { deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
+import { getCurrentUserId, listCategories } from '../lib/db'
+import { countGroupParts, createRepayment, setEntryCategory, setEntryForgiveness, deleteEntry, deleteFriend, listEntries, listFriendsWithBalance, updateFriend } from '../lib/friendsDb'
+import { today } from '../lib/dates'
+import { eur } from '../lib/format'
 import { formatPhoneDisplay } from '../lib/contactMessage'
 import { hasOpenBalance } from '../lib/friendsLogic'
-import { balanceOf, describeBalance, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
-import { hasPendingOpening, privateConfirmedEntries } from '../lib/linkedLogic'
-import { onPendingChanged } from '../lib/pendingEvents'
+import { balanceOf, describeBalance, entryStates, isArchivedEntry, lifetimeTotals, suggestedRepayment } from '../lib/ledgerMath'
+import { hasPendingOpening, privateConfirmedEntries, resendKind } from '../lib/linkedLogic'
+import { notifyPendingChanged, onPendingChanged } from '../lib/pendingEvents'
+import { createSharedEntry, getMirrorIsLoan } from '../lib/linkedDb'
 import Modal from '../components/Modal'
 import IconButton from '../components/ui/IconButton'
 import {
@@ -53,6 +56,7 @@ export default function FriendLedger() {
   const [viewerId, setViewerId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
 
   const [panel, setPanel] = useState(null) // 'expense' | 'repayment' | null
   const [prefill, setPrefill] = useState(null) // valores de um movimento contestado a reenviar
@@ -62,6 +66,10 @@ export default function FriendLedger() {
   const [nameError, setNameError] = useState('')
   const [savingName, setSavingName] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [confirmForgive, setConfirmForgive] = useState(false)
+  const [spendCategories, setSpendCategories] = useState([])
+  const [deleteGroupParts, setDeleteGroupParts] = useState(0)
+  const deleteAskRef = useRef(null)
   const [confirmFriendDelete, setConfirmFriendDelete] = useState(false)
   const [showLifetime, setShowLifetime] = useState(true)
 
@@ -120,10 +128,14 @@ export default function FriendLedger() {
   }
 
   // "Corrigir e reenviar": abre a folha certa com os valores do movimento contestado.
-  function handleResend(entry) {
+  async function handleResend(entry) {
+    // "Emprestei-lhe" e "Paguei uma compra dele" gravam a mesma linha deste lado; só a do amigo
+    // diz se era um empréstimo. Sem resposta, abre como estava (o tipo continua editável).
+    let mirrorIsLoan = false
+    if (entry.kind === 'paid_for_them') mirrorIsLoan = await getMirrorIsLoan(entry.id).catch(() => false)
     setPrefill({
       id: entry.id,
-      kind: entry.kind,
+      kind: resendKind(entry, mirrorIsLoan),
       amount: entry.amount,
       note: entry.note ?? '',
       occurredOn: entry.occurred_on,
@@ -151,11 +163,74 @@ export default function FriendLedger() {
     }
   }
 
-  async function handleDeleteEntry() {
+  // Categorias de gasto para os "ele pagou por mim" (o consumo é teu).
+  useEffect(() => {
+    listCategories()
+      .then((cats) => setSpendCategories(cats.filter((c) => c.type === 'expense' && !c.is_lending)))
+      .catch(() => {})
+  }, [])
+
+  async function handleSetCategory(entry, categoryId) {
+    try {
+      await setEntryCategory(entry.id, categoryId)
+      setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, category_id: categoryId } : e)))
+    } catch (err) {
+      toast.error(t('owed.saveFailed', { msg: errorText(err) }))
+    }
+  }
+
+  // Perdoar tudo o que falta: zera a ficha sem mexer em contas. Perdoar o que
+  // te devem conta como gasto teu na data da dívida; ser perdoado não conta nada.
+  async function handleForgive() {
+    const suggestion = suggestedRepayment(balanceOf(entries))
+    setConfirmForgive(false)
+    if (!suggestion) return
+    try {
+      const forgiveFields = {
+        friendId: friend.id,
+        kind: suggestion.kind,
+        amount: suggestion.amount,
+        note: t(balance > 0 ? 'forgive.button' : 'forgive.buttonOwed'),
+        occurredOn: today(),
+        settlement: 'offset',
+        accountId: null,
+        categoryId: null,
+      }
+      if (friend.status === 'connected') {
+        // Amigo ligado: o movimento é partilhado e a outra pessoa tem de o confirmar.
+        const id = await createSharedEntry(forgiveFields)
+        if (id) await setEntryForgiveness(id)
+        notifyPendingChanged()
+      } else {
+        await createRepayment({ ...forgiveFields, isForgiveness: true })
+      }
+      toast.success(t('forgive.done'))
+      await afterChange()
+    } catch (err) {
+      toast.error(t('forgive.failed', { msg: errorText(err) }))
+    }
+  }
+
+  // Ao pedir para apagar uma dívida ligada a um registo dividido, vê quantas
+  // partes ele tem para avisar que o registo fica com menos uma.
+  function askDeleteEntry(entry) {
+    setDeleteGroupParts(0)
+    deleteAskRef.current = entry?.id
+    setDeleteTarget(entry)
+    if (entry?.transaction_id) {
+      countGroupParts(entry.transaction_id, entry.amount).then((n) => {
+        // Ignora respostas de um pedido de apagar anterior.
+        if (deleteAskRef.current === entry.id) setDeleteGroupParts(n)
+      })
+    }
+  }
+
+  async function handleDeleteEntry({ keepAsOwn = false } = {}) {
     const entry = deleteTarget
     setDeleteTarget(null)
     try {
-      await deleteEntry(entry)
+      const keepCategory = spendCategories.find((c) => c.name === 'Outros Gastos') ?? spendCategories[0]
+      await deleteEntry(entry, keepAsOwn && keepCategory ? { keepAsCategoryId: keepCategory.id } : {})
       await load()
       toast.success(t('fl.entryDeleted'))
     } catch (err) {
@@ -189,15 +264,21 @@ export default function FriendLedger() {
   }
 
   const balance = balanceOf(entries)
+  const states = entryStates(entries)
   const { state, amount } = describeBalance(balance)
   const repayment = suggestedRepayment(balance)
   const canDeleteFriend = friend.status === 'local' && !hasOpenBalance(balance)
   const connected = friend.status === 'connected'
+  // Cancelados, anulados e arquivados saem da lista principal e ficam atrás de "Arquivados".
+  const activeEntries = entries.filter((e) => !isArchivedEntry(e))
+  const archivedEntries = entries.filter(isArchivedEntry)
   const lifetime = lifetimeTotals(entries)
   const privateOnly = privateConfirmedEntries(entries)
   const privateBalance = balanceOf(privateOnly)
   const showOpeningOffer = connected && privateBalance !== 0 && !hasPendingOpening(entries)
-  const deleteHasBank = deleteTarget?.settlement === 'bank' && Boolean(deleteTarget?.transaction_id)
+  // Também os empréstimos (emprestei-lhe / emprestou-me) criam uma transação na conta.
+  const deleteHasBank =
+    Boolean(deleteTarget?.transaction_id) && (deleteTarget?.settlement === 'bank' || deleteTarget?.kind === 'paid_for_them' || deleteTarget?.is_loan)
 
   function startEditing(phone) {
     setNameDraft(friend.name)
@@ -347,6 +428,12 @@ export default function FriendLedger() {
         </div>
       </section>
 
+      {repayment && (
+        <button type="button" onClick={() => setConfirmForgive(true)} className={`${textButton} w-full`}>
+          {t(balance > 0 ? 'forgive.button' : 'forgive.buttonOwed')}
+        </button>
+      )}
+
       {balance > 0 && <ReminderButtons friend={friend} balance={balance} entries={entries} />}
 
       {(lifetime.lent > 0 || lifetime.borrowed > 0) && (
@@ -428,20 +515,23 @@ export default function FriendLedger() {
       <section className="space-y-3">
         <h2 className="px-4 text-[0.8125rem] font-semibold tracking-wide text-label-2 uppercase">{t('fl.entries')}</h2>
         {entries.length > 0 && <ShareSummaryButtons friend={friend} balance={balance} entries={entries} />}
-        {entries.length === 0 ? (
+        {activeEntries.length === 0 ? (
           <EmptyState
             title={t('fl.noEntries')}
             description={t('fl.noEntriesBody')}
           />
         ) : (
           <ul className="grouped overflow-hidden rounded-group bg-surface">
-            {entries.map((entry) => (
+            {activeEntries.map((entry) => (
               <LedgerEntryRow
                 key={entry.id}
                 entry={entry}
                 friend={friend}
                 viewerId={viewerId}
-                onDelete={setDeleteTarget}
+                state={states.get(entry.id)}
+                categories={spendCategories}
+                onSetCategory={handleSetCategory}
+                onDelete={askDeleteEntry}
                 onChanged={() => load({ silent: true })}
                 onResend={handleResend}
               />
@@ -449,6 +539,32 @@ export default function FriendLedger() {
           </ul>
         )}
       </section>
+
+      {archivedEntries.length > 0 && (
+        <CollapsibleSection
+          title={t('fl.archived', { n: archivedEntries.length })}
+          description={t('fl.archivedHint')}
+          open={showArchived}
+          onToggle={() => setShowArchived((v) => !v)}
+        >
+          <ul className="grouped -mx-4 overflow-hidden">
+            {archivedEntries.map((entry) => (
+              <LedgerEntryRow
+                  key={entry.id}
+                  entry={entry}
+                  friend={friend}
+                  viewerId={viewerId}
+                  state={states.get(entry.id)}
+                  categories={spendCategories}
+                  onSetCategory={handleSetCategory}
+                  onDelete={askDeleteEntry}
+                  onChanged={() => load({ silent: true })}
+                  onResend={handleResend}
+                />
+            ))}
+          </ul>
+        </CollapsibleSection>
+      )}
 
       <section>
         {canDeleteFriend ? (
@@ -470,18 +586,30 @@ export default function FriendLedger() {
         open={deleteTarget !== null}
         title={t('mv.deleteQ')}
         message={
-          deleteHasBank
-            ? t('fl.deleteEntryWithTx')
-            : t('mv.deleteMsg')
+          deleteGroupParts > 1
+            ? t('fl.deleteEntryInGroup', { n: deleteGroupParts })
+            : deleteHasBank
+              ? t('fl.deleteEntryWithTx')
+              : t('mv.deleteMsg')
         }
         confirmLabel={t('mv.delete')}
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleDeleteEntry}
+        onConfirm={() => handleDeleteEntry()}
+        secondaryLabel={deleteGroupParts > 1 && spendCategories.length > 0 ? t('fl.keepAsOwn') : undefined}
+        onSecondary={() => handleDeleteEntry({ keepAsOwn: true })}
+      />
+      <ConfirmDialog
+        open={confirmForgive}
+        title={t(balance > 0 ? 'forgive.confirmTitle' : 'forgive.confirmTitleOwed', { value: eur(Math.abs(balance)) })}
+        message={t(balance > 0 ? 'forgive.confirmLose' : 'forgive.confirmGain', { name: friend.name, value: eur(Math.abs(balance)) })}
+        confirmLabel={t('forgive.confirmOk')}
+        onCancel={() => setConfirmForgive(false)}
+        onConfirm={handleForgive}
       />
       <ConfirmDialog
         open={confirmFriendDelete}
         title={t('fl.deleteFriendQ', { name: friend.name })}
-        message={t('fl.deleteFriendMsg')}
+        message={entries.some((e) => e.is_forgiveness || e.kind === 'paid_for_me') ? t('fl.deleteFriendForgivenMsg') : t('fl.deleteFriendMsg')}
         confirmLabel={t('fl.deleteFriend')}
         onCancel={() => setConfirmFriendDelete(false)}
         onConfirm={handleDeleteFriend}

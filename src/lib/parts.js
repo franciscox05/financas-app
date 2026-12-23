@@ -87,6 +87,7 @@ export function validateParts(totalCents, parts, { type, allowSingle = false, re
     if (requireNote && !p.note.trim()) return 'parts.err.note'
     if (p.friendId) {
       if (type !== 'expense') return 'parts.err.personIncome'
+      if (p.id && p.lockedCents > 0) return 'parts.err.lockedSwitch'
     } else if (!p.categoryId) {
       return 'parts.err.category'
     }
@@ -102,7 +103,11 @@ export function validateParts(totalCents, parts, { type, allowSingle = false, re
 // (pessoa) não se tocam.
 export function planPartsSave(parts, existing, { lendingCategoryId }) {
   const byId = new Map(existing.map((tx) => [tx.id, tx]))
-  const keep = new Set(parts.filter((p) => p.id).map((p) => p.id))
+  // Uma parte que já existia e passou a "de uma pessoa" não pode só mudar de
+  // categoria (ficava em Empréstimos sem ninguém na ficha): troca-se pela parte
+  // nova da pessoa, que cria o movimento.
+  const switched = (p) => Boolean(p.id && p.friendId && !p.locked)
+  const keep = new Set(parts.filter((p) => p.id && !switched(p)).map((p) => p.id))
   const updates = []
   const inserts = []
   for (const p of parts) {
@@ -110,7 +115,7 @@ export function planPartsSave(parts, existing, { lendingCategoryId }) {
     const amount = fromCents(partCents(p))
     const categoryId = p.friendId ? lendingCategoryId : p.categoryId
     const note = p.note.trim() || null
-    if (p.id) {
+    if (p.id && !switched(p)) {
       const tx = byId.get(p.id)
       if (!tx || toCents(tx.amount) !== toCents(amount) || tx.category_id !== categoryId || (tx.note ?? null) !== note) {
         updates.push({ id: p.id, amount, category_id: categoryId, note })

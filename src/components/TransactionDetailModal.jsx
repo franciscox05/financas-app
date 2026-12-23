@@ -10,6 +10,7 @@ import { currencySymbol, eur } from '../lib/format'
 import ConfirmDialog from './ConfirmDialog'
 import OptionalTimeField from './OptionalTimeField'
 import LedgerEntryRow from './LedgerEntryRow'
+import DebtChips from './DebtChips'
 import PartsPanel from './PartsPanel'
 import { groupSummary } from '../lib/parts'
 import Modal from './Modal'
@@ -51,6 +52,7 @@ export default function TransactionDetailModal({
   categories,
   accounts,
   linkedEntry,
+  debts,
   group,
   canSplit,
   startSplitting = false,
@@ -72,6 +74,7 @@ export default function TransactionDetailModal({
           categories={categories}
           accounts={accounts}
           linkedEntry={linkedEntry}
+          debts={debts}
           group={group}
           canSplit={canSplit}
           startSplitting={startSplitting}
@@ -98,6 +101,7 @@ function TransactionBody({
   categories,
   accounts,
   linkedEntry,
+  debts,
   group,
   canSplit,
   startSplitting,
@@ -112,6 +116,8 @@ function TransactionBody({
   const [splitting, setSplitting] = useState(Boolean(startSplitting))
   const [amount, setAmount] = useState(tx.amount)
   const [categoryId, setCategoryId] = useState(tx.category_id)
+  // Reembolso de uma compra: a categoria de gasto que desce (vazio = deixa de ser reembolso).
+  const [refundCategoryId, setRefundCategoryId] = useState(tx.refund_category_id ?? '')
   const [accountId, setAccountId] = useState(tx.account_id)
   const [note, setNote] = useState(tx.note ?? '')
   const [occurredOn, setOccurredOn] = useState(tx.occurred_on)
@@ -120,7 +126,15 @@ function TransactionBody({
   const [error, setError] = useState('')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
-  const categoriesForType = categories.filter((c) => c.type === tx.type)
+  // Categorias de empréstimo só aparecem se o registo já estiver numa: um empréstimo
+  // cria-se ligando uma pessoa (partes ou ficha), não escolhendo a categoria.
+  const categoriesForType = categories.filter((c) => c.type === tx.type && (!c.is_lending || c.id === tx.category_id))
+  // Uma devolução de um amigo fica sempre em empréstimos/devoluções (a base de dados também o
+  // exige): noutra categoria contava como ganho/gasto e a ficha deixava de bater com o Balanço.
+  const categoryLocked = Boolean(
+    linkedEntry &&
+      (linkedEntry.kind === 'repaid_to_me' || linkedEntry.kind === 'repaid_to_them' || (linkedEntry.kind === 'paid_for_me' && linkedEntry.is_loan)),
+  )
   const blocked = linkedEntry && blocksTransactionEdit(linkedEntry)
 
   async function handleSave(e) {
@@ -148,6 +162,7 @@ function TransactionBody({
         occurred_on: occurredOn,
         note: note.trim() || null,
       }
+      if (tx.refund_category_id) patch.refund_category_id = refundCategoryId || null
       // Só mexe na hora se mudou (e a coluna só existe depois da migração).
       const before = tx.occurred_time ? tx.occurred_time.slice(0, 5) : ''
       if (occurredTime !== before) patch.occurred_time = occurredTime || null
@@ -278,6 +293,8 @@ function TransactionBody({
         </div>
       )}
 
+      <DebtChips debts={debts} />
+
       {linkedEntry && (
         <p className="rounded-control bg-warning/10 p-2 text-xs text-warning">
           {t('tx.linkedPre')}{' '}
@@ -303,18 +320,42 @@ function TransactionBody({
         />
       </div>
 
+      {tx.refund_category_id && (
+        <div>
+          <label htmlFor="modal-refund" className="mb-1 block text-xs font-medium text-label-2">
+            {t('qe.refundOf')}
+          </label>
+          <select id="modal-refund" value={refundCategoryId} onChange={(e) => setRefundCategoryId(e.target.value)} className={inputClass}>
+            <option value="">{t('tx.notRefund')}</option>
+            {categories
+              .filter((c) => c.type === 'expense' && !c.is_lending)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+          <p className="mt-1 text-xs text-label-2">
+            {t('tx.refundOf', { name: categories.find((c) => c.id === refundCategoryId)?.name ?? '' })}
+          </p>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label htmlFor="modal-category" className="mb-1 block text-xs font-medium text-label-2">
             {t('common.category')}
           </label>
-          <select id="modal-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
+          <select id="modal-category" value={categoryId} disabled={categoryLocked} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
             {categoriesForType.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
+          {categoryLocked && (
+            <p className="mt-1 text-xs text-label-2">{t('tx.categoryLocked', { name: linkedEntry.friendName })}</p>
+          )}
         </div>
         <div>
           <label htmlFor="modal-account" className="mb-1 block text-xs font-medium text-label-2">

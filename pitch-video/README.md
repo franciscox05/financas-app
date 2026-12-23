@@ -27,7 +27,18 @@ npm run render             # out/stingy-16x9.mp4 (+ -discord)
 
 # Folha de fotogramas para rever o desenho sem renderizar tudo:
 node stills.mjs PitchVertical out/folha.png 0 5 12 20 25 36
+
+# Depois de mexer na câmara (CAMERA/ORBIT) ou nos toques: todos ficam à vista?
+npm run check:camera
+
+# Neste PC (pouca RAM): render em blocos de 240 fotogramas, som à parte, e master.
+node render-chunks.mjs PitchVertical stingy-tiktok-9x16 1080:1920
+node render-chunks.mjs Pitch stingy-16x9 1920:1080
+node render-chunks.mjs DemoVertical stingy-demo-9x16 1080:1920
+node render-chunks.mjs Demo stingy-demo-16x9 1920:1080
 ```
+
+O seed põe o sushi "ontem" e o café "hoje" (relativos à data em que corre); o resto está em dezembro de 2026. Capturar noutro mês obriga a mexer nessas datas.
 
 O render é feito ao dobro da resolução e o `master.mjs` reduz para 1080p (lanczos), normaliza o som para cerca de -14 LUFS e grava H.264 High, yuv420p, BT.709. Precisa de **ffmpeg** no PATH.
 
@@ -35,10 +46,11 @@ Som: efeitos e faixa (120 BPM, drop aos 4 s) sintetizados por `sfx-gen.mjs`, sem
 
 ## Onde mexer
 
-- `src/timeline.ts`: cenas, textos, troca de ecrãs, toques, contornos, câmara, ângulos 3D, efeitos sonoros.
+- `src/timeline.ts`: cenas, textos, troca de ecrãs, toques, contornos, câmara, ângulos 3D, efeitos sonoros. Cada chave da câmara escolhe a curva com que chega (`ease`): cada cena tem um movimento seu, para não repetir sempre o mesmo aproximar e afastar.
+- `src/Tap.tsx`: o toque (contorno fino com a forma do botão, sem o tapar), usado no pitch e no demo.
 - `src/marks.json`: posições dos botões, gerado pela captura (os toques e contornos leem daqui).
 - `src/Pitch.tsx` (arranque, legendas, fecho), `src/Phone.tsx` (telemóvel), `src/Mascot.tsx`.
-- O seed usa datas pensadas para 04/12/2026. Noutra data, ajustar o seed (o João e o Miguel têm de estar em atraso e o sushi ser de "ontem").
+- O seed usa datas de dezembro de 2026 (o João e o Miguel têm de estar em atraso).
 
 ## Publicar no TikTok / Reels
 

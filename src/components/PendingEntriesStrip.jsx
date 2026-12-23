@@ -24,7 +24,7 @@ export default function PendingEntriesStrip({ entries, friends }) {
       <ul className="divide-y divide-separator rounded-control border border-separator px-4">
         {entries.map((entry) => {
           const name = names.get(entry.friend_id) ?? t('strip.friend')
-          const title = entry.note || (KIND_TITLES[entry.kind] ? t(KIND_TITLES[entry.kind]) : t('kind.expense'))
+          const title = entry.note || (entry.is_loan ? t('sheet.borrowed') : KIND_TITLES[entry.kind] ? t(KIND_TITLES[entry.kind]) : t('kind.expense'))
           const cents = Math.abs(signedCents(entry.kind, entry.amount))
           const action = entry.status === 'cancel_requested' ? t('strip.wantsCancel') : t('strip.toConfirm')
           return (
