@@ -10,11 +10,14 @@
 // Quando pede: sempre que a app é aberta de novo (carregamento novo da página
 // ou depois de fechar o separador/a app) e ao voltar depois de RELOCK_AFTER_MS
 // fora dela. Voltar logo de outra app não pede. A marca de "desbloqueado" vive
-// em sessionStorage, que o browser apaga ao fechar o separador.
+// em sessionStorage, que o browser apaga ao fechar o separador. A hora a que se
+// saiu fica ao lado dela, e não em memória: o telemóvel pode deitar a página
+// fora enquanto se está noutra app e carregá-la de novo ao voltar.
 export const RELOCK_AFTER_MS = 5 * 60 * 1000
 
 const ENABLED_KEY = (userId) => `stingy.appLock.${userId}`
 const UNLOCKED_KEY = 'stingy.appLock.unlocked'
+const HIDDEN_KEY = 'stingy.appLock.hiddenAt'
 
 function safeGet(storage, key) {
   try {
@@ -71,8 +74,18 @@ export function markUnlocked(userId) {
   safeSet(sessionStorage, UNLOCKED_KEY, userId)
 }
 
-export function lockApp() {
+export function noteAppHidden() {
+  safeSet(sessionStorage, HIDDEN_KEY, String(Date.now()))
+}
+
+// Ao abrir a página e ao voltar a ela: bloqueia se passou tempo a mais. true = acabou de bloquear.
+export function relockIfAway() {
+  const hiddenAt = Number(safeGet(sessionStorage, HIDDEN_KEY))
+  safeSet(sessionStorage, HIDDEN_KEY, null)
+  const away = Date.now() - hiddenAt
+  if (!hiddenAt || (away >= 0 && away <= RELOCK_AFTER_MS)) return false
   safeSet(sessionStorage, UNLOCKED_KEY, null)
+  return true
 }
 
 // Liga o bloqueio: cria uma credencial no autenticador do aparelho (pede o

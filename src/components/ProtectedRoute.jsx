@@ -5,7 +5,7 @@ import { languageInfo, setLanguage } from '../i18n'
 import { setFormat } from '../lib/format'
 import { applySettings, normalizeSettings } from '../lib/appSettings'
 import { getOnboardingState } from '../lib/profileDb'
-import { RELOCK_AFTER_MS, isAppLockEnabled, isUnlockedThisSession, lockApp } from '../lib/appLock'
+import { isAppLockEnabled, isUnlockedThisSession, noteAppHidden, relockIfAway } from '../lib/appLock'
 import { readSaved, writeSaved } from '../lib/savedState'
 import AppLockScreen from './AppLockScreen'
 import { MascotSplash } from './MascotTile'
@@ -40,7 +40,10 @@ export default function ProtectedRoute() {
   const [version, setVersion] = useState(0)
   // Bloqueio com Face ID (lib/appLock.js): se está bloqueada lê-se do aparelho; isto só distingue
   // "acabou de abrir" de "voltou passado muito tempo".
-  const [lockStage, setLockStage] = useState('opening') // 'opening' | 'open' | 'returned'
+  const [lockStage, setLockStage] = useState(() => {
+    relockIfAway()
+    return 'opening' // depois 'open' ou 'returned'
+  })
 
   useEffect(() => {
     if (!userId) return undefined
@@ -63,14 +66,9 @@ export default function ProtectedRoute() {
   }, [userId])
 
   useEffect(() => {
-    let hiddenAt = null
     function onVisibilityChange() {
-      if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now()
-      } else if (hiddenAt && Date.now() - hiddenAt > RELOCK_AFTER_MS && isAppLockEnabled(userId)) {
-        lockApp()
-        setLockStage('returned')
-      }
+      if (document.visibilityState === 'hidden') noteAppHidden()
+      else if (relockIfAway() && isAppLockEnabled(userId)) setLockStage('returned')
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)

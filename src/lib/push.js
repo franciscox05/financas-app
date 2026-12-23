@@ -71,9 +71,11 @@ export async function subscribeToPush() {
 export async function unsubscribeFromPush() {
   const subscription = await getExistingSubscription()
   if (!subscription) return
-  await deletePushSubscription(subscription.endpoint)
-  await withTimeout(subscription.unsubscribe(), 10000, t('push.timeout')).catch(() => {
-    // Já saiu do servidor: mesmo que o aparelho não responda, não chegam mais
-    // notificações (e a subscrição antiga é limpa ao primeiro envio falhado).
-  })
+  // Basta uma das duas. Fora do servidor, ninguém envia para aqui. Desligada no
+  // aparelho, o primeiro envio falha e o servidor limpa-a.
+  const [server, device] = await Promise.allSettled([
+    deletePushSubscription(subscription.endpoint),
+    withTimeout(subscription.unsubscribe(), 10000, t('push.timeout')),
+  ])
+  if (server.status === 'rejected' && !device.value) throw server.reason
 }

@@ -69,7 +69,7 @@ function Sheet({ onClose, labelledBy, label, closeButton, children }) {
       if (e.target.type !== 'search' && !e.target.closest('[data-autosave]')) editedRef.current.add(e.target)
     }
     function onKeyDown(e) {
-      if (openSheets[openSheets.length - 1] !== token) return
+      if (openSheets[openSheets.length - 1] !== token || sheet.closest('[inert]')) return
       if (e.key === 'Escape') {
         e.preventDefault()
         escapeRef.current()

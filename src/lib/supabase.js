@@ -21,6 +21,15 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   global: { fetch: sharedFetch },
 })
 
+// Sem rede, o `signOut` devolve erro e deixa a sessão no aparelho: isto tira-a de lá na mesma.
+export function dropStoredSession() {
+  try {
+    localStorage.removeItem(storageKey)
+  } catch {
+    // sem armazenamento não há sessão guardada
+  }
+}
+
 // A sessão que ficou neste aparelho, sem esperar por nada: `getSession()` renova primeiro o token
 // expirado, o que sem rede demora até 30 segundos. Só serve para abrir a app já com a última leitura;
 // quem dá acesso aos dados continua a ser o servidor, com um token válido.

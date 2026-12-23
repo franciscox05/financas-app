@@ -3,7 +3,7 @@ import { clearAccountsAndCategoriesCache } from '../lib/db'
 import { clearEntryDraft } from '../lib/entryDraft'
 import { unsubscribeFromPush } from '../lib/push'
 import { clearSaved, setSavedOwner } from '../lib/savedState'
-import { storedSession, supabase } from '../lib/supabase'
+import { dropStoredSession, storedSession, supabase } from '../lib/supabase'
 
 const AuthContext = createContext(null)
 
@@ -59,7 +59,11 @@ export function AuthProvider({ children }) {
         const giveUp = new Promise((resolve) => setTimeout(resolve, 4000)) // rede fraca: sai na mesma
         await Promise.race([unsubscribeFromPush().catch(() => {}), giveUp])
       }
-      return supabase.auth.signOut({ scope: 'local' })
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (!error) return // o resto faz-se no evento SIGNED_OUT
+      dropStoredSession()
+      forgetLocalData()
+      setSession(null)
     },
   }
 
