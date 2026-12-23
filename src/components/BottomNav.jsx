@@ -18,7 +18,7 @@ const TABS = [
 // pela cor de destaque e pelo traço mais grosso, não só por ser mais escuro.
 const linkClass = ({ isActive }) =>
   `flex min-h-[3.0625rem] flex-1 flex-col items-center justify-center gap-0.5 text-[0.625rem] font-medium tracking-wide transition-colors duration-150 ease-apple motion-reduce:transition-none ${
-    isActive ? 'text-accent' : 'text-label-3'
+    isActive ? 'text-accent' : 'text-label-2'
   }`
 
 // Número de pedidos/movimentos por responder; qualquer falha = sem emblema.

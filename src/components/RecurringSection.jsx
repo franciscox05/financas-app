@@ -276,7 +276,7 @@ export default function RecurringSection({ accounts, categories, cardClass }) {
   const iconButton = `flex size-11 shrink-0 items-center justify-center rounded-full text-label-2 hover:bg-fill ${focusRing}`
 
   return (
-    <div id="recorrentes" className={`${cardClass} scroll-mt-20`}>
+    <div id="recorrentes" className={`${cardClass} scroll-mt-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)]`}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-[1.25rem] font-bold tracking-tight text-label">
           <Repeat size={20} strokeWidth={2.1} aria-hidden="true" className="text-accent" />
