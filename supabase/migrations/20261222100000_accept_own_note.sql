@@ -83,7 +83,7 @@ begin
     update public.ledger_entries set status = 'declined', decline_note = nullif(btrim(p_note), '') where id = m.id;
     if m.is_opening then
       update public.ledger_entries set status = 'confirmed'
-       where user_id = m.user_id and friend_id = m.friend_id and status = 'archived';
+       where user_id = m.user_id and friend_id = m.friend_id and status = 'archived' and not summed_up;
     end if;
   end if;
 end $$;

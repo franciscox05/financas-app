@@ -22,6 +22,8 @@ export function initMonitoring() {
         beforeBreadcrumb(crumb) {
           // Cliques e consola podem levar valores e nomes do ecrã: fora.
           if (crumb.category === 'ui.click' || crumb.category === 'ui.input' || crumb.category === 'console') return null
+          // Os pedidos à base de dados levam no endereço o que se pesquisou e valores.
+          if (crumb.data?.url) crumb.data.url = String(crumb.data.url).split('?')[0]
           return crumb
         },
         beforeSend(event) {

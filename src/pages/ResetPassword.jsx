@@ -2,16 +2,19 @@ import { t } from '../i18n'
 import { CheckCircle2, Link2Off, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import AppLockScreen from '../components/AppLockScreen'
 import { AuthScreen, PrimaryButton, SecondaryButton } from '../components/AuthUI'
 import NewPasswordStep from '../components/NewPasswordStep'
 import { useAuth } from '../context/AuthContext'
+import { isAppLockEnabled, isUnlockedThisSession } from '../lib/appLock'
 
 // Destino do link de recuperação, para emails antigos (antes do código de 6 dígitos) ou se o
 // template do Supabase voltar a ter o link. O supabase-js lê o token do URL e abre a sessão.
 export default function ResetPassword() {
-  const { user, loading } = useAuth()
+  const { user, loading, recovering } = useAuth()
   const navigate = useNavigate()
   const [done, setDone] = useState(false)
+  const [, setUnlocked] = useState(false)
 
   if (loading) {
     return (
@@ -47,6 +50,11 @@ export default function ResetPassword() {
         <SecondaryButton to="/recuperar-password">{t('auth.reset.newCode')}</SecondaryButton>
       </AuthScreen>
     )
+  }
+
+  // Aberta à mão, com a sessão que já estava no aparelho: vale o cadeado do resto da app.
+  if (!recovering && isAppLockEnabled(user.id) && !isUnlockedThisSession(user.id)) {
+    return <AppLockScreen onUnlocked={() => setUnlocked(true)} />
   }
 
   return <NewPasswordStep onDone={() => setDone(true)} />

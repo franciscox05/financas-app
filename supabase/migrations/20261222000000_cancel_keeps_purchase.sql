@@ -16,6 +16,10 @@
 
 begin;
 
+-- true = movimento já resumido num saldo anterior aceite, de uma ligação que entretanto acabou. Não volta a
+-- contar, mesmo que um saldo anterior enviado numa ligação nova seja recusado (ver friends_unlinked).
+alter table public.ledger_entries add column if not exists summed_up boolean not null default false;
+
 -- Categoria de gasto para uma parte que passou a ser tua: a pedida (se for tua, de gastos e não de
 -- empréstimos), a da maior outra parte do mesmo registo, "Outros Gastos" ou a primeira que houver.
 create or replace function public._own_expense_category(p_transaction_id uuid, p_preferred uuid)
@@ -125,7 +129,7 @@ begin
   perform public._release_entry_transaction(e.id, p_keep_category_id);
   if e.is_opening then
     update public.ledger_entries set status = 'confirmed'
-     where user_id = e.user_id and friend_id = e.friend_id and status = 'archived';
+     where user_id = e.user_id and friend_id = e.friend_id and status = 'archived' and not summed_up;
   end if;
 end $$;
 

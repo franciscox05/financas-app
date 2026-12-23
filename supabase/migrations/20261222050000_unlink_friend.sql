@@ -90,8 +90,11 @@ begin
               where user_id = new.owner_id and friend_id = new.id
                 and is_opening and status = 'pending' and created_by = new.owner_id) then
     update public.ledger_entries set status = 'confirmed'
-     where user_id = new.owner_id and friend_id = new.id and status = 'archived';
+     where user_id = new.owner_id and friend_id = new.id and status = 'archived' and not summed_up;
   end if;
+  -- Os que ficam arquivados estão dentro de um saldo anterior já aceite: ficam lá de vez.
+  update public.ledger_entries set summed_up = true
+   where user_id = new.owner_id and friend_id = new.id and status = 'archived' and not summed_up;
 
   -- mirror_id = null: já não há par (ao apagar a conta, a linha do outro lado sai em cascata).
   update public.ledger_entries

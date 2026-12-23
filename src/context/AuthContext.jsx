@@ -18,6 +18,7 @@ export function AuthProvider({ children }) {
   // Começa com a sessão guardada, para a app abrir logo; `getSession` confirma-a a seguir.
   // undefined = ainda a carregar.
   const [session, setSession] = useState(() => storedSession() ?? undefined)
+  const [recovering, setRecovering] = useState(false) // entrou por um link de recuperação, confirmado pelo servidor
 
   useEffect(() => {
     supabase.auth
@@ -32,6 +33,7 @@ export function AuthProvider({ children }) {
     const { data: subscription } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (event === 'INITIAL_SESSION') return // já tratado por getSession
       if (event === 'SIGNED_OUT') forgetLocalData()
+      setRecovering((current) => event === 'PASSWORD_RECOVERY' || (current && event !== 'SIGNED_OUT'))
       setSession(newSession)
     })
 
@@ -45,6 +47,7 @@ export function AuthProvider({ children }) {
     session,
     user: session?.user ?? null,
     loading: session === undefined,
+    recovering,
     signUp: (email, password, fullName) =>
       supabase.auth.signUp({
         email,

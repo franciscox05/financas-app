@@ -171,7 +171,63 @@ begin
   end if;
 end $$;
 
--- (7) Sem sessão não se chama nenhuma das duas.
+-- (7) Saldo anterior aceite, ligação desfeita e refeita, e um segundo saldo anterior recusado: os
+-- movimentos do primeiro não voltam a contar.
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000d1'), ('00000000-0000-0000-0000-0000000000d2');
+insert into public.friends (id, owner_id, name, status, linked_user_id) values
+  ('f0000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', 'D2', 'connected', '00000000-0000-0000-0000-0000000000d2'),
+  ('f0000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000d2', 'D1', 'connected', '00000000-0000-0000-0000-0000000000d1');
+insert into public.ledger_entries (user_id, friend_id, kind, amount) values
+  ('00000000-0000-0000-0000-0000000000d1', 'f0000000-0000-0000-0000-0000000000d1', 'paid_for_them', 30);
+set local role authenticated;
+do $$
+begin
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+  perform public.share_opening_balance('f0000000-0000-0000-0000-0000000000d1');
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000d2');
+  perform public.respond_entry((select id from public.ledger_entries where is_opening), true, null, null, null, null);
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+  perform public.unlink_friend('f0000000-0000-0000-0000-0000000000d1');
+  if pg_temp.saldo('f0000000-0000-0000-0000-0000000000d1') <> 30 then raise exception '(7) desligado devia ser 30'; end if;
+end $$;
+reset role;
+update public.friends set status = 'connected', linked_user_id = '00000000-0000-0000-0000-0000000000d2' where id = 'f0000000-0000-0000-0000-0000000000d1';
+update public.friends set status = 'connected', linked_user_id = '00000000-0000-0000-0000-0000000000d1' where id = 'f0000000-0000-0000-0000-0000000000d2';
+set local role authenticated;
+do $$
+begin
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+  perform public.share_opening_balance('f0000000-0000-0000-0000-0000000000d1');
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000d2');
+  perform public.respond_entry((select id from public.ledger_entries where is_opening and status = 'pending'), false, null, null, null, null);
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+  if pg_temp.saldo('f0000000-0000-0000-0000-0000000000d1') <> 30 then
+    raise exception '(7) segundo saldo recusado devia continuar 30, está %', pg_temp.saldo('f0000000-0000-0000-0000-0000000000d1');
+  end if;
+end $$;
+
+-- (8) Um valor que não é número, ou uma data sem fim, não entra do lado de ninguém.
+do $$
+declare v text;
+begin
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+  begin
+    perform public.create_shared_entry('f0000000-0000-0000-0000-0000000000d1', 'repaid_to_me', 'NaN', 'x', '2026-12-23', null, 'cash', null, null);
+    v := 'entrou';
+  exception when check_violation then v := 'recusado';
+  end;
+  if v <> 'recusado' then raise exception '(8) NaN devia ser recusado'; end if;
+  begin
+    perform public.create_shared_entry('f0000000-0000-0000-0000-0000000000d1', 'repaid_to_me', 5, 'x', 'infinity', null, 'cash', null, null);
+    v := 'entrou';
+  exception when check_violation then v := 'recusado';
+  end;
+  if v <> 'recusado' then raise exception '(8) data infinita devia ser recusada'; end if;
+  perform public.unlink_friend('f0000000-0000-0000-0000-0000000000d1');
+end $$;
+reset role;
+
+-- (9) Sem sessão não se chama nenhuma das duas.
 do $$
 begin
   if has_function_privilege('anon', 'public.unlink_friend(uuid)', 'execute')
