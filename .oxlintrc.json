@@ -9,6 +9,6 @@
   },
   "overrides": [
     { "files": ["supabase/functions/**"], "globals": { "Deno": "readonly" } },
-    { "files": ["pitch-video/*.mjs"], "env": { "node": true } }
+    { "files": ["pitch-video/*.mjs", "pitch-video/*.ts", "supabase/tests/*.mjs", "playwright.config.js"], "env": { "node": true } }
   ]
 }

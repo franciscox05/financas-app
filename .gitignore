@@ -28,3 +28,11 @@ supabase/.temp
 .vercel
 .env*
 !.env.example
+
+# Extratos e exportações pessoais (o repo é público)
+Exports_Downloads/
+
+# Teste de ecrã (npm run test:ecra)
+e2e/build/
+e2e/resultados/
+playwright-report/

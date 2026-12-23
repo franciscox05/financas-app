@@ -1,14 +1,16 @@
 {
-  "name": "financasapp",
+  "name": "stingy",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test \"src/lib/*.test.js\"",
-    "preview": "vite preview"
+    "test": "node --import ./src/lib/testSetup.js --test \"src/lib/*.test.js\"",
+    "preview": "vite preview",
+    "test:db": "node supabase/tests/run.mjs",
+    "test:ecra": "playwright test"
   },
   "dependencies": {
     "@sentry/react": "11.11.0",
@@ -25,12 +27,14 @@
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
     "vite": "^8.3.0",
     "vite-plugin-pwa": "^2.0.0",
-    "workbox-precaching": "^7.4.1"
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1"
   }
 }

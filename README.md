@@ -1,66 +1,87 @@
-# FinancasApp
+# Stingy
 
-PWA pessoal/multi-utilizador para registo de gastos e ganhos diários, balanço mensal e acompanhamento de património (conta à ordem + investimentos).
+App de finanças pessoais para o telemóvel, em português e inglês. É uma PWA: abre no browser e instala-se no ecrã principal.
 
-## Stack
+- **Registo**: gastos, ganhos e transferências, compras divididas em partes, recorrentes e pesquisa em todo o histórico.
+- **Balanço**: o mês por categoria, a comparação com o mês anterior, o calendário e o relatório em PDF.
+- **Património**: o saldo de cada conta, com liquidez e investimento em separado.
+- **Amigos**: uma conta-corrente por pessoa. Quando as duas pessoas têm conta e se ligam, cada movimento é confirmado pelos dois lados.
+- **Gestão**: contas, categorias, orçamentos, recorrentes, regras e importação de extratos.
 
-- React 19 + Vite 8 + Tailwind CSS v4
-- Supabase (Postgres + Auth + RLS)
-- `vite-plugin-pwa` — instalável no iPhone via Safari ("Partilhar" → "Adicionar ao Ecrã Principal")
-- Deploy: Vercel
+## Tecnologia
 
-## Setup local
+- React 19, Vite 8 e Tailwind CSS 4, com `vite-plugin-pwa` (o service worker está em `src/sw.js`).
+- Supabase: Postgres com RLS, autenticação, tempo real, armazenamento (fotografias de perfil) e Edge Functions (notificações).
+- Alojamento na Vercel.
+
+## Correr localmente
 
 ```bash
 npm install
-cp .env.example .env.local   # preencher com URL/anon key do projeto Supabase
+cp .env.example .env.local   # URL e chave pública do projeto Supabase
 npm run dev
 ```
 
+Em desenvolvimento, `/galeria.html` mostra os componentes com dados inventados, sem sessão nem base de dados.
+
+Para trabalhar sem tocar na base de dados de produção, `supabase start` cria uma local, vazia e com todas as migrações. O endereço e a chave para o `.env.local` aparecem em `supabase status`.
+
+## Testes
+
+| Comando | O que verifica |
+| --- | --- |
+| `npm run lint` | Erros de código |
+| `npm test` | A lógica em `src/lib`, os textos nas duas línguas e o guia da app |
+| `npm run test:db` | As funções e as permissões da base de dados (`supabase/tests/*.sql`), na base de dados local |
+| `npm run test:ecra` | O percurso de uma pessoa nova na app, desde criar a conta até a apagar, na base de dados local |
+
+O GitHub corre tudo isto em cada pull request e em cada publicação na `main` (`.github/workflows/verificar.yml`). A Vercel corre o lint e os testes antes do build: se falharem, a versão anterior continua no ar.
+
+## Regras do código
+
+- **Saldos**: só `balanceAt()` (`src/lib/accountBalance.js`) calcula o saldo de uma conta, a partir do último saldo confirmado e dos movimentos seguintes. Nenhum saldo fica guardado como campo.
+- **Movimentos com amigos**: quando contam para o saldo está em `entryCounts()` (`src/lib/ledgerMath.js`) e em `ledger_entry_counts` (base de dados). As duas têm de dizer o mesmo.
+- **Gravações com vários passos** (compras divididas, empréstimos, devoluções, recorrentes, tudo o que envolve um amigo ligado): uma só função na base de dados, para nunca ficar metade gravada. O identificador é criado no telemóvel, por isso repetir um pedido cuja resposta se perdeu não duplica o registo (`src/lib/saveOnce.js`).
+- **Textos**: em `src/i18n/locales/pt.js` e `en.js`, sempre nas duas. As mensagens que vêm da base de dados precisam também da versão inglesa em `src/lib/serverMessages.js`.
+- **Notificações**: o texto nunca leva valores.
+
 ## Base de dados
 
-Schema em `supabase/migrations/`. Para aplicar a um projeto Supabase novo:
+O esquema está em `supabase/migrations`. As migrações aplicam-se à mão, uma a uma e por ordem, **antes** de publicar o código que precisa delas:
 
 ```bash
-supabase link --project-ref <project-ref>
-supabase db push
+supabase db query --linked -f supabase/migrations/<ficheiro>.sql
 ```
 
-## Amigos e conta-corrente
+O `supabase db push` não serve no projeto de produção: o histórico de migrações de lá não corresponde aos ficheiros.
 
-A aba **Amigos** (`/dividas`) guarda uma conta-corrente por pessoa: "paguei por ele", "ele pagou por mim" e devoluções (banco, dinheiro ou desconto). O saldo é sempre calculado (view `friend_balances`), nunca guardado. Só as devoluções por banco criam uma transação. Spec e plano em `docs/superpowers/`.
+No projeto Supabase, "Confirm email" tem de estar ativo (Authentication > Providers > Email). Os pedidos de amizade por email só chegam a contas com o email confirmado; sem isso, quem se registasse com o email de outra pessoa recebia os pedidos dela.
 
-- Migrations: `20261021000000_friends_ledger.sql` (tabelas e saldo) e `20261021010000_migrate_debts_to_ledger.sql` (copia as dívidas antigas; `debts` fica intacta). Aplicar **antes** do deploy do frontend.
-- Função `send-overdue-debts`: lê o novo modelo (data limite passada e saldo ainda a favor).
-- Testes: `npm test` (lógica em `src/lib/`). SQL em `supabase/tests/`, a correr numa base de dados descartável (ver cabeçalho de cada ficheiro).
+O email de recuperação de password está em `supabase/templates/recovery.html` e cola-se à mão no painel do Supabase.
 
-### Amigos ligados (pedido de amizade)
+## Notificações
 
-Num contacto da aba **Amigos**, "Pedir amizade" envia um pedido ao email com que a pessoa faz login; ela vê-o em "Pedidos de amizade" e aceita ou recusa. Depois de ligados, cada movimento fica pendente do outro lado até ser aceite ou contestado, e anular um movimento já aceite precisa dos dois ("Pedir anulação"). O histórico antigo pode ser partilhado como um "Saldo anterior". Notificações push são a fase seguinte. Desenho em `docs/superpowers/specs/2026-10-21-amigos-ligados-design.md`.
+As Edge Functions estão em `supabase/functions` e publicam-se com `supabase functions deploy <nome>`:
 
-- Migrations (por esta ordem): `20261022000000_friend_requests.sql`, `20261022010000_shared_entries.sql`, `20261022020000_opening_balance.sql`. Aplicar uma a uma **antes** do deploy do frontend.
-- **Confirmação de email obrigatória:** os pedidos só são vistos e aceites por contas com o email confirmado. No projeto Supabase real, confirma que "Confirm email" está ativo (Authentication > Providers > Email); com a confirmação desligada, quem se registar primeiro com o email de outra pessoa receberia os pedidos dela.
-- Depois das migrations, publicar também a função `send-overdue-debts` (agora filtra por `status`).
-- Toda a escrita entre utilizadores passa por funções SQL (`security definer`); o cliente não escreve nos pedidos nem nos movimentos partilhados.
-- Testes SQL em `supabase/tests/` (`friend_requests.sql`, `shared_entries.sql`, `opening_balance.sql`) contra uma base de dados descartável.
+- `notify-user`: pedidos de amizade e movimentos com amigos. É chamada pela base de dados.
+- `send-daily-reminder`: lembrete para quem ainda não registou nada no dia.
+- `send-monthly-summary`: aviso de que o mês anterior fechou.
+- `send-overdue-debts`: dívidas com a data limite passada.
 
-### Amigos por telemóvel e notificações
+As três últimas correm com o `pg_cron`. Precisam destes segredos:
 
-Cada pessoa guarda o seu número em **Gerir > O teu número**. Ao adicionar um amigo com número, "Pedir amizade" envia o pedido a esse número (o pedido por email continua disponível). Como o número não está verificado, quando alguém aceita, **quem pediu confirma o nome da conta** antes de as contas ficarem ligadas. A app nunca revela se um número tem conta.
+- nas funções: `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT`;
+- no Vault da base de dados: `anon_key` e `cron_secret` (o mesmo valor de `CRON_SECRET`).
 
-Notificações push (pedido recebido/aceite, movimento por confirmar, aceite, contestado, anulação) saem de triggers na base de dados e da função `notify-user`; o texto nunca leva valores. Para as receber, ativar as notificações em **Gerir**.
+## Publicar
 
-- Migrations (por esta ordem, depois das da fase 3a): `20261023000000_phone_requests.sql`, `20261023010000_push_events.sql`.
-- Publicar a função `notify-user` **antes** da migration de push (usa os segredos `anon_key` e `cron_secret` do vault e `VAPID_*`).
-- Testes SQL: `phone_requests.sql` e `push_events.sql` (este cria stubs de `net.http_post` e do vault).
+1. Criar uma branch a partir da `main` e abrir um pull request.
+2. Aplicar primeiro as migrações novas e as funções alteradas, se houver.
+3. Fazer merge com "Create a merge commit". A Vercel publica a `main` sozinha.
 
-## Fluxo de trabalho e deploy
+As apps instaladas procuram a versão nova ao abrir e sempre que voltam ao ecrã, e mudam para ela quando não há nada por gravar.
 
-1. Criar uma branch a partir da `main`, fazer as alterações e abrir um Pull Request.
-2. Fazer merge do PR com "Create a merge commit". A Vercel faz o deploy da `main` automaticamente.
-3. Migrações SQL novas (`supabase/migrations/`) têm de ser aplicadas ao projeto Supabase **antes** de fazer o deploy do código que as usa.
-4. Na PWA instalada, fechar e abrir a app duas vezes para carregar a versão nova.
+## Outras pastas
 
-## Estado
-
-Ver plano completo e progresso documentado em `CerebroPessoal/Projects/FinancasApp.md` (Obsidian, fora deste repo).
+- `pitch-video`: vídeos de apresentação, com um projeto próprio.
+- `docs`: desenhos e planos das funcionalidades com amigos.

@@ -1,0 +1,56 @@
+# Corre a cada publicação na main e em cada pull request. Se falhar, o GitHub avisa por email.
+# A Vercel também não publica com o lint ou os testes a falhar (buildCommand em vercel.json).
+name: Verificar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codigo:
+    name: Lint, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  app:
+    name: Base de dados do zero e percurso no ecrã
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.113.0
+      - run: npm ci
+      # Aplica todas as migrações, por ordem, a uma base de dados vazia.
+      - run: supabase start -x studio,postgres-meta,edge-runtime,logflare,vector,imgproxy,mailpit,supavisor
+      - run: npm run test:db
+      # Usa o Chrome que já vem na máquina do GitHub.
+      - run: npm run test:ecra
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: percurso
+          path: e2e/resultados
