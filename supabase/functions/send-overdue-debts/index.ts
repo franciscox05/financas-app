@@ -1,116 +1,59 @@
-// Edge Function invocada diariamente (via pg_cron + pg_net) para avisar por push
-// quem tem amigos a dever-lhe com a data limite ultrapassada e o saldo ainda a
-// favor (ledger_entries + friend_balances). Só olha para os dados do próprio utilizador.
-//
-// Protegida pelo mesmo segredo partilhado (CRON_SECRET) das outras funções.
+// Chamada todos os dias (pg_cron + pg_net): avisa quem tem amigos a dever-lhe com o prazo passado e o
+// saldo ainda a favor. Avisa no dia a seguir ao prazo e depois uma vez por semana.
 
-import { createClient } from 'npm:@supabase/supabase-js@2'
-import webpush from 'npm:web-push@3'
+import { admin, HOUR, readAll, sendPush, servePush, subscriptionsOf } from '../_shared/push.ts'
+import { wantsNotification } from '../_shared/notifyPrefs.js'
+import { isOverdueReminderDay, overdueMessage } from '../_shared/texts.js'
+import { lisbonNow } from '../send-daily-reminder/reminder.js'
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-const CRON_SECRET = Deno.env.get('CRON_SECRET')!
-const VAPID_PUBLIC_KEY = Deno.env.get('VAPID_PUBLIC_KEY')!
-const VAPID_PRIVATE_KEY = Deno.env.get('VAPID_PRIVATE_KEY')!
-const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT')!
+type Debt = { id: string; user_id: string; friend_id: string; due_on: string; friends: { name: string } }
 
-webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
-
-// O servidor corre em UTC; `occurred_on`/`due_on` são sempre a data LOCAL do
-// utilizador (Europe/Lisbon). Usar toISOString().slice(0,10) aqui comparava
-// com a data UTC, que fica um dia atrasada em relação a Lisboa na primeira
-// hora depois da meia-noite local durante o horário de verão.
-function todayLisbon() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon' }).format(new Date())
-}
-
-Deno.serve(async (req) => {
-  if (req.headers.get('x-cron-secret') !== CRON_SECRET) {
-    return new Response('Unauthorized', { status: 401 })
-  }
-
-  const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY)
-  const today = todayLisbon()
-
-  // Movimentos "paguei por ele" com a data limite passada...
-  const { data: overdue, error: overdueError } = await supabase
-    .from('ledger_entries')
-    .select('user_id, friend_id')
-    .eq('kind', 'paid_for_them')
-    .in('status', ['confirmed', 'cancel_requested'])
-    .lt('due_on', today)
-  if (overdueError) {
-    return new Response(JSON.stringify({ error: overdueError.message }), { status: 500 })
-  }
-
-  // ...só contam se o saldo com esse amigo continua a favor do utilizador.
-  const friendIds = [...new Set((overdue ?? []).map((e) => e.friend_id))]
-  const { data: balances, error: balanceError } = friendIds.length
-    ? await supabase.from('friend_balances').select('friend_id, balance').in('friend_id', friendIds)
-    : { data: [], error: null }
-  if (balanceError) {
-    return new Response(JSON.stringify({ error: balanceError.message }), { status: 500 })
-  }
-  const owedFriends = new Set(
-    (balances ?? []).filter((b) => Number(b.balance) > 0).map((b) => b.friend_id),
+servePush(async () => {
+  // `due_on` é a data local do utilizador (Lisboa); o servidor corre em UTC.
+  const today = lisbonNow().date
+  const overdue = await readAll<Debt>(() =>
+    admin
+      .from('ledger_entries')
+      .select('id, user_id, friend_id, due_on, friends(name)')
+      .eq('kind', 'paid_for_them')
+      .in('status', ['confirmed', 'cancel_requested'])
+      .lt('due_on', today),
   )
+  const debts = overdue.filter((d) => isOverdueReminderDay(d.due_on, today))
+  if (debts.length === 0) return { notified: 0 }
 
-  // Amigos distintos em atraso por utilizador.
-  const byUser = new Map<string, Set<string>>()
-  for (const e of overdue ?? []) {
-    if (!owedFriends.has(e.friend_id)) continue
-    const friends = byUser.get(e.user_id) ?? new Set<string>()
-    friends.add(e.friend_id)
-    byUser.set(e.user_id, friends)
-  }
-  if (byUser.size === 0) {
-    return new Response(JSON.stringify({ notified: 0 }), {
-      headers: { 'Content-Type': 'application/json' },
-    })
-  }
+  // Só contam se o saldo com esse amigo continua a favor do utilizador.
+  const { data: balances, error: balanceError } = await admin
+    .from('friend_balances')
+    .select('friend_id, balance')
+    .in('friend_id', [...new Set(debts.map((d) => d.friend_id))])
+  if (balanceError) throw new Error(balanceError.message)
+  const owing = new Set(balances.filter((b) => Number(b.balance) > 0).map((b) => b.friend_id))
 
-  const { data: subscriptions, error: subError } = await supabase
-    .from('push_subscriptions')
-    .select('id, user_id, endpoint, p256dh, auth')
-    .in('user_id', [...byUser.keys()])
-  if (subError) {
-    return new Response(JSON.stringify({ error: subError.message }), { status: 500 })
+  const friendsOf = new Map<string, Map<string, string>>()
+  for (const d of debts) {
+    if (!owing.has(d.friend_id)) continue
+    if (!friendsOf.has(d.user_id)) friendsOf.set(d.user_id, new Map())
+    friendsOf.get(d.user_id)!.set(d.friend_id, d.friends.name)
   }
+  if (friendsOf.size === 0) return { notified: 0 }
 
-  const results = await Promise.allSettled(
-    (subscriptions ?? []).map((sub) => {
-      const count = byUser.get(sub.user_id)!.size
-      return webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        JSON.stringify({
-          title: 'FinancasApp',
-          body: `Tens ${count} ${count === 1 ? 'amigo' : 'amigos'} com valores por receber em atraso. Toca para ver.`,
-          url: '/dividas',
-        }),
-      )
-    }),
+  const { data: profiles, error } = await admin
+    .from('profiles')
+    .select('id, locale, preferences')
+    .in('id', [...friendsOf.keys()])
+  if (error) throw new Error(error.message)
+  // Definições > Notificações: quem desligou os avisos de amigos fica de fora.
+  const wanted = new Map(profiles.filter((p) => wantsNotification(p.preferences, 'friends')).map((p) => [p.id, p]))
+
+  const { counts } = await sendPush(
+    await subscriptionsOf([...wanted.keys()]),
+    (userId) =>
+      overdueMessage({
+        friends: [...friendsOf.get(userId)!].map(([id, name]) => ({ id, name })),
+        locale: wanted.get(userId)!.locale,
+      }),
+    { TTL: 24 * HOUR },
   )
-
-  // Subscrições mortas (410 Gone / 404) são removidas para não voltar a tentar.
-  const expiredIds: string[] = []
-  results.forEach((r, i) => {
-    if (r.status === 'rejected') {
-      const statusCode = r.reason?.statusCode
-      if (statusCode === 404 || statusCode === 410) {
-        expiredIds.push((subscriptions ?? [])[i].id)
-      }
-    }
-  })
-  if (expiredIds.length > 0) {
-    await supabase.from('push_subscriptions').delete().in('id', expiredIds)
-  }
-
-  return new Response(
-    JSON.stringify({
-      notified: results.filter((r) => r.status === 'fulfilled').length,
-      failed: results.filter((r) => r.status === 'rejected').length,
-      expiredRemoved: expiredIds.length,
-    }),
-    { headers: { 'Content-Type': 'application/json' } },
-  )
+  return counts
 })

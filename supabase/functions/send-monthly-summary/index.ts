@@ -1,131 +1,48 @@
-// Edge Function invocada no dia 1 de cada mes (via pg_cron + pg_net) para
-// enviar um resumo push do mes anterior (gastos, ganhos, saldo e comparacao
-// com o mes anterior a esse) a quem tem subscricao push ativa.
-//
-// Protegida pelo mesmo segredo partilhado (CRON_SECRET) que o lembrete
-// diario, porque quem chama e o proprio Postgres (pg_net), nao um
-// utilizador autenticado.
+// Chamada no dia 1 de cada mês (pg_cron + pg_net): avisa que o resumo do mês anterior está pronto.
 
-import { createClient } from 'npm:@supabase/supabase-js@2'
-import webpush from 'npm:web-push@3'
+import { admin, HOUR, readAll, sendPush, servePush, subscriptionsOf } from '../_shared/push.ts'
 import { wantsNotification } from '../_shared/notifyPrefs.js'
+import { monthlyMessage } from '../_shared/texts.js'
+import { lisbonNow } from '../send-daily-reminder/reminder.js'
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-const CRON_SECRET = Deno.env.get('CRON_SECRET')!
-const VAPID_PUBLIC_KEY = Deno.env.get('VAPID_PUBLIC_KEY')!
-const VAPID_PRIVATE_KEY = Deno.env.get('VAPID_PRIVATE_KEY')!
-const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT')!
+type Profile = { id: string; locale: string | null; preferences: unknown }
 
-webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
-
-function monthStartIso(date: Date, monthsAgo: number) {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - monthsAgo, 1))
-  return d.toISOString().slice(0, 10)
+// Se registou algum movimento ou transferência entre as duas datas ('YYYY-MM-DD', a segunda de fora).
+async function hasRecords(userId: string, from: string, to: string) {
+  for (const table of ['transactions', 'transfers']) {
+    const { data, error } = await admin
+      .from(table)
+      .select('id')
+      .eq('user_id', userId)
+      .gte('occurred_on', from)
+      .lt('occurred_on', to)
+      .limit(1)
+    if (error) throw new Error(error.message)
+    if (data.length > 0) return true
+  }
+  return false
 }
 
-function sumByUser(transactions: { user_id: string; type: string; amount: number }[]) {
-  const totals = new Map<string, { income: number; expense: number }>()
-  for (const tx of transactions) {
-    const entry = totals.get(tx.user_id) ?? { income: 0, expense: 0 }
-    if (tx.type === 'income') entry.income += Number(tx.amount)
-    else entry.expense += Number(tx.amount)
-    totals.set(tx.user_id, entry)
-  }
-  return totals
-}
+servePush(async () => {
+  const thisMonth = lisbonNow().date.slice(0, 7)
+  const [year, month] = thisMonth.split('-').map(Number)
+  const lastMonth = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`
 
-Deno.serve(async (req) => {
-  if (req.headers.get('x-cron-secret') !== CRON_SECRET) {
-    return new Response('Unauthorized', { status: 401 })
-  }
-
-  const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY)
-  const now = new Date()
-
-  const thisMonthStart = monthStartIso(now, 0)
-  const lastMonthStart = monthStartIso(now, 1)
-  const lastMonthLabel = new Date(`${lastMonthStart}T00:00:00Z`).toLocaleDateString('pt-PT', {
-    month: 'long',
-    timeZone: 'UTC',
-  })
-
-  const { data: allSubscriptions, error: subError } = await supabase
-    .from('push_subscriptions')
-    .select('id, user_id, endpoint, p256dh, auth')
-  if (subError) {
-    return new Response(JSON.stringify({ error: subError.message }), { status: 500 })
-  }
+  const profiles = await readAll<Profile>(() => admin.from('profiles').select('id, locale, preferences'))
   // Definições > Notificações: quem desligou o resumo do mês fica de fora.
-  const { data: optedOut, error: prefError } = await supabase
-    .from('profiles')
-    .select('id, preferences')
-    .not('preferences', 'is', null)
-  if (prefError) {
-    return new Response(JSON.stringify({ error: prefError.message }), { status: 500 })
+  const wanted = new Map(profiles.filter((p) => wantsNotification(p.preferences, 'monthly')).map((p) => [p.id, p]))
+  const subscriptions = await subscriptionsOf([...wanted.keys()])
+
+  const messages = new Map()
+  for (const userId of new Set(subscriptions.map((s) => s.user_id))) {
+    messages.set(
+      userId,
+      monthlyMessage({
+        month: lastMonth,
+        hasRecords: await hasRecords(userId, `${lastMonth}-01`, `${thisMonth}-01`),
+        locale: wanted.get(userId)!.locale,
+      }),
+    )
   }
-  const skip = new Set((optedOut ?? []).filter((p) => !wantsNotification(p.preferences, 'monthly')).map((p) => p.id))
-  const subscriptions = (allSubscriptions ?? []).filter((s) => !skip.has(s.user_id))
-
-  const { data: lastMonthTxs, error: lastError } = await supabase
-    .from('transactions')
-    .select('user_id, type, amount')
-    .gte('occurred_on', lastMonthStart)
-    .lt('occurred_on', thisMonthStart)
-  if (lastError) {
-    return new Response(JSON.stringify({ error: lastError.message }), { status: 500 })
-  }
-
-  const lastMonthByUser = sumByUser(lastMonthTxs ?? [])
-
-  function buildMessage(userId: string) {
-    const last = lastMonthByUser.get(userId)
-    if (!last || (last.income === 0 && last.expense === 0)) {
-      return `Não registaste nada em ${lastMonthLabel}. Que tal começar o mês com o primeiro registo?`
-    }
-    // Sem números de propósito: o Balanço da app tem regras (empréstimos e devoluções à
-    // parte, partes de amigos, dívidas perdoadas, o que pagaste por amigos) que esta função
-    // não replica, e um total diferente do Balanço confundia. O resumo certo está lá.
-    return `O resumo de ${lastMonthLabel} já está pronto. Abre o Balanço para ver como correu o mês.`
-  }
-
-  const toNotify = (subscriptions ?? []).map((sub) => ({ ...sub, body: buildMessage(sub.user_id) }))
-
-  const results = await Promise.allSettled(
-    toNotify.map((sub) =>
-      webpush.sendNotification(
-        {
-          endpoint: sub.endpoint,
-          keys: { p256dh: sub.p256dh, auth: sub.auth },
-        },
-        JSON.stringify({
-          title: 'FinancasApp — resumo mensal',
-          body: sub.body,
-        }),
-      ),
-    ),
-  )
-
-  // Subscricoes mortas (410 Gone / 404) sao removidas para nao voltar a tentar.
-  const expiredIds: string[] = []
-  results.forEach((r, i) => {
-    if (r.status === 'rejected') {
-      const statusCode = (r.reason as { statusCode?: number })?.statusCode
-      if (statusCode === 404 || statusCode === 410) {
-        expiredIds.push(toNotify[i].id)
-      }
-    }
-  })
-  if (expiredIds.length > 0) {
-    await supabase.from('push_subscriptions').delete().in('id', expiredIds)
-  }
-
-  return new Response(
-    JSON.stringify({
-      notified: results.filter((r) => r.status === 'fulfilled').length,
-      failed: results.filter((r) => r.status === 'rejected').length,
-      expiredRemoved: expiredIds.length,
-    }),
-    { headers: { 'Content-Type': 'application/json' } },
-  )
+  return (await sendPush(subscriptions, (userId) => messages.get(userId), { TTL: 72 * HOUR })).counts
 })
