@@ -11,6 +11,36 @@ Visual: azul-marinho `#001260` e azul da moeda `#2f6bff` (ícone da app); o masc
 `npm run capture:demo` (com o servidor da app a correr; escreve nas contas demo) e depois
 `npm run render:demo`. Saem `out/stingy-demo-9x16.mp4` e `out/stingy-demo-16x9.mp4`.
 
+## "O talão" (30 s, 60 fps)
+
+Outro pitch, com outra ideia: a conta do jantar em papel, sobre uma mesa azul. Código em `src/talao/` (tempos e textos em `timeline.ts`, papel e câmara em `world.ts`, desenho em `textures.ts`). Desenho e razões em `../docs/superpowers/specs/2026-12-23-video-talao-design.md`.
+
+```bash
+# Usa as capturas de `npm run capture` e mais uma, que não escreve na BD (app a correr na porta 5199):
+node capture-talao.mjs
+# Música e efeitos -> public/music/talao.wav (precisa do SFX Kit em ~/Documents/sfx-kit ou em SFX_KIT):
+node talao-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs TalaoVertical stingy-talao-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Talao stingy-talao-16x9 1920:1080
+```
+
+### Com narração
+
+Grava uma fala por ficheiro, em `public/voz/talao/` (fora do git), e corre `node talao-voz.mjs`. Não renderiza outra vez: só refaz o som, com a música a baixar enquanto se fala. Saem `out/stingy-talao-voz-9x16.mp4` e `-16x9`.
+
+| Ficheiro | Texto | Tempo máximo |
+| --- | --- | --- |
+| 1a.wav | Jantar para quatro. | 1,3 s |
+| 1b.wav | Pagaste tu. | 1,5 s |
+| 2.wav | Quinze euros a cada um. | 1,6 s |
+| 3.wav | A Rita confirma no telemóvel dela. | 3 s |
+| 4a.wav | O Miguel devolveu. | 2 s |
+| 4b.wav | Estão quites. | 2 s |
+| 5a.wav | E o mês inteiro, | 2,5 s |
+| 5b.wav | somado. | 1,5 s |
+| 6a.wav | Stingy. | 1 s |
+| 6b.wav | Contas certas entre amigos. | 2,2 s |
+
 ## Gerar o vídeo
 
 ```bash
