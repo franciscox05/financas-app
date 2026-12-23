@@ -47,11 +47,11 @@ begin
   select * into f from public.friends where id = p_friend_id and owner_id = uid;
   if not found then raise exception 'Amigo não encontrado.'; end if;
   if f.status <> 'connected' or f.linked_user_id is null then
-    raise exception 'Este amigo ainda não está ligado.';
+    raise exception 'Ainda não há ligação com esta pessoa.';
   end if;
   select id into v_other_friend from public.friends
    where owner_id = f.linked_user_id and linked_user_id = uid and status = 'connected';
-  if v_other_friend is null then raise exception 'Este amigo ainda não está ligado.'; end if;
+  if v_other_friend is null then raise exception 'Ainda não há ligação com esta pessoa.'; end if;
 
   if p_kind not in ('paid_for_them', 'paid_for_me', 'repaid_to_me', 'repaid_to_them') then
     raise exception 'Operação não permitida.';
@@ -356,7 +356,7 @@ begin
 
   -- Partes a tirar: nunca uma que tenha movimentos de amigos ligados.
   if exists (select 1 from public.ledger_entries where transaction_id = any (coalesce(p_deletes, '{}'))) then
-    raise exception 'Uma das partes está ligada a um amigo: muda-a na ficha dele.';
+    raise exception 'Uma das partes está ligada a um amigo: muda-a em Amigos.';
   end if;
 
   for v_item in select * from jsonb_array_elements(coalesce(p_updates, '[]')) loop
@@ -376,7 +376,7 @@ begin
   end if;
 
   -- Conta, data e hora são do registo todo: as partes que já existiam ficam com as novas. A data de um
-  -- movimento partilhado com um amigo ligado é dos dois e muda-se na ficha dele.
+  -- movimento partilhado com um amigo ligado é dos dois e muda-se em Amigos.
   select f.name into v_name
     from public.transactions t
     join public.ledger_entries e on e.transaction_id = t.id and e.user_id = uid
@@ -385,7 +385,7 @@ begin
      and (f.status = 'connected' or e.mirror_id is not null)
    limit 1;
   if v_name is not null then
-    raise exception 'Uma das partes está ligada a % na Stingy: muda a data na ficha dele.', v_name;
+    raise exception 'Uma das partes está ligada a % na Stingy: muda a data em Amigos.', v_name;
   end if;
   -- Só os movimentos do valor da parte toda (num gasto antigo com várias pessoas, a data é a da compra).
   update public.ledger_entries e

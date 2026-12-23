@@ -234,7 +234,7 @@ begin
     '{}', '{}', 'meias');
   v_shared_part := array(select id from public.transactions where group_id = v_group);
   perform pg_temp.same('(16) data', pg_temp.fails(format('select public.save_transaction_parts(%L, ''expense'', ''a0000000-0000-0000-0000-0000000000a1'', ''2026-12-20'', null, 12, ''[]'', ''[]'', %L, ''{}'', ''meias'')', v_group, v_shared_part)),
-    'Uma das partes está ligada a Bruno na Stingy: muda a data na ficha dele.');
+    'Uma das partes está ligada a Bruno na Stingy: muda a data em Amigos.');
   perform public.save_transaction_parts(v_group, 'expense', 'a0000000-0000-0000-0000-0000000000a2', '2026-12-19', null, 12, '[]', '[]', v_shared_part, '{}', 'meias');
   if (select count(*) from public.transactions where group_id = v_group and account_id = 'a0000000-0000-0000-0000-0000000000a2') <> 2 then
     raise exception '(16) a conta não mudou nas duas partes';

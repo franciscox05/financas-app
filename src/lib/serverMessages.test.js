@@ -16,6 +16,12 @@ function currentMessages() {
       if (dropped) functions.delete(dropped)
       else functions.set(created, body)
     }
+    // Migração que só troca o texto de funções que já existem.
+    if (file.endsWith('_mensagens_sem_genero.sql')) {
+      for (const [, name, before, after] of sql.matchAll(/\('(\w+)', '([^']+)', '([^']+)'\)/g)) {
+        functions.set(name, functions.get(name).replaceAll(before, after))
+      }
+    }
   }
   const messages = new Set()
   for (const body of functions.values()) {
@@ -46,8 +52,8 @@ test('mantém os valores no sítio e não toca no que não conhece', () => {
   )
   assert.equal(serverMessageInEnglish('As partes têm de somar 12,50.'), 'The parts have to add up to 12,50.')
   assert.equal(
-    serverMessageInEnglish('Este registo está ligado a Zé (casa) na Stingy: apaga-o na ficha dele.'),
-    "This record is connected to Zé (casa) on Stingy: delete it on that friend's page.",
+    serverMessageInEnglish('Este registo está ligado a Zé (casa) na Stingy: apaga-o em Amigos.'),
+    'This record is connected to Zé (casa) on Stingy: delete it in Friends.',
   )
   assert.equal(serverMessageInEnglish('outra coisa'), 'outra coisa')
 })

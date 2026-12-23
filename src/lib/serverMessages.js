@@ -5,6 +5,7 @@ const EN = {
   'A categoria tem de ser a de empréstimos/devoluções.': 'The category has to be the loans and repayments one.',
   'A tua devolução já foi respondida: recarrega a página.': 'Your repayment has already been answered: reload the page.',
   'Amigo não encontrado.': 'Friend not found.',
+  'Ainda não há ligação com esta pessoa.': 'You are not connected with this person yet.',
   'As partes têm de somar {1}.': 'The parts have to add up to {1}.',
   'Cada parte precisa de um valor maior que zero.': 'Each part needs an amount greater than zero.',
   'Categoria do reembolso inválida.': 'Invalid refund category.',
@@ -27,17 +28,16 @@ const EN = {
     'This account is also used in another app and cannot be deleted from here.',
   'Esta transação é um pagamento ou empréstimo de um amigo: a categoria tem de ser a de empréstimos/devoluções.':
     'This is a payment or loan with a friend: the category has to be the loans and repayments one.',
-  'Este amigo ainda não está ligado.': 'This friend is not connected yet.',
   'Este amigo não está ligado.': 'This friend is not connected.',
   'Este amigo tem uma ligação ativa e não pode ser apagado nesta versão.':
     'This friend has an active connection and cannot be deleted: disconnect first.',
-  'Este movimento está ligado a {1} na Stingy: muda o valor ou a data na ficha dele.':
-    "This entry is connected to {1} on Stingy: change the amount or the date on that friend's page.",
+  'Este movimento está ligado a {1} na Stingy: muda o valor ou a data em Amigos.':
+    'This entry is connected to {1} on Stingy: change the amount or the date in Friends.',
   'Este movimento já foi respondido.': 'This entry has already been answered.',
   'Este movimento é partilhado: usa os botões do movimento.': "This entry is shared: use the entry's own buttons.",
   'Este pedido já foi respondido.': 'This request has already been answered.',
-  'Este registo está ligado a {1} na Stingy: apaga-o na ficha dele.':
-    "This record is connected to {1} on Stingy: delete it on that friend's page.",
+  'Este registo está ligado a {1} na Stingy: apaga-o em Amigos.':
+    'This record is connected to {1} on Stingy: delete it in Friends.',
   'Este registo mudou entretanto. Fecha e abre outra vez.': 'This record changed in the meantime. Close it and open it again.',
   'Estes dois movimentos não são a mesma devolução.': 'These two entries are not the same repayment.',
   'Falta a categoria de empréstimos/devoluções. Cria-a em Gestão (Categorias).':
@@ -75,10 +75,10 @@ const EN = {
   'Só um pagamento escolhe a dívida que paga.': 'Only a payment can choose which debt it pays.',
   'Tipo inválido.': 'Invalid type.',
   'Transação não encontrada.': 'Record not found.',
-  'Uma das partes está ligada a {1} na Stingy: muda a data na ficha dele.':
-    "One of the parts is connected to {1} on Stingy: change the date on that friend's page.",
-  'Uma das partes está ligada a um amigo: muda-a na ficha dele.':
-    "One of the parts is connected to a friend: change it on that friend's page.",
+  'Uma das partes está ligada a {1} na Stingy: muda a data em Amigos.':
+    'One of the parts is connected to {1} on Stingy: change the date in Friends.',
+  'Uma das partes está ligada a um amigo: muda-a em Amigos.':
+    'One of the parts is connected to a friend: change it in Friends.',
 }
 
 // Palavras que as funções põem no meio da frase.

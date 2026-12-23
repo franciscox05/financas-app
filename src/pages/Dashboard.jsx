@@ -66,7 +66,11 @@ export default function Dashboard() {
       const tipoLabel = { income: t('kind.income'), expense: t('kind.expense'), transfer: t('kind.transfer') }
       const csv = toCsv(all, [
         { label: t('csv.date'), value: (tx) => tx.occurred_on },
-        { label: t('csv.type'), value: (tx) => tipoLabel[tx.type] ?? tx.type },
+        // Movimentos com amigos que não mexeram nas contas: o tipo diz com quem são.
+        {
+          label: t('csv.type'),
+          value: (tx) => (tx.source === 'ledger' ? t('csv.friendEntry', { name: tx.friend_name }) : (tipoLabel[tx.type] ?? tx.type)),
+        },
         { label: t('csv.amount'), value: (tx) => Number(tx.amount) },
         { label: t('csv.category'), value: (tx) => tx.category_name ?? '' },
         { label: t('csv.account'), value: (tx) => tx.account_name ?? '' },

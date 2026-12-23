@@ -1,8 +1,7 @@
-import { Bell, Check, ChevronRight, PiggyBank, Wallet, X } from 'lucide-react'
+import { Bell, Check, ChevronRight, Wallet, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useT } from '../i18n'
-import { listBudgets } from '../lib/db'
 import { getExistingSubscription, isPushSupported } from '../lib/push'
 import Card from './Card'
 import MascotTile from './MascotTile'
@@ -39,25 +38,15 @@ function useNotificationsOn() {
   return on
 }
 
-// Primeiros passos para quem começa: registar, definir um orçamento e ligar o
-// lembrete diário. Desaparece quando está tudo feito ou quando se fecha.
+// Primeiros passos para quem começa: registar e ligar o lembrete diário.
+// Desaparece quando está tudo feito ou quando se fecha.
 export default function FirstSteps({ hasTransactions, onAddFirst }) {
   const t = useT()
   const notificationsOn = useNotificationsOn()
   const [dismissed, setDismissed] = useState(readDismissed)
-  const [hasBudget, setHasBudget] = useState(true)
-
-  useEffect(() => {
-    if (dismissed) return
-    // Sem resposta, o passo dá-se por feito: antes não o mostrar do que pedir o que já fizeste.
-    listBudgets()
-      .then((budgets) => setHasBudget(budgets.length > 0))
-      .catch(() => {})
-  }, [dismissed])
 
   const steps = [
     { id: 'tx', done: hasTransactions, Icon: Wallet, label: t('steps.tx'), action: onAddFirst },
-    { id: 'budget', done: hasBudget, Icon: PiggyBank, label: t('steps.budget'), to: '/gestao/orcamentos' },
     { id: 'notif', done: notificationsOn === true, Icon: Bell, label: t('steps.notif'), to: '/definicoes' },
   ]
   const doneCount = steps.filter((s) => s.done).length

@@ -249,6 +249,10 @@ otp_expiry = 3600
 subject = "O teu código da Stingy: {{ .Token }}"
 content_path = "./supabase/templates/recovery.html"
 
+[auth.email.template.confirmation]
+subject = "Confirma o teu email da Stingy"
+content_path = "./supabase/templates/confirmation.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

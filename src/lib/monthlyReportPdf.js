@@ -96,13 +96,15 @@ function drawTable(doc, startY, month, { title, head, body, columnStyles, long =
     startY: y + 4,
     margin: { top: CONTINUATION_TOP, left: MARGIN, right: MARGIN, bottom: FOOTER_ZONE },
     pageBreak: long ? 'auto' : 'avoid',
+    rowPageBreak: 'avoid',
     showHead: 'everyPage',
     styles: { fontSize: 9, cellPadding: { vertical: 2.4, horizontal: 2.5 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.15 } },
     headStyles: { fillColor: HEAD, textColor: MUTED, fontStyle: 'bold', fontSize: 8.5 },
     head: [head],
     body,
     columnStyles,
-    didDrawPage: ({ pageNumber }) => pageNumber > firstPage && drawContinuationHeader(doc, month),
+    // A página do documento: a que o autoTable passa conta só as desta tabela.
+    didDrawPage: () => doc.getCurrentPageInfo().pageNumber > firstPage && drawContinuationHeader(doc, month),
   })
   return doc.lastAutoTable.finalY + SECTION_GAP
 }
