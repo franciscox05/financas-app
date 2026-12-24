@@ -3,7 +3,7 @@
 import { createSound } from './som.mjs'
 import * as T from './src/depois/timeline.ts'
 
-const { level, kit, marimba, bass, kick, snap, brush, write } = createSound(T)
+const { level, kit, marimba, bass, kick, brush, groove, ending, write } = createSound(T)
 const near = (frame) => Math.round((frame / T.BEAT) * 4) / 4
 
 // --- Efeitos ---------------------------------------------------------------------------------------------
@@ -32,25 +32,9 @@ for (let n = 3; n < app; n++) {
 }
 level(0.72)
 // Na app a batida abre.
-for (let n = app; n < end; n++) {
-  const root = [41, 38, 46, 48][Math.floor((n - app) / 4) % 4]
-  const notes = { 41: [65, 69, 72], 38: [62, 65, 69], 46: [62, 65, 70], 48: [64, 67, 72] }[root]
-  kick(n, (n - app) % 2 ? 0.34 : 0.7)
-  if ((n - app) % 2 === 0) bass(n, root, 0.9, 0.42)
-  else snap(n, 0.32)
-  brush(n + 0.5, 0.16)
-  brush(n + 0.75, 0.08, 0.6)
-  marimba(n, notes[(n - app) % 3], 0.17, -0.3)
-  marimba(n + 0.5, notes[(n - app + 1) % 3] + 12, 0.13, 0.3)
-}
+groove(app, end)
 // "Já te enviei!": a resposta à pergunta dos "depois", a subir.
 ;[[0, 72], [0.25, 74], [0.5, 77]].forEach(([o, m]) => marimba(near(T.PAID) + o, m, 0.22, -0.35))
-kick(end, 0.8)
-bass(end, 46, 1.2, 0.42)
-;[70, 74, 77].forEach((m, i) => marimba(end + i * 0.25, m, 0.2, (i - 1) * 0.5))
-const final = near(T.TAGLINE)
-kick(final, 0.85)
-bass(final, 41, 3.5, 0.5)
-;[53, 65, 69, 72, 77, 81].forEach((m, i) => marimba(final + i * 0.045, m, 0.2, (i - 2.5) * 0.32))
+ending(end, near(T.TAGLINE))
 
 write('depois', [[T.TAP, 0.6]])

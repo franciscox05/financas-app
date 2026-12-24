@@ -1,7 +1,8 @@
 // Episódio 1 de "Tens um amigo assim": a conversa enche-se de "depois", até a app mandar o lembrete.
 // Só vertical (TikTok): nada importante nos 370 px de baixo nem na coluna da direita.
-import { AbsoluteFill, Audio, Img, interpolate, staticFile, useCurrentFrame } from 'remotion'
-import { BEZEL, BLUE, End, NAVY, Phone, Rise, Screen, Tap, clamp, ease, hop, inOut, lerp, page, push, useDisplayFont } from '../partes'
+import { AbsoluteFill, Img, staticFile, useCurrentFrame } from 'remotion'
+import { Episode } from '../episodio'
+import { BEZEL, NAVY, Phone, Screen, Tap, ease, hop, inOut, lerp, push } from '../partes'
 import * as T from './timeline'
 
 const FLOOR = 1500 // onde assenta a última mensagem
@@ -97,30 +98,13 @@ const App = () => {
 }
 
 export const Depois = ({ sound = true }: { sound?: boolean }) => {
-  useDisplayFont()
   const f = useCurrentFrame()
-  const title = 1 - ease(f, T.LATERS[1] - 10, T.LATERS[1] + 8)
-  const wipe = ease(f, T.END, T.END + 34, inOut)
   return (
-    <AbsoluteFill style={{ ...page, background: BLUE }}>
+    <Episode name="depois" titleOut={T.LATERS[1]} end={T.END} tagline={T.TAGLINE} sound={sound}>
       <AbsoluteFill style={{ opacity: 1 - ease(f, T.APP + 6, T.APP + 24) + ease(f, T.BACK, T.BACK + 14) }}>
         <Chat />
       </AbsoluteFill>
-      <div style={{ position: 'absolute', left: 84, top: 300, opacity: title, transform: `translateY(${(1 - title) * -120}px)` }}>
-        <Rise at={-40} size={138}>
-          Tens um
-        </Rise>
-        <Rise at={-40} size={138}>
-          amigo assim?
-        </Rise>
-      </div>
       {f >= T.APP && f < T.BACK + 28 && <App />}
-      {f >= T.END && (
-        <AbsoluteFill style={{ background: NAVY, transform: `translateY(${interpolate(wipe, [0, 1], [100, 0], clamp)}%)` }}>
-          <End at={T.END + 8} tagline={T.TAGLINE} vertical />
-        </AbsoluteFill>
-      )}
-      {sound && <Audio src={staticFile('music/depois.wav')} />}
-    </AbsoluteFill>
+    </Episode>
   )
 }

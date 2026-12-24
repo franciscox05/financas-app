@@ -118,6 +118,33 @@ export const createSound = (T) => {
     put(music, beat(n), at(8), (i, t) => a(noise()) * Math.min(1, i / 250) * Math.exp(-t / 0.032) * 2, gain, pan)
   }
 
+  // --- Partes comuns da série "Tens um amigo assim" -----------------------------------------------------------
+  // Batida aberta de quando entra a app (Fá maior; `up` transpõe, em meios-tons).
+  const CHORDS = { 41: [65, 69, 72], 38: [62, 65, 69], 46: [62, 65, 70], 48: [64, 67, 72] }
+  const groove = (from, to, up = 0) => {
+    for (let n = from; n < to; n++) {
+      const k = n - from
+      const root = [41, 38, 46, 48][Math.floor(k / 4) % 4]
+      const notes = CHORDS[root]
+      kick(n, k % 2 ? 0.34 : 0.7)
+      if (k % 2 === 0) bass(n, root + up, 0.9, 0.42)
+      else snap(n, 0.32)
+      brush(n + 0.5, 0.16)
+      brush(n + 0.75, 0.08, 0.6)
+      marimba(n, notes[k % 3] + up, 0.17, -0.3)
+      marimba(n + 0.5, notes[(k + 1) % 3] + 12 + up, 0.13, 0.3)
+    }
+  }
+  // Remate: `from` em "Stingy", `to` em "contas certas".
+  const ending = (from, to, up = 0) => {
+    kick(from, 0.8)
+    bass(from, 46 + up, 1.2, 0.42)
+    ;[70, 74, 77].forEach((m, i) => marimba(from + i * 0.25, m + up, 0.2, (i - 1) * 0.5))
+    kick(to, 0.85)
+    bass(to, 41 + up, 3.5, 0.5)
+    ;[53, 65, 69, 72, 77, 81].forEach((m, i) => marimba(to + i * 0.045, m + up, 0.2, (i - 2.5) * 0.32))
+  }
+
   // ducks: [fotograma, até onde desce] nos momentos em que o efeito conta.
   const write = (name, ducks) => {
     // --- Reverberação curta (sala pequena) ----------------------------------------------------------------------
@@ -168,5 +195,5 @@ export const createSound = (T) => {
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 's16le', '-ar', String(SR), '-ac', '2', '-i', '-', `public/music/${name}.wav`], { input: pcm, maxBuffer: 1 << 28 })
     console.log('som', (N / SR).toFixed(2), 's, pico antes de limitar', peak.toFixed(2))
   }
-  return { level, at, beat, kit, clip, marimba, bass, kick, snap, brush, write }
+  return { level, at, beat, kit, clip, marimba, bass, kick, snap, brush, groove, ending, write }
 }

@@ -3,6 +3,10 @@ import { DEMO_DURATION, Demo } from './Demo'
 import { Pitch, pitchSchemaDefaults } from './Pitch'
 import { Depois } from './depois/Depois'
 import { DURATION as DEPOIS_DURATION } from './depois/timeline'
+import { Agua } from './agua/Agua'
+import { DURATION as AGUA_DURATION } from './agua/timeline'
+import { Trocos } from './trocos/Trocos'
+import { DURATION as TROCOS_DURATION } from './trocos/timeline'
 import { Duas } from './duas/Duas'
 import { DURATION as DUAS_DURATION, FPS as DUAS_FPS } from './duas/timeline'
 import { Talao } from './talao/Talao'
@@ -39,7 +43,9 @@ export const Root = () => (
     {/* "Duas versões": ecrã partido em dois (ver src/duas). */}
     <Composition id="Duas" component={Duas} durationInFrames={DUAS_DURATION} fps={DUAS_FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
     <Composition id="DuasVertical" component={Duas} durationInFrames={DUAS_DURATION} fps={DUAS_FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
-    {/* Série "Tens um amigo assim", só vertical: episódio 1, "depois dou-te" (ver src/depois). */}
+    {/* Série "Tens um amigo assim", só vertical: 1 "depois dou-te", 2 "nunca tem trocos", 3 "só bebe água". */}
     <Composition id="Depois" component={Depois} durationInFrames={DEPOIS_DURATION} fps={60} width={1080} height={1920} defaultProps={{}} />
+    <Composition id="Trocos" component={Trocos} durationInFrames={TROCOS_DURATION} fps={60} width={1080} height={1920} defaultProps={{}} />
+    <Composition id="Agua" component={Agua} durationInFrames={AGUA_DURATION} fps={60} width={1080} height={1920} defaultProps={{}} />
   </>
 )

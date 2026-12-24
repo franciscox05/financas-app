@@ -43,6 +43,10 @@ Vídeos planos, sem 3D, com a mesma voz e a mesma regra de `VOICE` e `say()` do 
 
 - **Duas versões** (`src/duas/`, 9:16 e 16:9): o ecrã partido em dois. A Sofia diz 45 €, a Rita diz 15 €; cada uma esqueceu-se de um movimento e a app mostra 30 € às duas.
 - **Episódio 1, "depois dou-te"** (`src/depois/`, 19 s, só 9:16): a conversa enche-se de "depois" até a app mandar o lembrete. O texto é o que a app escreve (`../src/lib/contactMessage.js`).
+- **Episódio 2, "nunca tem trocos"** (`src/trocos/`, 18 s, só 9:16): cinco cafés empilham-se do teu lado e zero do dele; a app soma 5 €.
+- **Episódio 3, "só bebe água"** (`src/agua/`, 18 s, só 9:16): 72 € por igual dão 18 € a quem pediu água; em partes, paga 2 €.
+
+Os episódios partilham a moldura (`src/episodio.tsx`: fundo, pergunta de abertura, fecho) e a batida (`groove` e `ending` em `som.mjs`).
 
 ```bash
 node capture-duas.mjs  # ecrãs da Sofia e da Rita; não escreve na BD (app na porta 5199)
@@ -54,6 +58,12 @@ node voz.mjs duas
 node depois-audio.mjs  # usa a captura miguel.png de `npm run capture`
 SCALE=1 GL=angle node render-chunks.mjs Depois depois/sem-voz/stingy-depois-9x16 1080:1920
 node voz.mjs depois
+
+node capture-serie.mjs # ecrãs dos episódios 2 e 3; não escreve na BD (app na porta 5199)
+node trocos-audio.mjs && node agua-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs Trocos trocos/sem-voz/stingy-trocos-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Agua agua/sem-voz/stingy-agua-9x16 1080:1920
+node voz.mjs trocos && node voz.mjs agua
 ```
 
 ## Onde ficam os vídeos
