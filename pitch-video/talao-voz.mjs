@@ -2,15 +2,15 @@
 // Não volta a renderizar: copia o vídeo de out/stingy-talao-<formato>.mp4 e só refaz o som.
 // Uso: node talao-voz.mjs   (depois de talao-audio.mjs e dos dois renders)
 //
-// Regra da mistura: enquanto se fala, música + efeitos ficam sempre MARGIN dB abaixo da voz, medido
-// fala a fala. A voz não leva compressão nem saturação; só há um limitador no fim, para os picos.
+// Regra da mistura: a música fica sempre no mesmo volume baixo e os efeitos descem em cada fala, para o
+// conjunto andar MARGIN dB abaixo da voz. A voz não leva compressão nem saturação; só há um limitador no fim, para os picos.
 import { execFileSync, spawnSync } from 'node:child_process'
 import * as T from './src/talao/timeline.ts'
 
 const SR = 48000
 const N = Math.round((T.DURATION / T.FPS) * SR)
 const MARGIN = 13 // dB entre a voz e tudo o resto, durante as falas
-const BASE = 0.62 // música e efeitos fora das falas: nunca mais alto do que a voz
+const BASE = 0.44 // efeitos fora das falas: nunca mais altos do que a voz
 const VOICE_RMS = 0.11 // nível de cada fala antes do ganho final
 
 const ff = (args, options = {}) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { maxBuffer: 1 << 29, ...options })
@@ -46,7 +46,7 @@ for (const [k, [start, end, at]] of T.VOICE.entries()) {
   spans.push({ name, from: from, to: from + length })
 }
 
-// --- Música e efeitos: descem juntos antes de cada fala e voltam devagar -----------------------------
+// --- Música sempre no volume baixo que tem debaixo da voz; só os efeitos descem em cada fala ------------
 const music = decode('public/music/talao-musica.wav', 2)
 const fx = decode('public/music/talao-efeitos.wav', 2)
 const rmsBetween = (get, from, to) => {
@@ -69,10 +69,14 @@ for (const s of spans) {
     ride[i] = Math.min(ride[i], s.gain ** (1 - smooth))
   }
 }
+// Média das descidas, em dB, pesada pela duração de cada fala.
+const spoken = spans.reduce((sum, s) => sum + s.to - s.from, 0)
+const MUSIC = BASE * 10 ** (spans.reduce((sum, s) => sum + db(s.gain) * (s.to - s.from), 0) / spoken / 20)
+console.log(`música sempre a ${db(MUSIC).toFixed(1)} dB (nas falas estava entre ${db(BASE * Math.min(...spans.map((s) => s.gain))).toFixed(1)} e ${db(BASE * Math.max(...spans.map((s) => s.gain))).toFixed(1)})`)
 const mix = new Float32Array(N * 2)
 const bed = new Float32Array(N * 2)
 for (let i = 0; i < N; i++) for (const ch of [0, 1]) {
-  bed[i * 2 + ch] = (music[i * 2 + ch] + fx[i * 2 + ch]) * ride[i] * BASE
+  bed[i * 2 + ch] = music[i * 2 + ch] * MUSIC + fx[i * 2 + ch] * ride[i] * BASE
   mix[i * 2 + ch] = bed[i * 2 + ch] + voice[i]
 }
 encode(voice, 1, 'public/music/talao-so-voz.wav')

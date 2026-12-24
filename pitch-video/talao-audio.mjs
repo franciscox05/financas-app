@@ -221,13 +221,13 @@ for (let i = 0; i < N; i++) for (const ch of [0, 1]) {
   pcm.writeInt16LE(Math.round(v * 32767), i * 4 + ch * 2)
 }
 mkdirSync('public/music', { recursive: true })
-// Faixas separadas, para a versão narrada (talao-voz.mjs) baixar cada uma por si.
+// Faixas separadas para a versão narrada (talao-voz.mjs). A música vai sem as descidas: lá fica sempre ao mesmo volume.
 const stem = (name, value) => {
   const data = new Float32Array(N * 2)
   for (let i = 0; i < N; i++) for (const ch of [0, 1]) data[i * 2 + ch] = value(i, ch) * g * fade(i)
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '2', '-i', '-', '-c:a', 'pcm_f32le', `public/music/talao-${name}.wav`], { input: Buffer.from(data.buffer), maxBuffer: 1 << 28 })
 }
-stem('musica', (i, ch) => music[ch][i] * duck[i] * 0.85)
+stem('musica', (i, ch) => music[ch][i] * 0.85)
 stem('efeitos', (i, ch) => fx[ch][i])
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 's16le', '-ar', String(SR), '-ac', '2', '-i', '-', 'public/music/talao.wav'], { input: pcm, maxBuffer: 1 << 28 })
 console.log('som', (N / SR).toFixed(2), 's, pico antes de limitar', peak.toFixed(2))

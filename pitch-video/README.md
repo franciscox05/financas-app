@@ -33,7 +33,7 @@ node talao-audio.mjs   # depois os dois renders, como acima
 node talao-voz.mjs     # out/stingy-talao-voz-9x16.mp4 e -16x9 (+ -discord)
 ```
 
-A música e os efeitos descem sempre que se fala; o script mostra a diferença, em dB, frase a frase.
+A música fica sempre no mesmo volume baixo, com ou sem voz; os efeitos descem quando se fala. O script mostra a diferença para a voz, em dB, frase a frase.
 
 Voz: Gemini 3.8 Flash TTS no Google AI Studio (escalão gratuito), voz Fola. Estilo: "Português europeu de Portugal, sotaque nativo de Lisboa (nunca brasileiro). Mulher jovem, voz clara e luminosa, tom médio-alto, sempre igual do princípio ao fim. Conta uma história curta a um amigo, com calma e confiança. Expressiva e cúmplice, com um sorriso muito leve, sem rir e sem gargalhadas. Entoação viva e natural, dicção clara, ritmo tranquilo. Pausa nítida de um segundo entre cada linha." O texto está nos comentários de `VOICE`. Cada gravação sai diferente: com uma nova é preciso medir outra vez os segundos.
 
