@@ -53,6 +53,16 @@ export function eur(value) {
   return fmt.currency.format(Math.abs(n) < 0.005 ? 0 : n)
 }
 
+// Montante redondo, sem cêntimos: "10 €".
+export function eurWhole(value) {
+  return fmt.whole.format(value)
+}
+
+// Contagem com os milhares separados: "1 234".
+export function count(value) {
+  return Number(value).toLocaleString(activeLocale, { useGrouping: 'always', maximumFractionDigits: 0 })
+}
+
 // Montante com sinal explícito ("+479,02 €" / "-11,06 €"), para saldos e totais.
 export function eurSigned(value) {
   const n = Number(value)

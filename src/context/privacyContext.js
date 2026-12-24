@@ -9,7 +9,7 @@ export function usePrivacy() {
   return useContext(PrivacyContext)
 }
 
-export const hiddenMoney = () => `•••• ${currencySymbol()}`
+export const hiddenMoney = () => `••••\u00A0${currencySymbol()}`
 
 // Para valores dentro de frases ("Avó deve-te 6,20 €"): devolve a função que os escreve, tapados em
 // modo privado. Regra em toda a app: o que está guardado tapa-se; num formulário aberto para escrever um

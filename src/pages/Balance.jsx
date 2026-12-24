@@ -1,6 +1,6 @@
-import { ArrowDownLeft, ArrowUpRight, TrendingUp } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Banknote, TrendingUp } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import CategoryDrilldownModal from '../components/CategoryDrilldownModal'
 import { EmptyState, ErrorNotice, ListSkeleton, Skeleton } from '../components/Feedback'
@@ -24,6 +24,7 @@ import { EVOLUTION_MONTHS, monthView, splitByMonth } from '../lib/monthView'
 import { restoreRefunds } from '../lib/refunds'
 import { readSaved, writeSaved } from '../lib/savedState'
 import { useLiveRefresh } from '../lib/useLiveRefresh'
+import { yearReady } from '../lib/yearInvite'
 
 // Cores pelos tokens de index.css (com par claro/escuro).
 const INCOME_COLOR = 'var(--positive)'
@@ -280,6 +281,20 @@ export default function Balance() {
           <EvolutionChart data={evolution} />
         </div>
       </Group>
+
+      {yearReady(month.getFullYear()) && view.txs.length > 0 && (
+        <Group list>
+          <Row
+            as={Link}
+            to={`/ano/${month.getFullYear()}`}
+            chevron
+            leading={<Banknote size={20} className="shrink-0 text-accent" aria-hidden="true" />}
+            title={t('yr.row')}
+            value={month.getFullYear()}
+            valueClassName="text-label-2"
+          />
+        </Group>
+      )}
 
       {/* O relatório usa o que já está calculado para o ecrã: um relatório que
           discordasse do que se vê seria pior do que não existir. */}

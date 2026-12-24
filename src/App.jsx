@@ -28,6 +28,7 @@ const pages = {
   ResetPassword: () => import('./pages/ResetPassword'),
   Signup: () => import('./pages/Signup'),
   ForgotPassword: () => import('./pages/ForgotPassword'),
+  YearStory: () => import('./pages/YearStory'),
 }
 const Balance = lazy(pages.Balance)
 const FriendLedger = lazy(pages.FriendLedger)
@@ -43,6 +44,7 @@ const Legal = lazy(pages.Legal)
 const ResetPassword = lazy(pages.ResetPassword)
 const Signup = lazy(pages.Signup)
 const ForgotPassword = lazy(pages.ForgotPassword)
+const YearStory = lazy(pages.YearStory)
 
 // Os cinco separadores: ficam montados depois de abertos (ver components/Pages.jsx).
 const TABS = {
@@ -104,6 +106,7 @@ function App() {
           <Route path="/privacidade" element={<LegalShell doc="privacy" />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/bem-vindo" element={<Onboarding />} />
+            <Route path="/ano/:year" element={<YearStory />} />
             <Route element={<AppLayout tabs={TABS} />}>
               {Object.keys(TABS).map((path) => (
                 <Route key={path} path={path} element={null} />

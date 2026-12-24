@@ -4,6 +4,7 @@ App de finanças pessoais para o telemóvel, em português e inglês. É uma PWA
 
 - **Registo**: gastos, ganhos e transferências, compras divididas em partes, recorrentes e pesquisa em todo o histórico.
 - **Balanço**: o mês por categoria, a comparação com o mês anterior, o calendário e o relatório em PDF.
+- **O teu ano em histórias** (`/ano/2026`, a partir de dezembro): o ano de cada pessoa contado com os registos dela. Acaba numa imagem para partilhar, feita no telemóvel e sem valores.
 - **Património**: o saldo de cada conta, com liquidez e investimento em separado.
 - **Amigos**: uma conta-corrente por pessoa. Quando as duas pessoas têm conta e se ligam, cada movimento é confirmado pelos dois lados.
 - **Gestão**: contas, categorias, orçamentos, recorrentes, regras e importação de extratos.

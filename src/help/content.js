@@ -210,6 +210,22 @@ export const HELP = {
         ],
       },
       {
+        heading: 'O teu ano em histórias',
+        when: 'Rever o ano inteiro em dois minutos: quanto entrou e saiu, o que mais se repetiu, o mês mais caro, as contas com amigos. No fim sai uma nota (de banco) só tua, para guardar ou partilhar.',
+        steps: [
+          'Em dezembro e em janeiro, toca no cartão que aparece no topo do Registo.',
+          'Em qualquer altura, abre o Balanço num mês do ano que queres ver e toca em "O teu ano em histórias", ao fundo.',
+          'Toca do lado direito para avançar e do esquerdo para voltar atrás. Mantém o dedo no ecrã para parar.',
+          'Na última história carrega em "Partilhar" para enviares ou guardares a imagem.',
+        ],
+        notes: [
+          'O ano atual só abre em dezembro, com as contas até ao próprio dia. A versão final fica pronta a 1 de janeiro.',
+          'A nota não leva valores. Nas histórias aparecem, mas o olho esconde-os, como no resto da app.',
+          'Os ganhos e os gastos são os do Balanço. O que puseste de lado não conta como compra.',
+          'Para sair a meio, arrasta para baixo.',
+        ],
+      },
+      {
         heading: 'Património e acertar o saldo',
         when: 'Ver quanto tens ao todo e pôr as contas iguais ao banco.',
         steps: [
@@ -477,6 +493,22 @@ export const HELP = {
         notes: [
           'In Settings, "Loans to friends" sets whether that money stays apart (recommended) or counts in income and expenses.',
           '"Download PDF" saves the month’s report.',
+        ],
+      },
+      {
+        heading: 'Your year in stories',
+        when: 'Look back at the whole year in two minutes: what came in and went out, what came up most, the most expensive month, the tabs with friends. It ends with a banknote of your own, to save or share.',
+        steps: [
+          'In December and January, tap the card at the top of Log.',
+          'At any time, open the Overview on a month of the year you want and tap "Your year in stories", near the bottom.',
+          'Tap the right side to move on and the left side to go back. Keep your finger on the screen to pause.',
+          'On the last story, tap "Share" to send or save the image.',
+        ],
+        notes: [
+          'The current year only opens in December, counted up to that day. The final version is ready on 1 January.',
+          'The note shows no amounts. The stories do, but the eye hides them, as in the rest of the app.',
+          'Income and expenses are the ones in the Overview. What you put aside does not count as a purchase.',
+          'To leave halfway, swipe down.',
         ],
       },
       {

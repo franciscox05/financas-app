@@ -61,10 +61,32 @@ export function dayHeading(iso, now = new Date()) {
   })
 }
 
-// Nome do mês (1 a 12) no idioma ativo: "Janeiro" / "January".
+// O mês (1 a 12) a meio de uma frase: "janeiro" / "January".
+export function monthWord(month) {
+  return new Date(2000, month - 1, 1).toLocaleDateString(languageInfo().locale, { month: 'long' })
+}
+
+// Nome do mês (1 a 12) num título: "Janeiro" / "January".
 export function monthName(month) {
-  const name = new Date(2000, month - 1, 1).toLocaleDateString(languageInfo().locale, { month: 'long' })
+  const name = monthWord(month)
   return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+// Um dia dentro de uma frase, a partir de YYYY-MM-DD: "24 de dezembro" / "24 December".
+export function dayMonth(iso) {
+  const [year, month, day] = iso.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString(languageInfo().locale, { day: 'numeric', month: 'long' })
+}
+
+// Dia da semana (1 = segunda) no idioma ativo: "sábado", ou "Sáb" para onde há pouco espaço. 1/1/2024 foi
+// uma segunda-feira.
+export function weekdayName(weekday) {
+  return new Date(2024, 0, weekday).toLocaleDateString(languageInfo().locale, { weekday: 'long' })
+}
+
+export function weekdayShort(weekday) {
+  const name = weekdayName(weekday)
+  return name.charAt(0).toUpperCase() + name.slice(1, 3)
 }
 
 export function shortMonthLabel(date) {

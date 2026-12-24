@@ -6,7 +6,7 @@ const PASSWORD = 'Teste-Local-2026'
 const PAGES = [
   '/', '/balanco', '/patrimonio', '/dividas', '/gestao', '/gestao/contas', '/gestao/categorias', '/gestao/orcamentos',
   '/gestao/recorrentes', '/gestao/regras', '/gestao/corrigir', '/gestao/historico', '/gestao/extrato',
-  '/perfil', '/definicoes', '/ajuda', '/termos', '/privacidade',
+  '/perfil', '/definicoes', '/ajuda', '/termos', '/privacidade', `/ano/${new Date().getFullYear()}`,
 ]
 
 test('percurso completo', async ({ page }) => {

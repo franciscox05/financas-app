@@ -1,18 +1,10 @@
 import { useMemo, useState } from 'react'
-import { languageInfo, t } from '../i18n'
-import { dayHeading, monthKey } from '../lib/dates'
+import { t } from '../i18n'
+import { dayHeading, monthKey, weekdayShort } from '../lib/dates'
 import { eurCompact, eurSigned } from '../lib/format'
 import Money from './Money'
 import MovementButton from './MovementButton'
 import Group from './ui/Group'
-
-// Dias da semana (segunda primeiro) no idioma ativo; 1/1/2024 foi uma segunda-feira.
-function weekdayLabels() {
-  return Array.from({ length: 7 }, (_, i) => {
-    const s = new Date(2024, 0, 1 + i).toLocaleDateString(languageInfo().locale, { weekday: 'short' }).replace('.', '')
-    return s.charAt(0).toUpperCase() + s.slice(1, 3)
-  })
-}
 
 const toneOf = (value) => (value >= 0 ? 'text-positive' : 'text-negative')
 
@@ -75,8 +67,8 @@ export default function MonthCalendar({ monthDate, transactions, onOpen }) {
   return (
     <Group header={t('cal.title')}>
       <div className="grid grid-cols-7 gap-1 text-center text-2xs text-label-2" aria-hidden="true">
-        {weekdayLabels().map((label) => (
-          <div key={label}>{label}</div>
+        {[1, 2, 3, 4, 5, 6, 7].map((weekday) => (
+          <div key={weekday}>{weekdayShort(weekday)}</div>
         ))}
       </div>
       <div className="mt-2 grid grid-cols-7 gap-1">

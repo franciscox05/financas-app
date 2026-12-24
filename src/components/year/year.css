@@ -1,0 +1,542 @@
+/* "O teu ano" (/ano/2026): histórias em ecrã inteiro. Só esta página o carrega. As cores vêm da tinta de
+   cada história (inks.js) e são as mesmas no tema claro e no escuro. */
+
+.yr {
+  --soft: color-mix(in srgb, var(--pale) 86%, var(--ink));
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #060d22;
+  color: var(--pale);
+}
+
+.yr button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  color: inherit;
+}
+
+.yr button:focus-visible {
+  outline: 2px solid var(--pale);
+  outline-offset: 2px;
+}
+
+.yr-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+}
+
+/* ---- Barra de cima ---- */
+
+.yr-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  padding: calc(env(safe-area-inset-top) + 10px) 14px 0;
+}
+
+.yr-steps {
+  display: flex;
+  gap: 4px;
+}
+
+.yr-steps span {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--pale) 30%, transparent);
+}
+
+.yr-steps .yr-done,
+.yr-steps i {
+  background: var(--pale);
+}
+
+.yr-steps i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  animation: yr-fill linear both;
+}
+
+@keyframes yr-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.yr-bar {
+  display: flex;
+  align-items: center;
+  padding: 2px 0 0 8px;
+}
+
+.yr-bar p {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.yr-bar button,
+.yr-bar svg {
+  color: inherit;
+}
+
+/* ---- Uma história ---- */
+
+.yr-touch {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.yr-scrolls {
+  touch-action: pan-y;
+}
+
+/* A história nova imprime-se por cima da anterior, como uma folha a sair do rolo. */
+.yr-story {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  animation: yr-print 0.46s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.yr-back {
+  animation-name: yr-unprint;
+}
+
+@keyframes yr-print {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes yr-unprint {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.yr-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.yr-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(env(safe-area-inset-top) + 74px) 24px calc(env(safe-area-inset-bottom) + 26px);
+}
+
+.yr-title {
+  font-size: clamp(1.625rem, 8.8cqw, 2.4rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* Número gravado, como o valor de uma nota: contorno cheio e interior às riscas. */
+.yr-engraved {
+  display: block;
+  margin: 0 0 0.06em -0.04em;
+  font-size: min(31cqw, 15cqh, 8.6rem);
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+  color: transparent;
+  background: repeating-linear-gradient(var(--pale) 0 0.03em, transparent 0.03em 0.052em);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-stroke: 0.016em var(--pale);
+}
+
+.yr-lead {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.yr-small {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--soft);
+}
+
+.yr-plot {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 190px;
+}
+
+/* Até às margens do ecrã. */
+.yr-bleed {
+  margin-inline: -24px;
+}
+
+/* Com o guaxinim ao centro, sempre na mesma proporção do desenho. */
+.yr-medal {
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+.yr-medal .mascot {
+  position: relative;
+  width: min(45cqw, 45cqh);
+  height: auto;
+  aspect-ratio: 1;
+  padding: min(4.6cqw, 4.6cqh);
+  border-radius: 50%;
+  background: #0e1d3d;
+  box-shadow: 0 0 0 2px var(--pale);
+}
+
+.yr-hub .mascot {
+  width: min(27cqw, 22cqh);
+  padding: min(2cqw, 1.7cqh);
+}
+
+/* ---- Números por baixo do desenho ---- */
+
+.yr-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+}
+
+.yr-facts > div + div {
+  border-top: 1px solid color-mix(in srgb, var(--pale) 22%, transparent);
+}
+
+.yr-facts dt {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.yr-facts dd {
+  flex-shrink: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.yr-mark {
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--pale);
+  border-radius: 50%;
+}
+
+.yr-mark-full {
+  background: var(--pale);
+}
+
+/* ---- Pergunta ---- */
+
+.yr-options {
+  display: grid;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.yr-options button {
+  position: relative;
+  justify-content: space-between;
+  width: 100%;
+  min-height: min(64px, 9cqh);
+  padding: 0 20px;
+  overflow: hidden;
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.yr-options button:not(:disabled):active {
+  background: color-mix(in srgb, var(--pale) 18%, transparent);
+}
+
+.yr-options .yr-top-option {
+  border-color: var(--pale);
+  box-shadow: inset 0 0 0 1px var(--pale);
+}
+
+.yr-options .yr-picked {
+  border-style: dashed;
+}
+
+.yr-options i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: repeating-linear-gradient(var(--line) 0 1.5px, transparent 1.5px 4px);
+  opacity: 0.38;
+  transform-origin: left;
+  animation: yr-fill 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.yr-options span {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yr-options b {
+  position: relative;
+}
+
+.yr-friend {
+  margin: auto;
+}
+
+/* ---- Repetidos ---- */
+
+.yr-repeats {
+  display: grid;
+  flex: 1;
+  align-content: space-evenly;
+  gap: 12px;
+}
+
+.yr-repeats p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.yr-repeats p span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yr-repeats p b {
+  flex-shrink: 0;
+}
+
+.yr-repeats p + p {
+  align-items: center;
+  margin-top: 6px;
+}
+
+.yr-repeats small {
+  flex-shrink: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--soft);
+}
+
+.yr-tally {
+  flex: 1 1 0;
+  width: 0;
+  height: 24px;
+}
+
+.yr-tally path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.yr-repeats li:first-child path {
+  stroke: var(--pale);
+}
+
+/* ---- A nota ---- */
+
+.yr-note-title {
+  text-align: center;
+  font-size: clamp(1.375rem, 6.4cqw, 1.75rem);
+}
+
+.yr-note {
+  display: grid;
+  flex: 1 1 0;
+  min-height: 260px;
+  place-items: center;
+}
+
+.yr-note img {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  border-radius: 14px;
+  /* Ao contrário do resto da app, esta imagem é para guardar: aqui o toque longo abre o menu dela. */
+  -webkit-touch-callout: default;
+  animation: yr-print 1.1s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.yr-note ~ .yr-small {
+  text-align: center;
+}
+
+.yr-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.yr-actions button,
+.yr-plain .yr-main {
+  flex: 1;
+  min-height: 50px;
+  padding: 0 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--pale) 16%, transparent);
+}
+
+.yr .yr-main {
+  background: var(--pale);
+  color: var(--ink);
+}
+
+.yr-actions button:disabled {
+  opacity: 0.5;
+}
+
+/* ---- A carregar, sem dados, sem ligação ---- */
+
+.yr-plain {
+  --ink: #0b1a3f;
+  --pale: #e6ecff;
+  align-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: var(--ink);
+  text-align: center;
+}
+
+.yr-plain h1 {
+  font-size: 1.625rem;
+  font-weight: 800;
+}
+
+.yr-plain p {
+  max-width: 22rem;
+  color: var(--soft);
+}
+
+.yr-plain .yr-main {
+  flex: none;
+  padding: 0 28px;
+}
+
+.yr-close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 15px);
+  right: 14px;
+}
+
+/* ---- Botões dos lados: só com rato; no telemóvel ficam para o teclado e o leitor de ecrã ---- */
+
+.yr-side {
+  position: absolute;
+  top: calc(50% - 26px);
+  z-index: 3;
+  width: 52px;
+  height: 52px;
+  background: color-mix(in srgb, var(--pale) 16%, var(--ink));
+}
+
+.yr-previous {
+  left: 12px;
+}
+
+.yr-next {
+  right: 12px;
+}
+
+.yr-side:disabled {
+  opacity: 0.35;
+}
+
+@media (max-width: 699px), (pointer: coarse) {
+  .yr-side:not(:focus-visible) {
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .yr-stage {
+    width: 440px;
+    height: min(100%, 880px);
+    border-radius: 28px;
+  }
+
+  .yr-previous {
+    left: calc(50% - 220px - 76px);
+  }
+
+  .yr-next {
+    right: calc(50% - 220px - 76px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yr-story,
+  .yr-steps i,
+  .yr-options i,
+  .yr-note img {
+    animation: none;
+  }
+
+  /* Sem animação as histórias não avançam sozinhas: não há nada para parar. */
+  .yr-bar .yr-pause {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .yr-engraved {
+    color: CanvasText;
+    background: none;
+    -webkit-text-stroke: 0;
+  }
+}

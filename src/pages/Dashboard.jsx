@@ -10,6 +10,7 @@ import MonthRecapCard from '../components/MonthRecapCard'
 import QuickEntryForm from '../components/QuickEntryForm'
 import RecurringDueCard from '../components/RecurringDueCard'
 import TransactionList from '../components/TransactionList'
+import YearCard from '../components/YearCard'
 import PageHeader from '../components/ui/PageHeader'
 import { useToast } from '../context/toastContext'
 import { t } from '../i18n'
@@ -22,6 +23,7 @@ import { eurSigned } from '../lib/format'
 import { loadRegisterSummary } from '../lib/monthData'
 import { useSavedState } from '../lib/savedState'
 import { useLiveRefresh } from '../lib/useLiveRefresh'
+import { hasYear, yearToInvite } from '../lib/yearInvite'
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -30,6 +32,10 @@ export default function Dashboard() {
   const [lists, setLists] = useSavedState('lists') // { accounts, categories }
   const [summary, setSummary] = useSavedState('summary') // { month, totals, recap, friendsFailed }
   const [history, setHistory] = useState(null)
+  // O ano a propor no topo. Guarda-se que tem registos que cheguem, para o convite estar lá logo ao abrir e
+  // não empurrar o formulário a meio.
+  const [invited] = useState(() => yearToInvite())
+  const [yearWithRecords, setYearWithRecords] = useSavedState('yearWithRecords')
   const [failed, setFailed] = useState('')
   const [refreshToken, setRefreshToken] = useState(0)
   const [exporting, setExporting] = useState(false)
@@ -40,11 +46,14 @@ export default function Dashboard() {
     const results = await Promise.allSettled([
       Promise.all([listAccounts(), listCategories()]).then(([accounts, categories]) => setLists({ accounts, categories })),
       loadRegisterSummary().then((data) => setSummary({ ...data, month: monthKey(new Date()) })),
-      listEntryHistory().then(setHistory),
+      listEntryHistory().then((rows) => {
+        setHistory(rows)
+        if (invited && hasYear(rows, invited)) setYearWithRecords(invited)
+      }),
     ])
     const error = results.find((r) => r.status === 'rejected')
     setFailed(error ? errorText(error.reason) : '')
-  }, [setLists, setSummary])
+  }, [setLists, setSummary, invited, setYearWithRecords])
 
   useEffect(() => {
     load()
@@ -130,6 +139,8 @@ export default function Dashboard() {
       <PageHeader title={t('nav.register')} />
 
       <ErrorNotice message={warning} onRetry={load} />
+
+      {invited !== null && invited === yearWithRecords && <YearCard year={invited} />}
 
       <QuickEntryForm
         accounts={accounts}

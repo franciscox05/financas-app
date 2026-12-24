@@ -144,7 +144,7 @@ export async function listTransactionsInRange({ from, to }) {
       supabase
         .from('transactions')
         .select(
-          'id, type, amount, account_id, category_id, note, occurred_on, occurred_time, created_at, group_id, refund_category_id, accounts(name), categories!transactions_category_id_fkey(name)',
+          'id, type, amount, account_id, category_id, note, occurred_on, occurred_time, created_at, group_id, refund_category_id, refund_of_transaction_id, accounts(name), categories!transactions_category_id_fkey(name)',
         )
         .gte('occurred_on', from)
         .lt('occurred_on', to)
