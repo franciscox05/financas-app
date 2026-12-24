@@ -1,11 +1,11 @@
 // Versão narrada de um vídeo: junta a voz (public/voz/<nome>/narracao.wav) ao som e à imagem já feitos.
-// Não volta a renderizar: copia o vídeo de out/stingy-<nome>-<formato>.mp4 e só refaz o som.
+// Não volta a renderizar: copia o vídeo de out/<nome>/sem-voz/ para out/<nome>/ e só refaz o som.
 // Uso: node voz.mjs <talao|duas|...>   (depois de <nome>-audio.mjs e dos dois renders)
 //
 // Regra da mistura: a música fica sempre no mesmo volume baixo e os efeitos descem em cada fala, para o
 // conjunto andar MARGIN dB abaixo da voz. A voz não leva compressão nem saturação; só há um limitador no fim, para os picos.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 
 const name = process.argv[2]
 if (!name) throw new Error('Uso: node voz.mjs <nome do vídeo>')
@@ -99,13 +99,16 @@ const lufs = Number(report.match(/"input_i" : "(-?[\d.]+)"/)[1])
 // -16 LUFS: a voz tem picos altos e mais volume obrigava o limitador a esmagá-la.
 const lift = -16 - lufs
 console.log(`volume ${lufs} LUFS, subo ${lift.toFixed(1)} dB`)
+mkdirSync(`out/${name}/leve`, { recursive: true })
 for (const format of ['9x16', '16x9']) {
-  if (!existsSync(`out/stingy-${name}-${format}.mp4`)) {
+  const silent = `out/${name}/sem-voz`
+  if (!existsSync(`${silent}/stingy-${name}-${format}.mp4`)) {
     console.log(`sem render ${format}, salto`)
     continue
   }
-  const out = `out/stingy-${name}-voz-${format}`
-  ff(['-i', `public/music/${name}-narrado.wav`, '-i', `out/stingy-${name}-${format}.mp4`, '-map', '1:v', '-map', '0:a', '-af', `volume=${lift}dB,aresample=192000,alimiter=limit=0.86:attack=5:release=80:level=disabled,aresample=48000`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-t', String(N / SR), '-movflags', '+faststart', `${out}.mp4`])
-  ff(['-i', `${out}.mp4`, '-i', `out/stingy-${name}-${format}-discord.mp4`, '-map', '1:v', '-map', '0:a', '-c', 'copy', '-movflags', '+faststart', `${out}-discord.mp4`])
+  const file = `stingy-${name}-voz-${format}`
+  const out = `out/${name}/${file}`
+  ff(['-i', `public/music/${name}-narrado.wav`, '-i', `${silent}/stingy-${name}-${format}.mp4`, '-map', '1:v', '-map', '0:a', '-af', `volume=${lift}dB,aresample=192000,alimiter=limit=0.86:attack=5:release=80:level=disabled,aresample=48000`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-t', String(N / SR), '-movflags', '+faststart', `${out}.mp4`])
+  ff(['-i', `${out}.mp4`, '-i', `${silent}/leve/stingy-${name}-${format}-discord.mp4`, '-map', '1:v', '-map', '0:a', '-c', 'copy', '-movflags', '+faststart', `out/${name}/leve/${file}-discord.mp4`])
   console.log('pronto', `${out}.mp4`)
 }
