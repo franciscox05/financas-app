@@ -140,7 +140,7 @@ export default function PartsEditor({ totalCents, type, categories, friends, par
                   aria-label={t('parts.forWhatN', { n: i + 1 })}
                   value={p.friendId ? `friend:${p.friendId}` : p.categoryId}
                   onChange={(e) => pick(p.key, e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} ${p.friendId || p.categoryId ? '' : 'text-label-2!'}`}
                 >
                   <option value="">{t('parts.pick')}</option>
                   <optgroup label={t('parts.forMe')}>

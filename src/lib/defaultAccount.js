@@ -1,5 +1,6 @@
-// Conta que vem escolhida nos formulários: a última usada para esse tipo de registo (neste aparelho)
-// e só depois a primeira da lista. Com várias contas, a primeira obrigava a trocar quase sempre.
+// Conta que vem escolhida nas folhas de amigos, nos recorrentes e nas importações: a última usada para
+// esse tipo de registo (neste aparelho) e só depois a primeira da lista. Com várias contas, a primeira
+// obrigava a trocar quase sempre. No Registo não vem nenhuma: escolhe-se sempre (ver entryForm.js).
 const KEY = 'stingy.lastAccount.'
 
 export function rememberAccount(type, id) {

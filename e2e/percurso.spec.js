@@ -26,10 +26,14 @@ test('percurso completo', async ({ page }) => {
   const submit = dialog.locator('button[type=submit]')
   const main = page.getByRole('main')
   const movement = (text) => main.getByRole('button', { name: new RegExp(text) })
+  // Só as opções a seguir a "Escolher...", que é a primeira de cada lista enquanto não se escolhe.
   const register = async (amount, note) => {
+    await button('Gasto', page.locator('#qe-type')).click()
     await page.locator('#qe-amount').fill(amount)
     await page.locator('#qe-note').fill(note)
     await page.locator('#qe-category').selectOption({ index: 1 })
+    await page.locator('#qe-account').selectOption({ index: 1 })
+    await button('Hoje', page.locator('#qe-day')).click()
     await button('Registar').click()
   }
 
@@ -50,12 +54,17 @@ test('percurso completo', async ({ page }) => {
   })
 
   await test.step('registar, corrigir, apagar e desfazer', async () => {
-    await page.locator('#qe-amount').fill('12,50')
-    await button('Registar').click()
-    await expect(page.locator('#qe-note-error')).toBeVisible() // sem nota não grava
+    const form = page.locator('form[data-draft]')
+    const nothingChosen = async () => {
+      for (const id of ['amount', 'note', 'category', 'account']) await expect(page.locator(`#qe-${id}`)).toHaveValue('')
+      await expect(form.locator('[aria-pressed=true]')).toHaveCount(0)
+    }
+    await nothingChosen()
+    await button('Registar').click() // nada vem escolhido, e sem escolher tudo não grava
+    for (const id of ['type', 'amount', 'note', 'category', 'account', 'day']) await expect(page.locator(`#qe-${id}-error`)).toBeVisible()
     await register('12,50', 'Padaria')
     await expect(movement('Padaria')).toContainText('12,50')
-    await expect(page.locator('#qe-amount')).toHaveValue('')
+    await nothingChosen()
 
     await movement('Padaria').click()
     await page.locator('#modal-amount').fill('13,75')

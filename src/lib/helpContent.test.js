@@ -7,8 +7,8 @@ import pt from '../i18n/locales/pt.js'
 // O guia cita os botões e campos entre aspas. Se um texto da app mudar, este teste diz onde o guia
 // ficou para trás. As exceções são exemplos do que se escreve, não nomes de botões.
 const EXAMPLES = {
-  pt: ['Café', 'café', '>20', '25/12', 'maio 2025', 'café >2 maio', 'gas', 'Hoje, agora'],
-  en: ['Coffee', 'coffee', '>20', '25/12', 'may 2025', 'coffee >2 may', 'gas', 'Today, now'],
+  pt: ['Café', 'café', '>20', '25/12', 'maio 2025', 'café >2 maio', 'gas'],
+  en: ['Coffee', 'coffee', '>20', '25/12', 'may 2025', 'coffee >2 may', 'gas'],
 }
 
 const straight = (text) => text.replace(/’/g, "'")

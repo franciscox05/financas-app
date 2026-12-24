@@ -22,7 +22,7 @@ import SheetTitle from './ui/SheetTitle'
 import { checkboxClass, dangerButton, inputClass, labelClass, primaryButton, secondaryButton, textButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
 
-// "Repetir": abre o Registo com o formulário preenchido igual a este, com a data de hoje.
+// "Repetir": abre o Registo com o formulário preenchido igual a este, menos o dia, que se escolhe.
 function RepeatButton({ values, onClose, disabled }) {
   const navigate = useNavigate()
   return (

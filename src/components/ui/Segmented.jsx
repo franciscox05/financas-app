@@ -14,11 +14,13 @@ const TONE = {
   negative: 'text-negative',
 }
 
-export default function Segmented({ options, value, onChange, label, disabled = false, className = '' }) {
+// Com um `value` que não está nas opções (ex.: '') nenhuma fica marcada.
+export default function Segmented({ options, value, onChange, label, disabled = false, className = '', ...props }) {
   return (
     <div
       role="group"
       aria-label={label}
+      {...props}
       className={`flex min-h-11 gap-1 rounded-control bg-fill p-1 ${className}`}
     >
       {options.map((opt) => {
