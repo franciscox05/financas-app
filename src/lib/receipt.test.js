@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { balanceOf } from './ledgerMath.js'
-import { dayReceipt, entryReceipt, friendReceipt, monthReceipt, receiptText, recordReceipt } from './receipt.js'
+import { dayReceipt, entryReceipt, friendReceipt, monthReceipt, receiptText, recordReceipt, twoLines } from './receipt.js'
 
 const plain = (v) => Number(v).toFixed(2)
 const sum = (rows) => rows.reduce((s, r) => s + Math.round(Number(r.value) * 100), 0) / 100
@@ -189,4 +189,14 @@ test('movimento de um amigo: só se contar para o saldo', () => {
   assert.equal(one({ note: null }).title, 'emprestei-lhe')
   assert.equal(one({ status: 'cancelled' }), null)
   assert.equal(one({ status: 'pending', created_by: 'outro', user_id: 'eu' }), null)
+})
+
+test('nome comprido: passa para a segunda linha num espaço, sem perder letras', () => {
+  const lines = (text, max) => twoLines(text, (s) => [...s].length <= max)
+  assert.deepEqual(lines('Café', 10), ['Café'])
+  assert.deepEqual(lines('Prenda para a avó (loja)', 18), ['Prenda para a avó', '(loja)'])
+  assert.deepEqual(lines('Prenda para a avó (loja)', 17), ['Prenda para a avó', '(loja)'])
+  assert.deepEqual(lines('Supermercado', 5), ['Super', 'mercado'])
+  assert.deepEqual(lines('🎄🎁🎄🎁', 2), ['🎄🎁', '🎄🎁'])
+  assert.deepEqual(lines('ab', 0), ['a', 'b'])
 })

@@ -1,4 +1,5 @@
 import { t } from '../../i18n'
+import { twoLines } from '../../lib/receipt'
 import { write } from '../year/engrave'
 import { INKS } from '../year/inks'
 import { mascot } from '../year/note'
@@ -30,10 +31,16 @@ function dashes(ctx, y) {
   ctx.restore()
 }
 
-// O valor nunca se corta; o nome fica com o espaço que sobra.
+// O valor nunca se corta; o nome fica com o espaço que sobra e, se não couber, segue na linha de baixo.
 function row(ctx, { label, detail, value }, y, { size = 30, weight = 500 } = {}) {
   mono(ctx, value, RIGHT, y, { size, weight, align: 'right' })
-  mono(ctx, label, EDGE, y, { size, weight, max: RIGHT - EDGE - ctx.measureText(value).width - 24 })
+  const max = RIGHT - EDGE - ctx.measureText(value).width - 24
+  const [first, second] = twoLines(label, (text) => ctx.measureText(text).width <= max)
+  mono(ctx, first, EDGE, y, { size, weight, max })
+  if (second) {
+    y += 36
+    mono(ctx, second, EDGE, y, { size, weight, max: RIGHT - EDGE })
+  }
   if (detail) mono(ctx, detail, EDGE, y + 34, { size: 26, color: SOFT, max: RIGHT - EDGE })
   return y + (detail ? 80 : 48)
 }
@@ -57,11 +64,16 @@ function print(ctx, { title, subtitle, lines, sums, total, days, stamp }) {
   ctx.fill()
   mascot(ctx, WIDTH / 2, 96, 76)
   const middle = { align: 'center', max: RIGHT - EDGE }
-  mono(ctx, title, WIDTH / 2, 198, { ...middle, size: 42, weight: 700 })
-  mono(ctx, subtitle, WIDTH / 2, 240, { ...middle, size: 26, color: SOFT })
+  ctx.font = `700 42px ${MONO}`
+  let y = 150
+  for (const line of twoLines(title, (text) => ctx.measureText(text).width <= middle.max)) {
+    y += 48
+    mono(ctx, line, WIDTH / 2, y, { ...middle, size: 42, weight: 700 })
+  }
+  mono(ctx, subtitle, WIDTH / 2, y + 42, { ...middle, size: 26, color: SOFT })
 
-  dashes(ctx, 276)
-  let y = 330
+  dashes(ctx, y + 78)
+  y += 132
   for (const line of lines) y = row(ctx, line, y)
   if (lines.length > 0) {
     dashes(ctx, y - 14)
