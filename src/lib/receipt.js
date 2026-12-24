@@ -159,6 +159,18 @@ export function entryReceipt({ entry, friend, viewerId, money = eur }) {
   }
 }
 
+// Um nome comprido em duas linhas, partido num espaço (ou a meio, se for uma só palavra). `fits` diz se um
+// texto cabe na primeira; o que não couber na segunda corta-se ao desenhar.
+export function twoLines(text, fits) {
+  if (fits(text)) return [text]
+  const letters = [...text]
+  let end = letters.length - 1
+  while (end > 1 && !fits(letters.slice(0, end).join('').trimEnd())) end -= 1
+  const space = letters.lastIndexOf(' ', end)
+  const cut = space > 0 ? space : end
+  return [letters.slice(0, cut).join('').trimEnd(), letters.slice(cut).join('').trimStart()]
+}
+
 // O talão por extenso, para quem não vê a imagem.
 export function receiptText({ title, subtitle, lines, sums, total, stamp }) {
   const rows = [...lines, ...sums, total].map((r) => `${r.label}: ${r.value}`)
