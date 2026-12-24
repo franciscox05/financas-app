@@ -9,16 +9,16 @@ import { APP_URL, RITA_EMAIL, browser, env, login, settle } from './session.mjs'
 const DATES = ['2026-11-14', '2026-11-28', '2026-12-09']
 const marks = {}
 await Promise.all([['sofia', env.DEMO_EMAIL, 'Rita Ferreira'], ['rita', RITA_EMAIL, 'Sofia Martins']].map(async ([who, email, friend]) => {
-  const { context, page } = await login(email)
   const blocked = []
   let sushi = 'confirmed'
-  await context.route('**/rest/v1/**', (route) => {
+  // Bloqueio posto antes do login: nem o arranque da app escreve.
+  const { context, page } = await login(email, (c) => c.route('**/rest/v1/**', (route) => {
     const request = route.request()
     // As funções list_* são leituras, apesar de irem por POST.
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method()) || request.url().includes('/rpc/list_')) return route.fallback()
     blocked.push(`${request.method()} ${new URL(request.url()).pathname}`)
     return route.abort()
-  })
+  }))
   await context.route('**/rest/v1/ledger_entries?**', async (route) => {
     // Depois de aceite não há pendentes: sem isto ficava um 1 vermelho no separador Amigos.
     if (sushi === 'confirmed' && route.request().url().includes('status.eq.pending')) return route.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } })
@@ -32,8 +32,10 @@ await Promise.all([['sofia', env.DEMO_EMAIL, 'Rita Ferreira'], ['rita', RITA_EMA
   const shoot = async (name, targets) => {
     await page.goto(APP_URL + href)
     await settle(page)
-    for (const [part, find, top] of targets) {
-      await find.evaluate((el, t) => window.scrollTo(0, t === null ? 0 : window.scrollY + el.getBoundingClientRect().top - t), top)
+    // Espaço a mais no fim, para a linha do sushi ficar à mesma altura antes e depois de aceite.
+    await page.addStyleTag({ content: 'body{padding-bottom:600px!important}' })
+    for (const [part, find, top, anchor = find] of targets) {
+      await anchor.evaluate((el, t) => window.scrollTo(0, t === null ? 0 : window.scrollY + el.getBoundingClientRect().top - t), top)
       await page.waitForTimeout(250)
       await page.screenshot({ path: `public/captures/duas-${name}-${part}.png` })
       marks[`${name}-${part}`] = await find.boundingBox({ timeout: 4000 })
@@ -42,10 +44,13 @@ await Promise.all([['sofia', env.DEMO_EMAIL, 'Rita Ferreira'], ['rita', RITA_EMA
   }
   const card = page.locator('section', { hasText: 'Neste momento' }).first()
   const list = page.getByText('Sushi com a malta', { exact: true }).first()
+  const row = page.locator('li', { hasText: 'Sushi com a malta' }).first()
   sushi = 'pending'
-  await shoot(`${who}-antes`, [['lista', who === 'rita' ? page.getByRole('button', { name: 'Aceitar' }).first() : list, who === 'rita' ? 420 : 330]])
+  await shoot(`${who}-antes`, [['lista', who === 'rita' ? page.getByRole('button', { name: 'Aceitar' }).first() : list, 330, list]])
+  marks[`${who}-antes-linha`] = await row.boundingBox()
   sushi = 'confirmed'
   await shoot(who, [['saldo', card, null], ['lista', list, 330]])
+  marks[`${who}-linha`] = await row.boundingBox()
   console.log(who, 'escritas bloqueadas:', blocked.join(', ') || 'nenhuma')
   await context.close()
 }))

@@ -3,6 +3,7 @@
 import { AbsoluteFill, Img, staticFile, useCurrentFrame } from 'remotion'
 import { Episode } from '../episodio'
 import { BEZEL, NAVY, Phone, Screen, Tap, ease, hop, inOut, lerp, push } from '../partes'
+import marks from '../talao/marks.json'
 import * as T from './timeline'
 
 const FLOOR = 1500 // onde assenta a última mensagem
@@ -15,7 +16,7 @@ const bubble = (at: number, text: string, size = SIZE, extra: Partial<Item> = {}
 const day = (at: number, text: string): Item => ({ at, text, height: 74, day: true })
 
 // O texto do lembrete é o que a app escreve (src/lib/contactMessage.js), com os dados da conta de demonstração.
-const REMINDER = 'Olá Miguel! Ficou\npendente 27,50 € (Sushi\ncom a malta). Podes enviar\nquando puderes? Obrigado!'
+const REMINDER = 'Olá Miguel! Ficou\npendente 27,50 € (Uber\npara casa, Sushi com a\nmalta). Podes enviar\nquando puderes? Obrigado!'
 const ITEMS: Item[] = [
   day(-60, 'Sexta'),
   bubble(-60, '...', SIZE, { until: T.LATERS[0] - 12 }),
@@ -74,25 +75,34 @@ const Dots = () => {
   )
 }
 
-// Ficha do Miguel na app: primeiro o saldo, depois o botão de lembrar.
-const BALANCE = { x: 16, y: 425, width: 358, height: 200 }
-const REMIND = { x: 16, y: 733, width: 288, height: 44 }
+// Ficha do Miguel na app: primeiro o saldo, depois a folha "Mais opções", onde está o lembrete.
+const BALANCE = marks.saldo
+const SHEET = marks.folha
 const App = () => {
   const f = useCurrentFrame()
   const k = 2.2
   const enter = push(f, T.APP, 17, 85)
   const leave = ease(f, T.BACK, T.BACK + 26, inOut)
-  const scroll = ease(f, T.TO_BUTTON.from, T.TO_BUTTON.to, inOut)
-  const y = lerp(60, -620, scroll) + (1 - enter) * 1900 + leave * 2700
+  const sheet = ease(f, T.TO_BUTTON.from + 4, T.TO_BUTTON.to)
+  const y = 60 + (1 - enter) * 1900 + leave * 2700
   const pop = hop(f, T.AMOUNT, 40)
   return (
     <Phone x={(1080 - (390 + BEZEL * 2) * k) / 2} y={y} k={k}>
-      <Screen name="miguel" />
+      <Screen name="miguel-ficha" />
       {/* O cartão do saldo salta quando se diz "quanto falta". */}
       <div style={{ position: 'absolute', left: BALANCE.x, top: BALANCE.y, width: BALANCE.width, height: BALANCE.height, borderRadius: 22, overflow: 'hidden', transform: `scale(${1 + 0.08 * pop})` }}>
-        <Img src={staticFile('captures/miguel.png')} style={{ position: 'absolute', width: 390, height: 844, left: -BALANCE.x, top: -BALANCE.y }} />
+        <Img src={staticFile('captures/miguel-ficha.png')} style={{ position: 'absolute', width: 390, height: 844, left: -BALANCE.x, top: -BALANCE.y }} />
       </div>
-      <Tap at={T.TAP} box={REMIND} />
+      <Tap at={T.TO_BUTTON.from} box={marks.mais} />
+      {/* A página escurece por trás; a faixa de cima já vem desfocada na captura. */}
+      <div style={{ position: 'absolute', inset: 0, background: '#000', opacity: 0.6 * sheet }} />
+      <div style={{ position: 'absolute', left: 0, top: 0, width: 390, height: SHEET.y, overflow: 'hidden', opacity: sheet }}>
+        <Screen name="miguel-opcoes" />
+      </div>
+      <div style={{ position: 'absolute', left: 0, top: SHEET.y, width: 390, height: SHEET.height, overflow: 'hidden', borderRadius: '32px 32px 0 0', transform: `translateY(${(1 - sheet) * SHEET.height}px)` }}>
+        <Img src={staticFile('captures/miguel-opcoes.png')} style={{ position: 'absolute', width: 390, height: 844, left: 0, top: -SHEET.y }} />
+      </div>
+      <Tap at={T.TAP} box={marks.whatsapp} />
     </Phone>
   )
 }

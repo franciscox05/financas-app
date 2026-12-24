@@ -9,6 +9,8 @@ import { Trocos } from './trocos/Trocos'
 import { DURATION as TROCOS_DURATION } from './trocos/timeline'
 import { Duas } from './duas/Duas'
 import { DURATION as DUAS_DURATION, FPS as DUAS_FPS } from './duas/timeline'
+import { Ordenado } from './ordenado/Ordenado'
+import { DURATION as ORDENADO_DURATION } from './ordenado/timeline'
 import { Talao } from './talao/Talao'
 import { DURATION as TALAO_DURATION, FPS as TALAO_FPS } from './talao/timeline'
 import { DURATION, FPS } from './timeline'
@@ -40,6 +42,8 @@ export const Root = () => (
     {/* "O talão": pitch de 30 s em papel (ver src/talao). */}
     <Composition id="Talao" component={Talao} durationInFrames={TALAO_DURATION} fps={TALAO_FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
     <Composition id="TalaoVertical" component={Talao} durationInFrames={TALAO_DURATION} fps={TALAO_FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
+    <Composition id="Ordenado" component={Ordenado} durationInFrames={ORDENADO_DURATION} fps={TALAO_FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
+    <Composition id="OrdenadoVertical" component={Ordenado} durationInFrames={ORDENADO_DURATION} fps={TALAO_FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
     {/* "Duas versões": ecrã partido em dois (ver src/duas). */}
     <Composition id="Duas" component={Duas} durationInFrames={DUAS_DURATION} fps={DUAS_FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
     <Composition id="DuasVertical" component={Duas} durationInFrames={DUAS_DURATION} fps={DUAS_FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
