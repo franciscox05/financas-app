@@ -2,22 +2,13 @@
 // desenhado só a partir do número dele (render(f)), para o Remotion poder saltar à vontade.
 // Unidades = px do vídeo com zoom 1. Cada sítio da mesa tem a origem em cima à esquerda, y para baixo.
 import * as THREE from 'three'
+import { clamp01, createStage, inOut, lerp, out, outSoft, smooth, span, type Bend, type Pose } from './stage'
+import marks from './marks.json'
 import * as T from './timeline'
-import { BEZEL, MARGIN, ROW, crop, paintCoupon, paintEnd, paintHeader, paintMonth, paper, phone, rng, stampInk, type Edges } from './textures'
+import { BEZEL, MARGIN, ROW, area, crop, paintCoupon, paintEnd, paintHeader, paintMonth, phone, rng, stampInk } from './textures'
 
 export const NAVY = '#001260'
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-const lerp = (a: number, z: number, t: number) => a + (z - a) * t
-const span = (f: number, from: number, len: number) => clamp01((f - from) / len)
-const out = (t: number) => 1 - (1 - t) ** 4
-const outSoft = (t: number) => 1 - (1 - t) ** 2.2
-const inOut = (t: number) => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2)
-const smooth = (t: number) => t * t * (3 - 2 * t)
-
 export type Captures = Record<'pending' | 'accepted' | 'pays' | 'list' | 'balance', HTMLImageElement>
-type Bend = (x: number, y: number) => [number, number, number]
-type Pose = { x: number; y: number; z?: number; rx?: number; ry?: number; rz?: number; s?: number }
-
 export const layoutOf = (vertical: boolean) => {
   const W = vertical ? 1080 : 1920
   const H = vertical ? 1920 : 1080
@@ -61,86 +52,12 @@ export const cameraAt = (f: number, L: Layout) => {
   return { x, y, zoom: z }
 }
 
+type Paper = ReturnType<ReturnType<typeof createStage>['makePaper']>
+
 export const createWorld = (canvas: HTMLCanvasElement, vertical: boolean, shots: Captures) => {
   const L = layoutOf(vertical)
   const { W, H } = L
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(1)
-  renderer.setSize(W * 2, H * 2, false)
-  renderer.localClippingEnabled = true
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  const scene = new THREE.Scene()
-  scene.background = new THREE.Color(NAVY)
-
-  const FOV = 24
-  const camera = new THREE.PerspectiveCamera(FOV, W / H, 50, 20000)
-  const distance = H / 2 / Math.tan((FOV / 2) * (Math.PI / 180))
-
-  scene.add(new THREE.AmbientLight('#eef2ff', Math.PI * 0.56))
-  const sun = new THREE.DirectionalLight('#ffffff', Math.PI * 0.46)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
-  sun.shadow.radius = 7
-  sun.shadow.bias = -0.0006
-  sun.shadow.normalBias = 1.5
-  const reach = Math.max(W, H) * 0.72
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 100, far: 6000 })
-  scene.add(sun, sun.target)
-
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(W * 6, H * 6), new THREE.ShadowMaterial({ color: '#00031c', opacity: 0.62 }))
-  table.receiveShadow = true
-  scene.add(table)
-
-  const texture = (source: HTMLCanvasElement) => {
-    const t = new THREE.CanvasTexture(source)
-    t.colorSpace = THREE.SRGBColorSpace
-    t.anisotropy = 8
-    return t
-  }
-  const place = (o: THREE.Object3D, p: Pose) => {
-    o.position.set(p.x, -p.y, p.z ?? 0)
-    o.rotation.set(p.rx ?? 0, p.ry ?? 0, -(p.rz ?? 0))
-    o.scale.setScalar(p.s ?? 1)
-  }
-
-  // --- Papel ---------------------------------------------------------------------
-  const makePaper = (w: number, h: number, edges: Edges, paint: (c: CanvasRenderingContext2D) => void, seed: number) => {
-    const geometry = new THREE.PlaneGeometry(w + MARGIN * 2, h + MARGIN * 2, Math.ceil(w / 14), Math.ceil(h / 14))
-    const rest = Float32Array.from(geometry.attributes.position.array)
-    const material = new THREE.MeshLambertMaterial({ map: texture(paper(w, h, edges, paint, seed)), side: THREE.DoubleSide, alphaTest: 0.5 })
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.castShadow = mesh.receiveShadow = true
-    scene.add(mesh)
-    // bend recebe e devolve coordenadas locais com y para baixo e origem no centro.
-    const bend = (fn: Bend) => {
-      const p = geometry.attributes.position
-      for (let i = 0; i < p.count; i++) {
-        const [x, y, z] = fn(rest[i * 3], -rest[i * 3 + 1])
-        p.setXYZ(i, x, -y, z)
-      }
-      p.needsUpdate = true
-      geometry.computeVertexNormals()
-    }
-    return { mesh, material, bend, w, h, show: (p: Pose | null) => ((mesh.visible = !!p), p && place(mesh, p)) }
-  }
-  type Paper = ReturnType<typeof makePaper>
-  // Papel pousado nunca fica perfeitamente liso.
-  const resting = (p: Paper, seed: number, amount = 1): Bend => (x, y) => {
-    const u = x / p.w
-    const v = y / p.h
-    return [x, y, 5 + amount * (26 * (u * u + v * v) * (0.6 + 0.4 * Math.sin(seed)) + 7 * Math.sin(u * 5 + seed) * Math.cos(v * 4 + seed * 2))]
-  }
-
-  // --- Cartões da app (sem luz: as cores são as da app) -------------------------------
-  const makeCard = (source: HTMLCanvasElement, w: number) => {
-    const h = (w * source.height) / source.width
-    const material = new THREE.MeshBasicMaterial({ map: texture(source), transparent: true, alphaTest: 0.02 })
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material)
-    mesh.castShadow = true
-    scene.add(mesh)
-    return { mesh, material, w, h, show: (p: Pose | null) => ((mesh.visible = !!p), p && place(mesh, p)) }
-  }
+  const { scene, texture, place, makePaper, makeCard, resting, makeStamper, unroll, draw, dispose } = createStage(canvas, W, H, NAVY)
 
   // --- 1. Talão ---------------------------------------------------------------------
   // `along`: eixo em que o papel sai. 9:16 sobe da impressora; 16:9 sai da direita para a esquerda.
@@ -235,19 +152,9 @@ export const createWorld = (canvas: HTMLCanvasElement, vertical: boolean, shots:
     return { paper: p, ink, pose, inkAt, from: i ? { x: vertical ? 0 : 900, y: vertical ? -900 : 0 } : { x: 0, y: 0 } }
   })
   // O carimbo: um bloco que cai, tapa a tira e volta a subir.
-  const stamper = new THREE.Group()
-  {
-    const [w, h] = vertical ? [330, 160] : [306, 150]
-    const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, 90), new THREE.MeshLambertMaterial({ color: '#1a31ad' }))
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(52, 62, 170, 48), new THREE.MeshLambertMaterial({ color: '#3450d6' }))
-    grip.rotation.x = Math.PI / 2
-    grip.position.z = 130
-    block.castShadow = grip.castShadow = true
-    stamper.add(block, grip)
-    scene.add(stamper)
-  }
-  const pays = makeCard(crop(shots.pays, 62, 887, 1046, 281, 36), vertical ? 860 : 720)
-  const list = makeCard(crop(shots.list, 48, 926, 1074, 703, 62), vertical ? 860 : 720)
+  const stamper = vertical ? makeStamper(330, 160) : makeStamper(306, 150)
+  const pays = makeCard(area(shots.pays, marks.paga, 12), vertical ? 860 : 720)
+  const list = makeCard(area(shots.list, marks.amigos), vertical ? 860 : 720)
 
   // --- 4. Mês ---------------------------------------------------------------------------------
   const s3 = L.stations[3]
@@ -260,31 +167,13 @@ export const createWorld = (canvas: HTMLCanvasElement, vertical: boolean, shots:
     const p = makePaper(430, 210, vertical ? { bottom: 70 + i } : { top: 70 + i }, paintMonth(430, 210, name, amount), 30 + i)
     return { paper: p, x: s3.x + heap.x + spots[i][0], y: s3.y + heap.y + spots[i][1], rz: (random() - 0.5) * 0.5, spin: (random() - 0.5) * 1.6, dx: spots[i][0], dy: spots[i][1] }
   })
-  const balance = makeCard(crop(shots.balance, 48, 750, 1074, 795, 62), vertical ? 900 : 860)
+  const balance = makeCard(area(shots.balance, marks.balanco), vertical ? 900 : 860)
 
   // --- 5. Fim ---------------------------------------------------------------------------------
   const s4 = L.stations[4]
   const [ew, eh] = vertical ? [840, 760] : [1130, 500]
   const end = makePaper(ew, eh, vertical ? { bottom: 90 } : { right: 90 }, paintEnd(ew, eh, vertical), 50)
   const endPose: Pose = vertical ? { x: s4.x + 540, y: s4.y + 738 + eh / 2 } : { x: s4.x + 690 + ew / 2, y: s4.y + 540 }
-  // Desenrolar: o que ainda não saiu está enrolado na ponta, num cilindro que vai encolhendo.
-  const unroll = (progress: number): Bend => {
-    const length = vertical ? eh : ew
-    const open = lerp(-MARGIN, length + MARGIN * 2, progress)
-    const flat = resting(end, 3, 0.5)
-    return (x, y) => {
-      const s = (vertical ? y : x) + length / 2
-      if (s <= open) return flat(x, y)
-      const wrapped = s - open
-      const r0 = 20 + 26 * (1 - progress)
-      const r = r0 + wrapped * 0.012
-      const a = wrapped / r
-      const along = open - length / 2 + Math.sin(a) * r
-      const z = 5 + r0 - Math.cos(a) * r
-      return vertical ? [x, along, z + 4] : [along, y, z + 4]
-    }
-  }
-
   // --- Fotograma ----------------------------------------------------------------------------------
   const enter = (f: number, at: number, dist: number) => {
     const t = out(span(f, at, 34))
@@ -293,9 +182,6 @@ export const createWorld = (canvas: HTMLCanvasElement, vertical: boolean, shots:
 
   const render = (f: number) => {
     const cam = cameraAt(f, L)
-    camera.position.set(cam.x, -cam.y, distance / cam.zoom)
-    sun.target.position.set(cam.x, -cam.y, 0)
-    sun.position.set(cam.x - 900, -cam.y + 1300, 2600)
 
     // 1. Talão
     const inFirst = f < T.TO_RITA.to
@@ -413,9 +299,9 @@ export const createWorld = (canvas: HTMLCanvasElement, vertical: boolean, shots:
     const half = vertical ? (408 + MARGIN) / (eh + MARGIN * 3) : 1
     const rest = smooth(span(f, T.UNROLL_REST.from, T.UNROLL_REST.to - T.UNROLL_REST.from))
     end.show(fifth ? endPose : null)
-    if (fifth) end.bend(unroll(roll * half + rest * (1 - half)))
+    if (fifth) end.bend(unroll(end, roll * half + rest * (1 - half), vertical))
 
-    renderer.render(scene, camera)
+    draw(cam)
   }
-  return { render, dispose: () => renderer.dispose() }
+  return { render, dispose }
 }

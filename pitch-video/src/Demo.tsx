@@ -12,7 +12,7 @@ const INTRO = 3 * FPS_
 const OUTRO = 4 * FPS_
 
 const CHAPTERS = {
-  registar: ['Regista o gasto', 'Valor, nota e categoria'],
+  registar: ['Regista o gasto', 'Valor, nota, categoria, conta e dia'],
   dividir: ['Divide com amigos', 'Escolhe quem foi e divide por igual'],
   confirmar: ['O amigo confirma', 'A Rita recebe o pedido e aceita'],
   receber: ['Quando devolvem', 'A app mostra o que fica pago'],

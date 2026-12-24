@@ -12,7 +12,8 @@ export const RITA_EMAIL = 'demo-rita@financasapp.com' // mesma password da Sofia
 export const APP_URL = process.env.APP_URL ?? 'http://localhost:5199'
 export const browser = await chromium.launch()
 
-export async function login(email) {
+// `setup(context)` corre antes da primeira página: é aí que se trocam leituras e se bloqueiam escritas.
+export async function login(email, setup) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 3,
@@ -35,6 +36,7 @@ export async function login(email) {
       })
     }
   })
+  await setup?.(context)
   const page = await context.newPage()
   page.setDefaultTimeout(15000)
   await page.goto(`${APP_URL}/login`)

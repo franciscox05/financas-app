@@ -16,8 +16,8 @@ Visual: azul-marinho `#001260` e azul da moeda `#2f6bff` (ícone da app); o masc
 Outro pitch, com outra ideia: a conta do jantar em papel, sobre uma mesa azul. Código em `src/talao/` (tempos e textos em `timeline.ts`, papel e câmara em `world.ts`, desenho em `textures.ts`). Desenho e razões em `../docs/superpowers/specs/2026-12-23-video-talao-design.md`.
 
 ```bash
-# Usa as capturas de `npm run capture` e mais uma, que não escreve na BD (app a correr na porta 5199):
-node capture-talao.mjs
+# Ecrãs, sem escrever na BD (app a correr na porta 5199):
+node capture-duas.mjs && node capture-talao.mjs
 # Música e efeitos -> public/music/talao.wav (precisa do SFX Kit em ~/Documents/sfx-kit ou em SFX_KIT):
 node talao-audio.mjs
 SCALE=1 GL=angle node render-chunks.mjs TalaoVertical talao/sem-voz/stingy-talao-9x16 1080:1920
@@ -37,6 +37,20 @@ A música fica sempre no mesmo volume baixo, com ou sem voz; os efeitos descem q
 
 Voz: Gemini 3.8 Flash TTS no Google AI Studio (escalão gratuito), voz Fola. Estilo: "Português europeu de Portugal, sotaque nativo de Lisboa (nunca brasileiro). Mulher jovem, voz clara e luminosa, tom médio-alto, sempre igual do princípio ao fim. Conta uma história curta a um amigo, com calma e confiança. Expressiva e cúmplice, com um sorriso muito leve, sem rir e sem gargalhadas. Entoação viva e natural, dicção clara, ritmo tranquilo. Pausa nítida de um segundo entre cada linha." O texto está nos comentários de `VOICE`. Cada gravação sai diferente: com uma nova é preciso medir outra vez os segundos.
 
+## "Para onde foi o ordenado?" (29 s, 60 fps)
+
+O segundo vídeo de papel, sobre as funcionalidades e sem amigos: o ordenado e os gastos saem da impressora, um café entra no Registo, a renda lança-se com um toque, o limite, a pesquisa em todo o histórico e o mês arrumado por categoria. Código em `src/ordenado/`; a mesa, o papel, os cartões e o carimbo são os do talão (`src/talao/stage.ts` e `Paper.tsx`).
+
+O mês é inventado e está num só sítio (`src/ordenado/mes.ts`): é o que se imprime no talão e o que a app mostra nas capturas, para as contas baterem certo.
+
+```bash
+node capture-ordenado.mjs  # troca as leituras no browser e bloqueia as escritas desde antes do login
+node ordenado-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs OrdenadoVertical ordenado/sem-voz/stingy-ordenado-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Ordenado ordenado/sem-voz/stingy-ordenado-16x9 1920:1080
+node voz.mjs ordenado
+```
+
 ## "Duas versões" (30 s) e a série "Tens um amigo assim"
 
 Vídeos planos, sem 3D, com a mesma voz e a mesma regra de `VOICE` e `say()` do talão. As peças comuns (texto, telemóvel, toque, fecho) estão em `src/partes.tsx` e o motor de som em `som.mjs`; cada vídeo só tem os seus tempos, a sua imagem e a sua partitura.
@@ -55,7 +69,7 @@ SCALE=1 GL=angle node render-chunks.mjs DuasVertical duas/sem-voz/stingy-duas-9x
 SCALE=1 GL=angle node render-chunks.mjs Duas duas/sem-voz/stingy-duas-16x9 1920:1080
 node voz.mjs duas
 
-node depois-audio.mjs  # usa a captura miguel.png de `npm run capture`
+node depois-audio.mjs  # ecrãs do Miguel: capture-talao.mjs
 SCALE=1 GL=angle node render-chunks.mjs Depois depois/sem-voz/stingy-depois-9x16 1080:1920
 node voz.mjs depois
 
@@ -86,6 +100,7 @@ npm run render             # out/pitch-48s/stingy-16x9.mp4
 
 # Folha de fotogramas para rever o desenho sem renderizar tudo:
 node stills.mjs PitchVertical out/folha.png 0 5 12 20 25 36
+node stills.mjs OrdenadoVertical out/folha.png 0-29/0.5   # um intervalo: uma só página, muito mais rápido nos vídeos 3D
 
 # Depois de mexer na câmara (CAMERA/ORBIT) ou nos toques: todos ficam à vista?
 npm run check:camera

@@ -1,38 +1,62 @@
 {
+  "sofia-antes-lista": {
+    "x": 32,
+    "y": 329.59375,
+    "width": 201.8125,
+    "height": 24
+  },
   "rita-antes-lista": {
     "x": 32,
-    "y": 420.09375,
+    "y": 426.59375,
     "width": 79.8125,
     "height": 44
   },
-  "sofia-antes-lista": {
-    "x": 32,
-    "y": 330.09375,
-    "width": 186.296875,
-    "height": 24
-  },
-  "rita-saldo": {
+  "sofia-antes-linha": {
     "x": 16,
-    "y": 401.59375,
+    "y": 321.59375,
     "width": 358,
-    "height": 200
+    "height": 146
   },
-  "rita-lista": {
-    "x": 32,
-    "y": 330.09375,
-    "width": 132.078125,
-    "height": 24
+  "rita-antes-linha": {
+    "x": 16,
+    "y": 321.59375,
+    "width": 358,
+    "height": 157
   },
   "sofia-saldo": {
     "x": 16,
-    "y": 401.59375,
+    "y": 375.59375,
     "width": 358,
-    "height": 200
+    "height": 240
+  },
+  "rita-saldo": {
+    "x": 16,
+    "y": 375.59375,
+    "width": 358,
+    "height": 240
+  },
+  "rita-lista": {
+    "x": 32,
+    "y": 329.59375,
+    "width": 132.078125,
+    "height": 24
   },
   "sofia-lista": {
     "x": 32,
-    "y": 342.09375,
+    "y": 329.59375,
     "width": 132.078125,
     "height": 24
+  },
+  "rita-linha": {
+    "x": 16,
+    "y": 321.59375,
+    "width": 358,
+    "height": 128
+  },
+  "sofia-linha": {
+    "x": 16,
+    "y": 321.59375,
+    "width": 358,
+    "height": 76
   }
 }

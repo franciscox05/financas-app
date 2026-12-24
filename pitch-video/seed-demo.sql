@@ -151,7 +151,7 @@ begin
     (uid, acc_ordem, c_alim,           18.50, 'expense', '2026-11-10', 'Almoço na tasca',   '2026-11-10 13:30'),
     (uid, acc_ordem, c_alim,           51.20, 'expense', '2026-11-18', 'Pingo Doce',        '2026-11-18 19:00'),
     (uid, acc_ordem, c_saude,          14.90, 'expense', '2026-11-22', 'Farmácia',          '2026-11-22 18:00'),
-    (uid, acc_ordem, c_invest,        200.00, 'expense', '2026-11-26', 'Reforço ETF',       '2026-11-26 10:00'),
+    (uid, acc_ordem, c_invest,        200.00, 'expense', '2026-11-12', 'Reforço ETF',       '2026-11-12 10:00'),
     (uid, acc_ordem, c_salario,      1150.00, 'income',  '2026-12-01', 'Ordenado dezembro',  '2026-12-01 09:00'),
     (uid, acc_ordem, c_casa,          350.00, 'expense', '2026-12-02', 'Renda do quarto',   '2026-12-02 10:00'),
     (uid, acc_ordem, c_transp,         40.00, 'expense', '2026-12-02', 'Passe Navegante',   '2026-12-02 08:00'),

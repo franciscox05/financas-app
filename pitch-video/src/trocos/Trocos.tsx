@@ -61,7 +61,10 @@ const Bubble = ({ at, out, top, children }: { at: number; out: number; top: numb
   return <div style={{ position: 'absolute', right: 84, top, padding: '34px 50px', borderRadius: 56, borderBottomRightRadius: 12, background: '#fff', color: NAVY, fontSize: 96, lineHeight: 1.08, whiteSpace: 'pre', transform: `scale(${lerp(0.5, 1, t)})`, transformOrigin: '100% 100%', opacity: Math.min(1, t * 2.5) }}>{children}</div>
 }
 
-const LIST = { x: 16, y: marks['trocos-lista-primeiro'].y - 8, width: 358, row: 72 }
+const FIRST = marks['trocos-lista-primeiro']
+const LIST = { x: FIRST.x, y: FIRST.y, width: FIRST.width, row: FIRST.height }
+const BARS = { top: 83, bottom: 50 } // cabeçalho e separadores da app, que não correm com a página
+const PAGE = 844 - BARS.top - BARS.bottom
 const CARD = marks['trocos-5-saldo']
 const App = () => {
   const f = useCurrentFrame()
@@ -75,7 +78,7 @@ const App = () => {
   )
   return (
     <Phone x={(1080 - (390 + BEZEL * 2) * k) / 2} y={-120 + (1 - enter) * 2060} k={k}>
-      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${up * 844}px)` }}>
+      <div style={{ position: 'absolute', inset: 0, clipPath: `inset(${BARS.top}px 0 ${BARS.bottom}px)`, transform: `translateY(${up * PAGE}px)` }}>
         <Screen name="trocos-lista" />
         {T.ROWS.map((at, i) => {
           // A lista vem do mais recente para o mais antigo: apontam-se de baixo para cima.
@@ -89,12 +92,12 @@ const App = () => {
           )
         })}
       </div>
-      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${(up - 1) * 844}px)` }}>
+      <div style={{ position: 'absolute', inset: 0, clipPath: `inset(${BARS.top}px 0 ${BARS.bottom}px)`, transform: `translateY(${(up - 1) * PAGE}px)` }}>
         <Screen name={`trocos-${count}`} />
         <div style={{ position: 'absolute', left: CARD.x, top: CARD.y, width: CARD.width, height: CARD.height, borderRadius: 22, overflow: 'hidden', transform: `scale(${1 + 0.08 * pop})` }}>{crop(`trocos-${count}`, CARD)}</div>
       </div>
       {/* O cabeçalho e a barra de baixo ficam no sítio enquanto a página corre. */}
-      {[{ x: 0, y: 0, width: 390, height: 83 }, { x: 0, y: 794, width: 390, height: 50 }].map((box) => (
+      {[{ x: 0, y: 0, width: 390, height: BARS.top }, { x: 0, y: 844 - BARS.bottom, width: 390, height: BARS.bottom }].map((box) => (
         <div key={box.y} style={{ position: 'absolute', left: 0, top: box.y, width: box.width, height: box.height, overflow: 'hidden' }}>
           {crop('trocos-lista', box)}
         </div>
@@ -114,7 +117,7 @@ export const Trocos = ({ sound = true }: { sound?: boolean }) => {
           Paga tu este café.
         </Bubble>
         <Bubble at={T.PROMISE} out={T.AGAIN - 14} top={450}>
-          O próximo pago eu!
+          {'O próximo\npago eu!'}
         </Bubble>
         <Bubble at={T.AGAIN} out={T.APP + 20} top={350}>
           {'O próximo é\nque pago eu!'}

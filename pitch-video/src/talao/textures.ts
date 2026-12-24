@@ -1,4 +1,5 @@
 // Papel, carimbo, telemóvel e cartões da app, desenhados em canvas para servirem de textura.
+import marks from '../duas/marks.json'
 import { BILL } from './timeline'
 
 export const DENSITY = 2.4 // píxeis de textura por unidade (o vídeo é desenhado ao dobro, com zoom até 1,2)
@@ -78,14 +79,14 @@ export const paper = (w: number, h: number, edges: Edges, paint: (ctx: CanvasRen
   return canvas
 }
 
-const text = (ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, o: { bold?: boolean; font?: string; align?: CanvasTextAlign; alpha?: number } = {}) => {
+export const text = (ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, o: { bold?: boolean; font?: string; align?: CanvasTextAlign; alpha?: number } = {}) => {
   ctx.font = `${o.bold ? 700 : 400} ${size}px "${o.font ?? MONO}"`
   ctx.textAlign = o.align ?? 'left'
   ctx.globalAlpha = o.alpha ?? 1
   ctx.fillText(value, x, y)
   ctx.globalAlpha = 1
 }
-const dashes = (ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) => {
+export const dashes = (ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) => {
   ctx.save()
   ctx.lineWidth = 2.5
   ctx.setLineDash([11, 9])
@@ -133,11 +134,11 @@ export const paintMonth = (w: number, h: number, name: string, amount: string) =
   text(ctx, amount, w - 30, h - 36, amount.length > 8 ? 58 : 64, { bold: true, align: 'right' })
 }
 
-export const paintEnd = (w: number, h: number, vertical: boolean) => (ctx: CanvasRenderingContext2D) => {
+export const paintEnd = (w: number, h: number, vertical: boolean, tagline: [string, string] = ['Contas certas', 'entre amigos.']) => (ctx: CanvasRenderingContext2D) => {
   if (vertical) {
     text(ctx, 'Stingy', w / 2, 330, 230, { bold: true, font: DISPLAY, align: 'center' })
-    text(ctx, 'Contas certas', w / 2, 430, 62, { bold: true, font: DISPLAY, align: 'center' })
-    text(ctx, 'entre amigos.', w / 2, 500, 62, { bold: true, font: DISPLAY, align: 'center' })
+    text(ctx, tagline[0], w / 2, 430, 62, { bold: true, font: DISPLAY, align: 'center' })
+    text(ctx, tagline[1], w / 2, 500, 62, { bold: true, font: DISPLAY, align: 'center' })
     dashes(ctx, 60, 556, w - 60, 556)
     text(ctx, 'Instala pelo browser,', w / 2, 618, 36, { align: 'center' })
     text(ctx, 'sem App Store', w / 2, 666, 36, { align: 'center' })
@@ -145,13 +146,13 @@ export const paintEnd = (w: number, h: number, vertical: boolean) => (ctx: Canva
   }
   const x = 84
   text(ctx, 'Stingy', x - 8, 230, 240, { bold: true, font: DISPLAY })
-  text(ctx, 'Contas certas entre amigos.', x, 326, 58, { bold: true, font: DISPLAY })
+  text(ctx, tagline.join(' '), x, 326, 58, { bold: true, font: DISPLAY })
   dashes(ctx, x, 372, w - 70, 372)
   text(ctx, 'Instala pelo browser, sem App Store', x, 432, 34)
 }
 
 // Carimbo: tinta azul com falhas.
-export const stampInk = (w: number, h: number, seed: number) => {
+export const stampInk = (w: number, h: number, seed: number, word = 'PAGO', size = 0.68) => {
   const { canvas, ctx } = makeCanvas(w * DENSITY, h * DENSITY)
   ctx.scale(DENSITY, DENSITY)
   ctx.strokeStyle = ctx.fillStyle = '#2f6bff'
@@ -159,9 +160,9 @@ export const stampInk = (w: number, h: number, seed: number) => {
   ctx.beginPath()
   ctx.roundRect(8, 8, w - 16, h - 16, 20)
   ctx.stroke()
-  ctx.font = `700 ${h * 0.68}px "${DISPLAY}"`
+  ctx.font = `700 ${h * size}px "${DISPLAY}"`
   ctx.textAlign = 'center'
-  ctx.fillText('PAGO', w / 2, h * 0.735)
+  ctx.fillText(word, w / 2, h * (0.5 + (size / 0.68) * 0.235))
   ctx.globalCompositeOperation = 'destination-out'
   const random = rng(seed)
   for (let i = 0; i < 1500; i++) {
@@ -184,7 +185,10 @@ export const crop = (img: HTMLImageElement, x: number, y: number, w: number, h: 
 
 // Telemóvel deitado na mesa. `empty`: a linha do sushi ainda não chegou.
 export const BEZEL = 10 // px CSS
-export const ROW = { x: 16, y: 322, w: 358, h: 152 } // linha do sushi na captura (px CSS)
+const line = marks['rita-antes-linha']
+export const ROW = { x: line.x, y: line.y, w: line.width, h: line.height } // linha do sushi na captura (px CSS)
+// Recorte de uma captura pela caixa de um elemento (px CSS; as capturas têm 3x).
+export const area = (img: HTMLImageElement, b: { x: number; y: number; width: number; height: number }, radius = 22) => crop(img, b.x * 3, b.y * 3, b.width * 3, b.height * 3, radius * 3)
 export const phone = (img: HTMLImageElement, empty = false) => {
   const k = 3
   const { canvas, ctx } = makeCanvas((390 + BEZEL * 2) * k, (844 + BEZEL * 2) * k)

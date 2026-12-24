@@ -6,14 +6,14 @@ import { APP_URL, browser, env, login, settle } from './session.mjs'
 
 const COFFEES = ['2026-12-01', '2026-12-03', '2026-12-07', '2026-12-10', '2026-12-14']
 const marks = {}
-const { context, page } = await login(env.DEMO_EMAIL)
 const blocked = []
-await context.route('**/rest/v1/**', (route) => {
+// Bloqueio posto antes do login: nem o arranque da app escreve.
+const { context, page } = await login(env.DEMO_EMAIL, (c) => c.route('**/rest/v1/**', (route) => {
   const request = route.request()
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method()) || request.url().includes('/rpc/list_')) return route.fallback()
   blocked.push(`${request.method()} ${new URL(request.url()).pathname}`)
   return route.abort()
-})
+}))
 const shot = async (name, targets) => {
   await settle(page)
   await page.evaluate(() => document.activeElement?.blur())
@@ -30,9 +30,12 @@ const scrollTo = (locator, top) => locator.first().evaluate((el, t) => window.sc
   const picks = page.locator('select[aria-label^="Categoria ou pessoa da parte"]')
   const amounts = page.locator('input[aria-label^="Valor da parte"]')
   const notes = page.getByPlaceholder('O que foi')
-  await page.locator('#quick-entry-amount').fill('72')
-  await page.getByPlaceholder('Ex: supermercado').fill('Jantar')
-  await page.locator('select', { has: page.locator('option', { hasText: 'Alimentação' }) }).first().selectOption({ label: 'Alimentação' })
+  await page.locator('#qe-type').getByRole('button', { name: 'Gasto' }).click()
+  await page.locator('#qe-amount').fill('72')
+  await page.locator('#qe-note').fill('Jantar')
+  await page.locator('#qe-category').selectOption({ label: 'Alimentação' })
+  await page.locator('#qe-account').selectOption({ label: 'Conta à Ordem' })
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click()
   await page.getByRole('button', { name: 'Dividir em partes' }).click()
   await picks.nth(1).waitFor()
   for (const [i, name] of ['Rita Ferreira', 'João', 'Miguel'].entries()) {
@@ -75,8 +78,9 @@ const scrollTo = (locator, top) => locator.first().evaluate((el, t) => window.sc
     await shot(`trocos-${count}`, { saldo: card })
   }
   count = 5
+  await page.addStyleTag({ content: 'body{padding-bottom:600px!important}' })
   await scrollTo(page.getByText('Café', { exact: true }), 200)
-  await shot('trocos-lista', { primeiro: page.getByText('Café', { exact: true }) })
+  await shot('trocos-lista', { primeiro: page.locator('li', { hasText: 'Café' }), segundo: page.locator('li', { hasText: 'Café' }).nth(1) })
   console.log('joão', (await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 700))
   console.log(Object.keys(template).join(' '))
 }

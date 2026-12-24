@@ -69,13 +69,15 @@ export const TAPS: { at: number; x: number; y: number; w?: number; h?: number; r
   { at: s(41.8), ...target(marks['tema-escuro'].toggle, 15.5) },
 ]
 
-// Contornos que mostram para onde olhar (caixas medidas nas capturas de 10/12/2026).
+// Contornos que mostram para onde olhar (caixas medidas pela captura).
+const amounts = marks['dividir-igual']
+const inset = (b: Box): Box => ({ ...b, x: b.x + 6, width: b.width - 12 })
 export const HIGHLIGHTS: { from: number; to: number; box: Box }[] = [
-  { from: s(7.3), to: s(9.6), box: { x: 45, y: 99, width: 112, height: 521 } }, // os quatro 15,00 €
-  { from: s(15.2), to: s(16.7), box: { x: 22, y: 326, width: 346, height: 116 } }, // sushi aceite, com categoria
-  { from: s(20.2), to: s(22.7), box: { x: 22, y: 296, width: 347, height: 88 } }, // "Este dinheiro paga"
-  { from: s(24), to: s(25.6), box: { x: 33, y: 288, width: 324, height: 120 } },
-  { from: s(26), to: s(27.4), box: { x: 33, y: 418, width: 324, height: 120 } },
+  { from: s(7.3), to: s(9.6), box: { ...amounts.firstAmount, height: amounts.lastAmount.y + amounts.lastAmount.height - amounts.firstAmount.y } }, // os quatro 15,00 €
+  { from: s(15.2), to: s(16.7), box: inset(marks['rita-sofia-aceite'].sushi) }, // sushi aceite, com categoria
+  { from: s(20.2), to: s(22.7), box: marks.devolveu.covers }, // "Este dinheiro paga"
+  { from: s(24), to: s(25.6), box: marks.partes.first },
+  { from: s(26), to: s(27.4), box: marks.partes.second },
   { from: s(27.6), to: s(28.8), box: marks.partes.ok },
 ]
 
@@ -105,13 +107,13 @@ export const CAMERA: { at: number; zoom: number; x: number; y: number; ease?: Ea
   { at: s(15), zoom: 1.3, x: 195, y: 300, ease: 'whip' },
   { at: s(16.7), zoom: 1.36, x: 195, y: 310, ease: 'linear' },
   // Devolução: chicotada para o saldo do Miguel, desliza ao botão, recua com a folha e avança.
-  { at: s(17.4), zoom: 1.45, x: 195, y: 470, ease: 'whip' },
-  { at: s(18), zoom: 1.45, x: 255, y: 560 },
-  { at: s(18.4), zoom: 1.5, x: 265, y: 575, ease: 'out' },
+  { at: s(17.4), zoom: 1.45, x: 195, y: 400, ease: 'whip' },
+  { at: s(18), zoom: 1.45, x: 255, y: 473 },
+  { at: s(18.4), zoom: 1.5, x: 265, y: 488, ease: 'out' },
   { at: s(19.2), zoom: 1.08, x: 195, y: 380 },
   { at: s(19.7), zoom: 1.08, x: 195, y: 380 },
-  { at: s(20.3), zoom: 1.5, x: 195, y: 340, ease: 'out' },
-  { at: s(22.6), zoom: 1.62, x: 195, y: 340, ease: 'linear' },
+  { at: s(20.3), zoom: 1.5, x: 195, y: 381, ease: 'out' },
+  { at: s(22.6), zoom: 1.62, x: 195, y: 381, ease: 'linear' },
   { at: s(23.1), zoom: 1, x: 195, y: 422, ease: 'whip' },
   // Partes: sem zoom; o telemóvel inclina de um lado para o outro e os contornos guiam.
   { at: s(23.6), zoom: 1.1, x: 195, y: 450, ease: 'out' },

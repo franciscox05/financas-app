@@ -53,9 +53,9 @@ export const UNROLL = { from: b(44.4), to: b(45.9) } // "Stingy"
 export const UNROLL_REST = { from: say(24.92) - 10, to: say(24.92) + 28 } // "contas certas" (só em 9:16)
 
 // Cada linha do título tem a sua entrada; saem juntas.
-export const TITLES: { out: number; big?: boolean; lines: { at: number; text: string }[] }[] = [
+export const TITLES: { out: number; big?: boolean; above?: boolean; lines: { at: number; text: string }[] }[] = [
   { out: b(5.3), big: true, lines: [{ at: -30, text: 'Jantar para' }, { at: -30, text: 'quatro.' }, { at: say(2.17), text: 'Pagaste tu.' }] },
-  { out: TEARS.header, lines: [{ at: say(4.15), text: '15,00 € a cada um' }] },
+  { out: TEARS.header, above: true, lines: [{ at: say(4.15), text: '15,00 € a cada um' }] },
   { out: TO_MIGUEL.from - 3, lines: [{ at: say(7.65), text: 'A Rita confirma' }, { at: say(7.89), text: 'no telemóvel dela' }] },
   { out: TO_MONTH.from - 4, lines: [{ at: say(12.25), text: 'O Miguel devolveu.' }, { at: say(14.44), text: 'Estão quites.' }] },
   { out: TO_END.from - 4, lines: [{ at: say(16.7), text: 'E o mês inteiro,' }, { at: say(21.3), text: 'somado.' }] },
