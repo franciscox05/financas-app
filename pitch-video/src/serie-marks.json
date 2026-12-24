@@ -1,0 +1,62 @@
+{
+  "agua-igual-ultima": {
+    "x": 45,
+    "y": 590.6875,
+    "width": 112,
+    "height": 44
+  },
+  "agua-partes-lista": {
+    "x": 32,
+    "y": 100.1875,
+    "width": 326,
+    "height": 643.25
+  },
+  "agua-partes-ultima": {
+    "x": 45,
+    "y": 590.6875,
+    "width": 112,
+    "height": 44
+  },
+  "agua-partes-certo": {
+    "x": 32,
+    "y": 803.4375,
+    "width": 154.421875,
+    "height": 19.5
+  },
+  "trocos-1-saldo": {
+    "x": 16,
+    "y": 330.34375,
+    "width": 358,
+    "height": 200
+  },
+  "trocos-2-saldo": {
+    "x": 16,
+    "y": 330.34375,
+    "width": 358,
+    "height": 200
+  },
+  "trocos-3-saldo": {
+    "x": 16,
+    "y": 330.34375,
+    "width": 358,
+    "height": 200
+  },
+  "trocos-4-saldo": {
+    "x": 16,
+    "y": 330.34375,
+    "width": 358,
+    "height": 200
+  },
+  "trocos-5-saldo": {
+    "x": 16,
+    "y": 330.34375,
+    "width": 358,
+    "height": 200
+  },
+  "trocos-lista-primeiro": {
+    "x": 32,
+    "y": 353.84375,
+    "width": 117.421875,
+    "height": 24
+  }
+}

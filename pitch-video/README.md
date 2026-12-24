@@ -9,7 +9,7 @@ Visual: azul-marinho `#001260` e azul da moeda `#2f6bff` (ícone da app); o masc
 ## Demonstração passo a passo
 
 `npm run capture:demo` (com o servidor da app a correr; escreve nas contas demo) e depois
-`npm run render:demo`. Saem `out/stingy-demo-9x16.mp4` e `out/stingy-demo-16x9.mp4`.
+`npm run render:demo`. Saem `out/demo/stingy-demo-9x16.mp4` e `out/demo/stingy-demo-16x9.mp4`.
 
 ## "O talão" (30 s, 60 fps)
 
@@ -20,8 +20,8 @@ Outro pitch, com outra ideia: a conta do jantar em papel, sobre uma mesa azul. C
 node capture-talao.mjs
 # Música e efeitos -> public/music/talao.wav (precisa do SFX Kit em ~/Documents/sfx-kit ou em SFX_KIT):
 node talao-audio.mjs
-SCALE=1 GL=angle node render-chunks.mjs TalaoVertical stingy-talao-9x16 1080:1920
-SCALE=1 GL=angle node render-chunks.mjs Talao stingy-talao-16x9 1920:1080
+SCALE=1 GL=angle node render-chunks.mjs TalaoVertical talao/sem-voz/stingy-talao-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Talao talao/sem-voz/stingy-talao-16x9 1920:1080
 ```
 
 ### Com narração
@@ -30,12 +30,45 @@ SCALE=1 GL=angle node render-chunks.mjs Talao stingy-talao-16x9 1920:1080
 
 ```bash
 node talao-audio.mjs   # depois os dois renders, como acima
-node talao-voz.mjs     # out/stingy-talao-voz-9x16.mp4 e -16x9 (+ -discord)
+node voz.mjs talao     # out/talao/stingy-talao-voz-9x16.mp4 e -16x9
 ```
 
 A música fica sempre no mesmo volume baixo, com ou sem voz; os efeitos descem quando se fala. O script mostra a diferença para a voz, em dB, frase a frase.
 
 Voz: Gemini 3.8 Flash TTS no Google AI Studio (escalão gratuito), voz Fola. Estilo: "Português europeu de Portugal, sotaque nativo de Lisboa (nunca brasileiro). Mulher jovem, voz clara e luminosa, tom médio-alto, sempre igual do princípio ao fim. Conta uma história curta a um amigo, com calma e confiança. Expressiva e cúmplice, com um sorriso muito leve, sem rir e sem gargalhadas. Entoação viva e natural, dicção clara, ritmo tranquilo. Pausa nítida de um segundo entre cada linha." O texto está nos comentários de `VOICE`. Cada gravação sai diferente: com uma nova é preciso medir outra vez os segundos.
+
+## "Duas versões" (30 s) e a série "Tens um amigo assim"
+
+Vídeos planos, sem 3D, com a mesma voz e a mesma regra de `VOICE` e `say()` do talão. As peças comuns (texto, telemóvel, toque, fecho) estão em `src/partes.tsx` e o motor de som em `som.mjs`; cada vídeo só tem os seus tempos, a sua imagem e a sua partitura.
+
+- **Duas versões** (`src/duas/`, 9:16 e 16:9): o ecrã partido em dois. A Sofia diz 45 €, a Rita diz 15 €; cada uma esqueceu-se de um movimento e a app mostra 30 € às duas.
+- **Episódio 1, "depois dou-te"** (`src/depois/`, 19 s, só 9:16): a conversa enche-se de "depois" até a app mandar o lembrete. O texto é o que a app escreve (`../src/lib/contactMessage.js`).
+- **Episódio 2, "nunca tem trocos"** (`src/trocos/`, 18 s, só 9:16): cinco cafés empilham-se do teu lado e zero do dele; a app soma 5 €.
+- **Episódio 3, "só bebe água"** (`src/agua/`, 18 s, só 9:16): 72 € por igual dão 18 € a quem pediu água; em partes, paga 2 €.
+
+Os episódios partilham a moldura (`src/episodio.tsx`: fundo, pergunta de abertura, fecho) e a batida (`groove` e `ending` em `som.mjs`).
+
+```bash
+node capture-duas.mjs  # ecrãs da Sofia e da Rita; não escreve na BD (app na porta 5199)
+node duas-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs DuasVertical duas/sem-voz/stingy-duas-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Duas duas/sem-voz/stingy-duas-16x9 1920:1080
+node voz.mjs duas
+
+node depois-audio.mjs  # usa a captura miguel.png de `npm run capture`
+SCALE=1 GL=angle node render-chunks.mjs Depois depois/sem-voz/stingy-depois-9x16 1080:1920
+node voz.mjs depois
+
+node capture-serie.mjs # ecrãs dos episódios 2 e 3; não escreve na BD (app na porta 5199)
+node trocos-audio.mjs && node agua-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs Trocos trocos/sem-voz/stingy-trocos-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Agua agua/sem-voz/stingy-agua-9x16 1080:1920
+node voz.mjs trocos && node voz.mjs agua
+```
+
+## Onde ficam os vídeos
+
+Uma pasta por vídeo em `out/` (fora do git), com os ficheiros prontos a publicar. Dentro de cada uma, `leve/` tem as cópias pequenas para o Discord e o WhatsApp, e `sem-voz/` a imagem com música e sem narração, que o `voz.mjs` usa.
 
 ## Gerar o vídeo
 
@@ -48,8 +81,8 @@ npm install            # na raiz e em pitch-video
 npm run capture        # NO_ACCEPT=1 para não aceitar o sushi do lado da Rita
 
 npm run studio             # pré-visualizar ao vivo
-npm run render:vertical    # out/stingy-tiktok-9x16.mp4 (+ -discord, versão leve)
-npm run render             # out/stingy-16x9.mp4 (+ -discord)
+npm run render:vertical    # out/pitch-48s/stingy-tiktok-9x16.mp4
+npm run render             # out/pitch-48s/stingy-16x9.mp4
 
 # Folha de fotogramas para rever o desenho sem renderizar tudo:
 node stills.mjs PitchVertical out/folha.png 0 5 12 20 25 36
@@ -58,10 +91,10 @@ node stills.mjs PitchVertical out/folha.png 0 5 12 20 25 36
 npm run check:camera
 
 # Neste PC (pouca RAM): render em blocos de 240 fotogramas, som à parte, e master.
-node render-chunks.mjs PitchVertical stingy-tiktok-9x16 1080:1920
-node render-chunks.mjs Pitch stingy-16x9 1920:1080
-node render-chunks.mjs DemoVertical stingy-demo-9x16 1080:1920
-node render-chunks.mjs Demo stingy-demo-16x9 1920:1080
+node render-chunks.mjs PitchVertical pitch-48s/stingy-tiktok-9x16 1080:1920
+node render-chunks.mjs Pitch pitch-48s/stingy-16x9 1920:1080
+node render-chunks.mjs DemoVertical demo/stingy-demo-9x16 1080:1920
+node render-chunks.mjs Demo demo/stingy-demo-16x9 1920:1080
 ```
 
 O seed põe o sushi "ontem" e o café "hoje" (relativos à data em que corre); o resto está em dezembro de 2026. Capturar noutro mês obriga a mexer nessas datas.

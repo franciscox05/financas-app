@@ -1,7 +1,7 @@
 // Render em blocos de 240 fotogramas (este PC fica sem RAM com o render inteiro de uma vez):
 // vídeo mudo por blocos, som à parte, junta com ffmpeg e masteriza com master.mjs.
 // Uso: node render-chunks.mjs <Composição> <nome> <largura:altura>
-//      ex.: node render-chunks.mjs PitchVertical stingy-tiktok-9x16 1080:1920
+//      ex.: node render-chunks.mjs PitchVertical pitch-48s/stingy-tiktok-9x16 1080:1920
 import { bundle } from '@remotion/bundler'
 import { renderMedia, selectComposition } from '@remotion/renderer'
 import { execFileSync } from 'node:child_process'
