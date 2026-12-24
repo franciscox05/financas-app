@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react'
+import { hiddenMoney, usePrivacy } from '../context/privacyContext'
 import { t } from '../i18n'
 import { dayHeading, monthKey, weekdayShort } from '../lib/dates'
 import { eurCompact, eurSigned } from '../lib/format'
+import { dayReceipt } from '../lib/receipt'
 import Money from './Money'
 import MovementButton from './MovementButton'
+import { ReceiptButton } from './receipt/ReceiptSheet'
 import Group from './ui/Group'
+import { textButton } from './ui/styles'
 
 const toneOf = (value) => (value >= 0 ? 'text-positive' : 'text-negative')
 
@@ -41,6 +45,7 @@ function DaySummary({ entry }) {
 // um anel, e tocar num dia mostra os movimentos dele. `occurred_on` lê-se diretamente da string, sem
 // criar datas (ver o desvio de fuso em lib/dates.js).
 export default function MonthCalendar({ monthDate, transactions, onOpen }) {
+  const { hidden } = usePrivacy()
   const [selectedDay, setSelectedDay] = useState(null)
 
   const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate()
@@ -121,6 +126,10 @@ export default function MonthCalendar({ monthDate, transactions, onOpen }) {
                 ))}
               </ul>
               {selected.txs.length > 1 && <DaySummary entry={selected} />}
+              <ReceiptButton
+                className={`${textButton} mt-1 -mb-2 -ml-4 inline-flex items-center gap-1.5`}
+                make={() => dayReceipt({ iso: isoDay(selectedDay), entry: selected, money: hidden ? hiddenMoney : eurSigned })}
+              />
             </>
           ) : (
             <p className="py-2 text-sm text-label-2">{t('cal.noTx')}</p>

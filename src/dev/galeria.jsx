@@ -24,6 +24,7 @@ const TXS = [
   { id: 1, type: 'expense', amount: 23.4, occurred_on: '2026-11-03', note: 'Supermercado', categories: { name: 'Alimentação' } },
   { id: 2, type: 'income', amount: 950, occurred_on: '2026-11-05', note: 'Ordenado', categories: { name: 'Salário' } },
   { id: 3, type: 'expense', amount: 11.06, occurred_on: '2026-11-12', note: 'Café', categories: { name: 'Lazer' } },
+  { id: 4, type: 'income', amount: 8.2, occurred_on: '2026-11-12', occurred_time: '18:30:00', note: 'Venda de livros usados na feira da escola', categories: { name: 'Outros Ganhos' }, accounts: { name: 'Conta à Ordem' } },
 ]
 
 function Gallery() {

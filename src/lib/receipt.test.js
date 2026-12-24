@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { balanceOf } from './ledgerMath.js'
-import { entryReceipt, friendReceipt, monthReceipt, receiptText, recordReceipt } from './receipt.js'
+import { dayReceipt, entryReceipt, friendReceipt, monthReceipt, receiptText, recordReceipt } from './receipt.js'
 
 const plain = (v) => Number(v).toFixed(2)
 const sum = (rows) => rows.reduce((s, r) => s + Math.round(Number(r.value) * 100), 0) / 100
@@ -61,6 +61,36 @@ test('mês: em modo privado não sai nenhum valor', () => {
   const r = monthReceipt(report(), { money: () => '••••', showDays: false, now })
   assert.equal(r.days, null)
   assert.doesNotMatch(receiptText(r), /435|350|1150|714/)
+})
+
+const signed = (v) => `${v > 0 ? '+' : ''}${plain(v)}`
+const day = (txs, over = {}) => {
+  const total = (type) => txs.filter((x) => x.type === type).reduce((s, x) => s + Number(x.amount), 0)
+  return dayReceipt({ iso: '2026-12-10', entry: { income: total('income'), expense: total('expense'), txs }, money: signed, ...over })
+}
+const lunch = { type: 'expense', amount: 9.4, note: 'Almoço', occurred_time: '13:00:00', categories: { name: 'Alimentação' }, accounts: { name: 'Montepio' } }
+const dinner = { type: 'income', amount: 2.3, note: null, categories: { name: 'Outros Ganhos' } }
+
+test('dia: todos os movimentos com sinal, e as linhas somam o saldo', () => {
+  const r = day([lunch, dinner])
+  assert.equal(r.title, 'Quinta-feira')
+  assert.equal(r.subtitle, '10 dez 2026')
+  assert.deepEqual(r.lines, [
+    { label: 'Almoço', detail: '13:00 · Alimentação · Montepio', value: '-9.40' },
+    { label: 'Outros Ganhos', detail: '', value: '+2.30' },
+  ])
+  assert.deepEqual(r.sums.map((s) => s.value), ['+2.30', '-9.40'])
+  assert.deepEqual(r.total, { label: 'Saldo do dia', value: '-7.10' })
+})
+
+test('dia: um só movimento, reembolso, dia cheio, valores tapados e dia vazio', () => {
+  assert.deepEqual([day([lunch]).sums, day([lunch]).total], [[], { label: 'Total do dia', value: '-9.40' }])
+  assert.equal(day([{ ...lunch, amount: -5 }]).total.value, '+5.00')
+  const full = day(Array.from({ length: 15 }, (_, i) => ({ ...lunch, amount: 0.1 * (i + 1) })))
+  assert.equal(full.lines.length, 12)
+  assert.equal(sum(full.lines), Number(full.total.value))
+  assert.doesNotMatch(receiptText(day([lunch, dinner], { money: () => '••••' })), /9[.,]4|2[.,]3|7[.,]1/)
+  assert.equal(dayReceipt({ iso: '2026-12-10', entry: undefined }), null)
 })
 
 let n = 0
