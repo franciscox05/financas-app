@@ -86,6 +86,7 @@ test('percurso completo', async ({ page }) => {
     await expect(movement('Padaria')).toContainText('13,75')
 
     await movement('Padaria').click()
+    await receipt(dialog, /Padaria.*13,75.*Gasto: 13,75$/)
     await button(/^Apagar/, dialog).click()
     await button(/^Apagar/, dialog).click()
     await expect(movement('Padaria')).toHaveCount(0)
@@ -124,6 +125,14 @@ test('percurso completo', async ({ page }) => {
     await submit.click()
     await expect(main).toContainText('50,00')
     await receipt(main, /João deve.*Bilhetes: 50,00.*Falta pagar: 50,00/)
+
+    // O talão só deste movimento, com o som ligado: o ficheiro existe e não há erros.
+    await button(/^Bilhetes.*Ver talão$/, main).click()
+    await expect(dialog.getByRole('img').first()).toHaveAccessibleName(/^Bilhetes.*João: 50,00.*Total: 50,00$/)
+    const recording = page.waitForResponse((r) => r.url().endsWith('.mp3') && r.headers()['content-type'].startsWith('audio/'))
+    await button('Som da impressora', dialog).click()
+    await recording
+    await button('Fechar', dialog).click()
 
     // Devolve 60 €: 50 € são a dívida e 10 € ficam para mim.
     await button(/Devolveu/).click()

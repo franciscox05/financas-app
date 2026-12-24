@@ -5,6 +5,7 @@ import { balanceOf, describeBalance, entryCounts, entryLabel, openItems } from '
 import { replayLedger } from './ledgerReplay.js'
 import { noteForMe } from './linkedLogic.js'
 import { daysInMonth } from './monthlyReport.js'
+import { byCreated } from './parts.js'
 
 // O que se imprime num talão, já em texto: { title, subtitle, lines: [{ label, detail, value }], sums,
 // total: { label, value }, days, stamp }. As linhas somam sempre o que vem por baixo delas. `money` escreve
@@ -87,6 +88,50 @@ export function friendReceipt({ friend, viewerId, entries, money = eur, now = ne
     lines: fit(items.map((i) => line(i.debt, i.amount)), money),
     total: { label: t('bal.total'), value: money(items.reduce((sum, i) => sum + cents(i.amount), 0) / 100) },
     stamp: t(paid ? 'tal.paid' : 'tal.even'),
+  }
+}
+
+// Um registo da conta (gasto, ganho ou transferência), como está guardado. Num registo dividido saem as
+// partes todas, uma por linha. Sem carimbo: uma compra pode ter dinheiro de um amigo por acertar.
+export function recordReceipt({ tx, group, categories, accounts, money = eur }) {
+  const nameOf = (list, id) => list.find((item) => item.id === id)?.name
+  const category = (row) => row.category_name ?? nameOf(categories, row.category_id) ?? t('common.noCategory')
+  const account = tx.account_name ?? nameOf(accounts, tx.account_id) ?? t('common.noAccount')
+  const kind = t(`kind.${tx.type}`)
+  const parts = tx.group_id && group?.length > 1 ? [...group].sort(byCreated) : [tx]
+
+  let title = tx.note || kind
+  let items = [{ label: category(tx), detail: account, amount: tx.amount }]
+  if (parts.length > 1) {
+    title = parts.find((p) => p.group_title)?.group_title ?? kind
+    items = parts.map((p) => ({ label: p.note || category(p), detail: p.note ? category(p) : undefined, amount: p.amount }))
+  } else if (tx.source === 'transfer') {
+    const to = `→ ${tx.counter_account_name ?? nameOf(accounts, tx.counter_account_id) ?? t('common.account')}`
+    items = [{ label: account, detail: tx.counts_as_expense ? `${to} · ${category(tx)}` : to, amount: tx.amount }]
+  }
+  return {
+    title,
+    subtitle: [shortDate(tx.occurred_on, { withYear: true }), tx.occurred_time?.slice(0, 5)].filter(Boolean).join(' · '),
+    lines: fit(items, money),
+    sums: [],
+    total: { label: kind, value: money(items.reduce((sum, i) => sum + cents(i.amount), 0) / 100) },
+    days: null,
+    stamp: null,
+  }
+}
+
+// Um só movimento da ficha de um amigo. null se não conta para o saldo (por aceitar, anulado).
+export function entryReceipt({ entry, friend, viewerId, money = eur }) {
+  if (!entryCounts(entry)) return null
+  const value = money(entry.amount)
+  return {
+    title: noteForMe(entry, viewerId, friend.name) || entryLabel(entry),
+    subtitle: shortDate(entry.occurred_on, { withYear: true }),
+    lines: [{ label: friend.name, detail: entryLabel(entry), value }],
+    sums: [],
+    total: { label: t('bal.total'), value },
+    days: null,
+    stamp: null,
   }
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { balanceOf } from './ledgerMath.js'
-import { friendReceipt, monthReceipt, receiptText } from './receipt.js'
+import { entryReceipt, friendReceipt, monthReceipt, receiptText, recordReceipt } from './receipt.js'
 
 const plain = (v) => Number(v).toFixed(2)
 const sum = (rows) => rows.reduce((s, r) => s + Math.round(Number(r.value) * 100), 0) / 100
@@ -120,4 +120,43 @@ test('amigo: perdoado ou descontado não é "Pago"; sem contas não há talão',
   assert.equal(print([debt(), entry('repaid_to_me', 10, '2026-12-02', { is_forgiveness: true, settlement: 'offset' })]).stamp, 'Quites')
   assert.equal(print([debt(), entry('paid_for_me', 10, '2026-12-02')]).stamp, 'Quites')
   assert.equal(print([]), null)
+})
+
+const categories = [{ id: 'c1', name: 'Alimentação' }, { id: 'c2', name: 'Casa' }]
+const accounts = [{ id: 'a1', name: 'Montepio' }, { id: 'a2', name: 'Poupança' }]
+const tx = (over = {}) => ({ id: 't1', source: 'transaction', type: 'expense', amount: 12.5, note: 'Padaria', category_id: 'c1', account_id: 'a1', occurred_on: '2026-12-20', occurred_time: '15:30:00', ...over })
+const record = (over, group) => recordReceipt({ tx: tx(over), group, categories, accounts, money: plain })
+
+test('registo: gasto e ganho dizem o quê, quando, de que conta e quanto', () => {
+  const r = record()
+  assert.equal(receiptText(r), 'Padaria. 20 dez 2026 · 15:30. Alimentação: 12.50. Gasto: 12.50')
+  assert.equal(r.lines[0].detail, 'Montepio')
+  assert.equal(record({ type: 'income', occurred_time: null, category_id: 'apagada' }).subtitle, '20 dez 2026')
+  assert.equal(record({ category_id: 'apagada' }).lines[0].label, 'Sem categoria')
+})
+
+test('registo: transferência diz as duas contas', () => {
+  const over = { source: 'transfer', type: 'transfer', counter_account_id: 'a2', category_id: null, note: 'Mealheiro' }
+  assert.deepEqual(record(over).lines, [{ label: 'Montepio', detail: '→ Poupança', value: '12.50' }])
+  assert.equal(record(over).total.label, 'Transferência')
+  assert.equal(record({ ...over, type: 'expense', counts_as_expense: true, category_id: 'c2' }).lines[0].detail, '→ Poupança · Casa')
+})
+
+test('registo dividido: as partes todas, pela ordem em que foram criadas, e o total delas', () => {
+  const parts = [
+    tx({ id: 't2', group_id: 'g', amount: 0.2, note: null, category_id: 'c2', created_at: '2026-12-20T10:00:02' }),
+    tx({ id: 't1', group_id: 'g', amount: 0.1, created_at: '2026-12-20T10:00:01', group_title: 'Continente' }),
+  ]
+  const r = record({ group_id: 'g', amount: 0.1 }, parts)
+  assert.equal(r.title, 'Continente')
+  assert.deepEqual(r.lines.map((l) => [l.label, l.detail, l.value]), [['Padaria', 'Alimentação', '0.10'], ['Casa', undefined, '0.20']])
+  assert.equal(r.total.value, '0.30')
+})
+
+test('movimento de um amigo: só se contar para o saldo', () => {
+  const one = (over) => entryReceipt({ entry: entry('paid_for_them', 50, '2026-12-01', { note: 'Bilhetes', ...over }), friend, viewerId: 'eu', money: plain })
+  assert.equal(receiptText(one()), 'Bilhetes. 1 dez 2026. João: 50.00. Total: 50.00')
+  assert.equal(one({ note: null }).title, 'emprestei-lhe')
+  assert.equal(one({ status: 'cancelled' }), null)
+  assert.equal(one({ status: 'pending', created_by: 'outro', user_id: 'eu' }), null)
 })

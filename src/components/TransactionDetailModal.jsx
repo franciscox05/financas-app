@@ -16,11 +16,16 @@ import DebtChips from './DebtChips'
 import { ListSkeleton } from './Feedback'
 import PartsPanel from './PartsPanel'
 import { groupSummary } from '../lib/parts'
+import { recordReceipt } from '../lib/receipt'
 import Modal from './Modal'
+import { ReceiptButton } from './receipt/ReceiptSheet'
 import AmountInput from './ui/AmountInput'
 import SheetTitle from './ui/SheetTitle'
 import { checkboxClass, dangerButton, inputClass, labelClass, primaryButton, secondaryButton, textButton } from './ui/styles'
 import { errorText } from '../lib/errorText'
+
+// Alinhado com o título da folha.
+const receiptClass = `${textButton} -mt-2 -ml-4 inline-flex items-center gap-1.5`
 
 // "Repetir": abre o Registo com o formulário preenchido igual a este, menos o dia, que se escolhe.
 function RepeatButton({ values, onClose, disabled }) {
@@ -258,6 +263,7 @@ function TransactionBody({
       <SheetTitle id={titleId}>
         {t(tx.type === 'income' ? 'tx.editIncome' : 'tx.editExpense')}
       </SheetTitle>
+      <ReceiptButton className={receiptClass} make={() => recordReceipt({ tx, group, categories, accounts, money })} />
 
       {summary && (
         <div className="flex items-center justify-between gap-3 rounded-control bg-fill p-3">
@@ -456,6 +462,7 @@ function TransactionBody({
 // nas duas contas; "conta como gasto do mês" dá-lhe uma categoria.
 function TransferBody({ tx, categories, accounts, titleId, onClose, onChanged }) {
   const toast = useToast()
+  const money = useMoneyText()
   const [amount, setAmount] = useState(Number(tx.amount).toFixed(2))
   const [fromId, setFromId] = useState(tx.account_id)
   const [toId, setToId] = useState(tx.counter_account_id)
@@ -553,6 +560,7 @@ function TransferBody({ tx, categories, accounts, titleId, onClose, onChanged })
       <SheetTitle id={titleId}>
         {t('tr.edit')}
       </SheetTitle>
+      <ReceiptButton className={receiptClass} make={() => recordReceipt({ tx, categories, accounts, money })} />
 
       <div>
         <label htmlFor="modal-amount" className={labelClass}>

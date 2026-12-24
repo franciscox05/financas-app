@@ -1317,6 +1317,7 @@ export default {
   'tal.title': 'Receipt',
   'tal.seeMonth': 'See the month’s receipt',
   'tal.see': 'See receipt',
+  'tal.sound': 'Printer sound',
   'tal.more': '{n} more',
   'tal.partOf': 'of {value}',
   'tal.owesMe': '{name} owes',

@@ -1317,6 +1317,7 @@ export default {
   'tal.title': 'Talão',
   'tal.seeMonth': 'Ver talão do mês',
   'tal.see': 'Ver talão',
+  'tal.sound': 'Som da impressora',
   'tal.more': 'Mais {n}',
   'tal.partOf': 'de {value}',
   'tal.owesMe': '{name} deve',
