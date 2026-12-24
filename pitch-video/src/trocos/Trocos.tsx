@@ -117,7 +117,7 @@ export const Trocos = ({ sound = true }: { sound?: boolean }) => {
           Paga tu este café.
         </Bubble>
         <Bubble at={T.PROMISE} out={T.AGAIN - 14} top={450}>
-          O próximo pago eu!
+          {'O próximo\npago eu!'}
         </Bubble>
         <Bubble at={T.AGAIN} out={T.APP + 20} top={350}>
           {'O próximo é\nque pago eu!'}
