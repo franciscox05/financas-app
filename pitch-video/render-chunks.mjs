@@ -18,6 +18,8 @@ rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
 
 const serveUrl = await bundle({ entryPoint: 'src/index.ts' })
+// O bundle copia public/ inteiro (~0,5 GB) para o Temp e o Remotion não o apaga; no 'exit' também corre se o render falhar.
+process.on('exit', () => rmSync(serveUrl, { recursive: true, force: true }))
 const composition = await selectComposition({ serveUrl, id })
 const total = composition.durationInFrames
 const parts = []

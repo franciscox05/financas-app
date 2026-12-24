@@ -9,6 +9,8 @@ import { Trocos } from './trocos/Trocos'
 import { DURATION as TROCOS_DURATION } from './trocos/timeline'
 import { Duas } from './duas/Duas'
 import { DURATION as DUAS_DURATION, FPS as DUAS_FPS } from './duas/timeline'
+import { Moeda } from './moeda/Moeda'
+import { DURATION as MOEDA_DURATION } from './moeda/timeline'
 import { Ordenado } from './ordenado/Ordenado'
 import { DURATION as ORDENADO_DURATION } from './ordenado/timeline'
 import { Talao } from './talao/Talao'
@@ -37,8 +39,11 @@ export const Root = () => (
       defaultProps={{ ...pitchSchemaDefaults, vertical: true }}
     />
     {/* Demonstração passo a passo (ecrãs de capture-demo.mjs). */}
-    <Composition id="Demo" component={Demo} durationInFrames={DEMO_DURATION} fps={FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
-    <Composition id="DemoVertical" component={Demo} durationInFrames={DEMO_DURATION} fps={FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
+    <Composition id="Demo" component={Demo} durationInFrames={DEMO_DURATION} fps={FPS * 2} width={1920} height={1080} defaultProps={{ vertical: false }} />
+    <Composition id="DemoVertical" component={Demo} durationInFrames={DEMO_DURATION} fps={FPS * 2} width={1080} height={1920} defaultProps={{ vertical: true }} />
+    {/* "Segue a moeda": o pitch sem cortes (ver src/moeda). */}
+    <Composition id="Moeda" component={Moeda} durationInFrames={MOEDA_DURATION} fps={TALAO_FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
+    <Composition id="MoedaVertical" component={Moeda} durationInFrames={MOEDA_DURATION} fps={TALAO_FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
     {/* "O talão": pitch de 30 s em papel (ver src/talao). */}
     <Composition id="Talao" component={Talao} durationInFrames={TALAO_DURATION} fps={TALAO_FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
     <Composition id="TalaoVertical" component={Talao} durationInFrames={TALAO_DURATION} fps={TALAO_FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />

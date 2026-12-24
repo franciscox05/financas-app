@@ -11,7 +11,8 @@ const part = (origin: string, transform: string): React.CSSProperties => ({
 })
 
 // `frame`: relógio da animação. `cheerAt`: frame em que salta e a moeda gira.
-export const Mascot = ({ size, frame, cheerAt }: { size: number; frame: number; cheerAt?: number }) => {
+// `coin`: false quando a moeda anda fora das mãos dele (src/moeda).
+export const Mascot = ({ size, frame, cheerAt, coin = true }: { size: number; frame: number; cheerAt?: number; coin?: boolean }) => {
   const t = cheerAt === undefined ? -1 : frame - cheerAt
   const cheering = t >= 0 && t <= 30
   const hop = cheering ? Math.sin((Math.PI * Math.min(t, 24)) / 24) : 0
@@ -26,9 +27,10 @@ export const Mascot = ({ size, frame, cheerAt }: { size: number; frame: number; 
             <path d={P.tail} fill="#fff" fillRule="evenodd" />
           </g>
           <g style={part('50% 50%', `translateY(${Math.sin(frame / 11) * 9}px) rotate(${Math.sin(frame / 11) * 2.5}deg)`)}>
-            <g style={part('50% 50%', `scaleX(${spin})`)}>
+            <g style={part('50% 50%', `scaleX(${spin})`)} opacity={coin ? 1 : 0}>
               <path d={P.blue} fill="#2f6bff" />
-              <path d={P.euro} fill="#fff" fillRule="evenodd" />
+              {/* Contra-espelhado: o € lê-se direito também no verso. */}
+              <path d={P.euro} fill="#fff" fillRule="evenodd" style={part('50% 50%', `scaleX(${spin < 0 ? -1 : 1})`)} />
             </g>
           </g>
           <g style={part('55% 100%', `rotate(${Math.sin(frame / 23) * 2.4}deg)`)}>

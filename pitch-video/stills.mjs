@@ -11,6 +11,8 @@ const dir = `out/stills-${id}${process.env.TAG ?? ''}` // TAG: duas folhas do me
 rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
 const serveUrl = await bundle({ entryPoint: 'src/index.ts' })
+// O bundle copia public/ inteiro (~0,5 GB) para o Temp e o Remotion não o apaga; no 'exit' também corre se o render falhar.
+process.on('exit', () => rmSync(serveUrl, { recursive: true, force: true }))
 const composition = await selectComposition({ serveUrl, id })
 const common = { serveUrl, composition, scale: Number(process.env.SCALE ?? 0.4), chromiumOptions: { gl: 'angle' } }
 const range = times[0].match(/^([\d.]+)-([\d.]+)\/([\d.]+)$/)

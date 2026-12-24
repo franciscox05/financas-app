@@ -39,7 +39,7 @@ export const Rise = ({ at, out, size, children }: { at: number; out?: number; si
       {children.split(' ').map((word, i, all) => (
         // Margens negativas: a máscara tem de deixar passar acentos e descendentes.
         <span key={i} style={{ display: 'inline-block', overflow: 'hidden', whiteSpace: 'pre', padding: '0.14em 0.04em 0.24em', margin: '-0.14em -0.04em -0.24em' }}>
-          <span style={{ display: 'inline-block', transform: `translateY(${(1 - ease(f, at + i * 4, at + i * 4 + 26)) * 125}%)` }}>{word + (i < all.length - 1 ? ' ' : '')}</span>
+          <span style={{ display: 'inline-block', visibility: f > at + i * 4 ? 'visible' : 'hidden', transform: `translateY(${(1 - ease(f, at + i * 4, at + i * 4 + 26)) * 125}%)` }}>{word + (i < all.length - 1 ? ' ' : '')}</span>
         </span>
       ))}
     </div>

@@ -8,8 +8,29 @@ Visual: azul-marinho `#001260` e azul da moeda `#2f6bff` (ícone da app); o masc
 
 ## Demonstração passo a passo
 
-`npm run capture:demo` (com o servidor da app a correr; escreve nas contas demo) e depois
-`npm run render:demo`. Saem `out/demo/stingy-demo-9x16.mp4` e `out/demo/stingy-demo-16x9.mp4`.
+85 s, 60 fps, com narração. `npm run capture:demo` (com o servidor da app a correr; escreve nas contas demo) e depois:
+
+```bash
+npm run check:demo     # nenhum toque fora de vista
+node demo-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs DemoVertical demo/sem-voz/stingy-demo-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Demo demo/sem-voz/stingy-demo-16x9 1920:1080
+node voz.mjs demo
+```
+
+O telemóvel é maior do que o quadro e desliza até ao toque seguinte. As passagens entre ecrãs (empurrar, rolar, folha) estão em `MOVES` e o ponto para onde olhar em `LOOK`, em `src/Demo.tsx`. Se os tempos das capturas mudarem, acertar `VOICE` em `src/demo/timeline.ts`.
+
+## "Segue a moeda" (41 s, 60 fps)
+
+O pitch narrado, sem cortes nem telemóvel: a moeda foge ao guaxinim, atravessa a app (registo, dividir, limite, mês, património, esconder valores, claro e escuro) e volta-lhe às mãos. Código em `src/moeda/`: o mapa e o caminho da moeda em `Moeda.tsx` (`STOPS`, `pathOf`), os tempos em `timeline.ts`. Usa capturas dos outros vídeos.
+
+```bash
+npm run check:moeda    # a câmara nunca perde a moeda
+node moeda-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs MoedaVertical moeda/sem-voz/stingy-moeda-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Moeda moeda/sem-voz/stingy-moeda-16x9 1920:1080
+node voz.mjs moeda
+```
 
 ## "O talão" (30 s, 60 fps)
 
@@ -108,8 +129,6 @@ npm run check:camera
 # Neste PC (pouca RAM): render em blocos de 240 fotogramas, som à parte, e master.
 node render-chunks.mjs PitchVertical pitch-48s/stingy-tiktok-9x16 1080:1920
 node render-chunks.mjs Pitch pitch-48s/stingy-16x9 1920:1080
-node render-chunks.mjs DemoVertical demo/stingy-demo-9x16 1080:1920
-node render-chunks.mjs Demo demo/stingy-demo-16x9 1920:1080
 ```
 
 O seed põe o sushi "ontem" e o café "hoje" (relativos à data em que corre); o resto está em dezembro de 2026. Capturar noutro mês obriga a mexer nessas datas.
