@@ -1,0 +1,38 @@
+{
+  "rita-antes-lista": {
+    "x": 32,
+    "y": 420.09375,
+    "width": 79.8125,
+    "height": 44
+  },
+  "sofia-antes-lista": {
+    "x": 32,
+    "y": 330.09375,
+    "width": 186.296875,
+    "height": 24
+  },
+  "rita-saldo": {
+    "x": 16,
+    "y": 401.59375,
+    "width": 358,
+    "height": 200
+  },
+  "rita-lista": {
+    "x": 32,
+    "y": 330.09375,
+    "width": 132.078125,
+    "height": 24
+  },
+  "sofia-saldo": {
+    "x": 16,
+    "y": 401.59375,
+    "width": 358,
+    "height": 200
+  },
+  "sofia-lista": {
+    "x": 32,
+    "y": 342.09375,
+    "width": 132.078125,
+    "height": 24
+  }
+}

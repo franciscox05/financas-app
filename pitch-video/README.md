@@ -30,12 +30,31 @@ SCALE=1 GL=angle node render-chunks.mjs Talao stingy-talao-16x9 1920:1080
 
 ```bash
 node talao-audio.mjs   # depois os dois renders, como acima
-node talao-voz.mjs     # out/stingy-talao-voz-9x16.mp4 e -16x9 (+ -discord)
+node voz.mjs talao     # out/stingy-talao-voz-9x16.mp4 e -16x9 (+ -discord)
 ```
 
 A música fica sempre no mesmo volume baixo, com ou sem voz; os efeitos descem quando se fala. O script mostra a diferença para a voz, em dB, frase a frase.
 
 Voz: Gemini 3.8 Flash TTS no Google AI Studio (escalão gratuito), voz Fola. Estilo: "Português europeu de Portugal, sotaque nativo de Lisboa (nunca brasileiro). Mulher jovem, voz clara e luminosa, tom médio-alto, sempre igual do princípio ao fim. Conta uma história curta a um amigo, com calma e confiança. Expressiva e cúmplice, com um sorriso muito leve, sem rir e sem gargalhadas. Entoação viva e natural, dicção clara, ritmo tranquilo. Pausa nítida de um segundo entre cada linha." O texto está nos comentários de `VOICE`. Cada gravação sai diferente: com uma nova é preciso medir outra vez os segundos.
+
+## "Duas versões" (30 s) e a série "Tens um amigo assim"
+
+Vídeos planos, sem 3D, com a mesma voz e a mesma regra de `VOICE` e `say()` do talão. As peças comuns (texto, telemóvel, toque, fecho) estão em `src/partes.tsx` e o motor de som em `som.mjs`; cada vídeo só tem os seus tempos, a sua imagem e a sua partitura.
+
+- **Duas versões** (`src/duas/`, 9:16 e 16:9): o ecrã partido em dois. A Sofia diz 45 €, a Rita diz 15 €; cada uma esqueceu-se de um movimento e a app mostra 30 € às duas.
+- **Episódio 1, "depois dou-te"** (`src/depois/`, 19 s, só 9:16): a conversa enche-se de "depois" até a app mandar o lembrete. O texto é o que a app escreve (`../src/lib/contactMessage.js`).
+
+```bash
+node capture-duas.mjs  # ecrãs da Sofia e da Rita; não escreve na BD (app na porta 5199)
+node duas-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs DuasVertical stingy-duas-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Duas stingy-duas-16x9 1920:1080
+node voz.mjs duas
+
+node depois-audio.mjs  # usa a captura miguel.png de `npm run capture`
+SCALE=1 GL=angle node render-chunks.mjs Depois stingy-depois-9x16 1080:1920
+node voz.mjs depois
+```
 
 ## Gerar o vídeo
 

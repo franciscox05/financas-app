@@ -1,11 +1,15 @@
-// Versão narrada do "Talão": junta as falas (public/voz/talao) ao som e à imagem já feitos.
-// Não volta a renderizar: copia o vídeo de out/stingy-talao-<formato>.mp4 e só refaz o som.
-// Uso: node talao-voz.mjs   (depois de talao-audio.mjs e dos dois renders)
+// Versão narrada de um vídeo: junta a voz (public/voz/<nome>/narracao.wav) ao som e à imagem já feitos.
+// Não volta a renderizar: copia o vídeo de out/stingy-<nome>-<formato>.mp4 e só refaz o som.
+// Uso: node voz.mjs <talao|duas|...>   (depois de <nome>-audio.mjs e dos dois renders)
 //
 // Regra da mistura: a música fica sempre no mesmo volume baixo e os efeitos descem em cada fala, para o
 // conjunto andar MARGIN dB abaixo da voz. A voz não leva compressão nem saturação; só há um limitador no fim, para os picos.
 import { execFileSync, spawnSync } from 'node:child_process'
-import * as T from './src/talao/timeline.ts'
+import { existsSync } from 'node:fs'
+
+const name = process.argv[2]
+if (!name) throw new Error('Uso: node voz.mjs <nome do vídeo>')
+const T = await import(`./src/${name}/timeline.ts`)
 
 const SR = 48000
 const N = Math.round((T.DURATION / T.FPS) * SR)
@@ -23,11 +27,11 @@ const db = (v) => 20 * Math.log10(v + 1e-9)
 
 // --- Voz ---------------------------------------------------------------------------------------
 // Uma gravação só; as frases e o sítio de cada uma estão em VOICE (timeline.ts).
-const take = decode('public/voz/talao/narracao.wav', 1, 'highpass=f=75')
+const take = decode(`public/voz/${name}/narracao.wav`, 1, 'highpass=f=75')
 const voice = new Float32Array(N)
 const spans = []
 for (const [k, [start, end, at]] of T.VOICE.entries()) {
-  const name = String(k + 1).padStart(2, '0')
+  const line = String(k + 1).padStart(2, '0')
   const data = take.subarray(Math.round(start * SR), Math.round(end * SR))
   const peak = data.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
   // Volume medido só onde há voz (blocos de 20 ms acima de -30 dB do pico).
@@ -40,15 +44,15 @@ for (const [k, [start, end, at]] of T.VOICE.entries()) {
   const gain = VOICE_RMS / Math.sqrt(power / count)
   const from = Math.round(at * SR)
   const length = data.length
-  if (spans.length && from < spans.at(-1).to) throw new Error(`a fala ${name} começa antes de a anterior acabar (${(spans.at(-1).to / SR).toFixed(2)} s)`)
-  if (from + length > N) throw new Error(`a fala ${name} passa do fim do vídeo`)
+  if (spans.length && from < spans.at(-1).to) throw new Error(`a fala ${line} começa antes de a anterior acabar (${(spans.at(-1).to / SR).toFixed(2)} s)`)
+  if (from + length > N) throw new Error(`a fala ${line} passa do fim do vídeo`)
   for (let i = 0; i < length; i++) voice[from + i] += data[i] * gain * Math.min(1, i / 300, (length - i) / 2400)
-  spans.push({ name, from: from, to: from + length })
+  spans.push({ line, from, to: from + length })
 }
 
 // --- Música sempre no volume baixo que tem debaixo da voz; só os efeitos descem em cada fala ------------
-const music = decode('public/music/talao-musica.wav', 2)
-const fx = decode('public/music/talao-efeitos.wav', 2)
+const music = decode(`public/music/${name}-musica.wav`, 2)
+const fx = decode(`public/music/${name}-efeitos.wav`, 2)
 const rmsBetween = (get, from, to) => {
   let p = 0
   for (let i = from; i < to; i++) p += get(i)
@@ -79,25 +83,29 @@ for (let i = 0; i < N; i++) for (const ch of [0, 1]) {
   bed[i * 2 + ch] = music[i * 2 + ch] * MUSIC + fx[i * 2 + ch] * ride[i] * BASE
   mix[i * 2 + ch] = bed[i * 2 + ch] + voice[i]
 }
-encode(voice, 1, 'public/music/talao-so-voz.wav')
-encode(bed, 2, 'public/music/talao-base.wav')
-encode(mix, 2, 'public/music/talao-narrado.wav')
+encode(voice, 1, `public/music/${name}-so-voz.wav`)
+encode(bed, 2, `public/music/${name}-base.wav`)
+encode(mix, 2, `public/music/${name}-narrado.wav`)
 
 for (const s of spans) {
   const v = rmsBetween((i) => voice[i] ** 2, s.from, s.to)
   const b = rmsBetween((i) => (bed[i * 2] ** 2 + bed[i * 2 + 1] ** 2) / 2, s.from, s.to)
-  console.log(s.name, `${(s.from / SR).toFixed(2)}-${(s.to / SR).toFixed(2)} s`, `voz ${(db(v) - db(b)).toFixed(1)} dB acima da base`)
+  console.log(s.line, `${(s.from / SR).toFixed(2)}-${(s.to / SR).toFixed(2)} s`, `voz ${(db(v) - db(b)).toFixed(1)} dB acima da base`)
 }
 
 // --- Volume final: um só ganho para o filme todo (sem normalização dinâmica) e limitador de picos -------
-const report = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', 'public/music/talao-narrado.wav', '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
+const report = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', `public/music/${name}-narrado.wav`, '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
 const lufs = Number(report.match(/"input_i" : "(-?[\d.]+)"/)[1])
 // -16 LUFS: a voz tem picos altos e mais volume obrigava o limitador a esmagá-la.
 const lift = -16 - lufs
 console.log(`volume ${lufs} LUFS, subo ${lift.toFixed(1)} dB`)
 for (const format of ['9x16', '16x9']) {
-  const out = `out/stingy-talao-voz-${format}`
-  ff(['-i', 'public/music/talao-narrado.wav', '-i', `out/stingy-talao-${format}.mp4`, '-map', '1:v', '-map', '0:a', '-af', `volume=${lift}dB,aresample=192000,alimiter=limit=0.86:attack=5:release=80:level=disabled,aresample=48000`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-t', String(N / SR), '-movflags', '+faststart', `${out}.mp4`])
-  ff(['-i', `${out}.mp4`, '-i', `out/stingy-talao-${format}-discord.mp4`, '-map', '1:v', '-map', '0:a', '-c', 'copy', '-movflags', '+faststart', `${out}-discord.mp4`])
+  if (!existsSync(`out/stingy-${name}-${format}.mp4`)) {
+    console.log(`sem render ${format}, salto`)
+    continue
+  }
+  const out = `out/stingy-${name}-voz-${format}`
+  ff(['-i', `public/music/${name}-narrado.wav`, '-i', `out/stingy-${name}-${format}.mp4`, '-map', '1:v', '-map', '0:a', '-af', `volume=${lift}dB,aresample=192000,alimiter=limit=0.86:attack=5:release=80:level=disabled,aresample=48000`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-t', String(N / SR), '-movflags', '+faststart', `${out}.mp4`])
+  ff(['-i', `${out}.mp4`, '-i', `out/stingy-${name}-${format}-discord.mp4`, '-map', '1:v', '-map', '0:a', '-c', 'copy', '-movflags', '+faststart', `${out}-discord.mp4`])
   console.log('pronto', `${out}.mp4`)
 }
