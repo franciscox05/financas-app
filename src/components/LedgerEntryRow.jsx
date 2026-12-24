@@ -1,10 +1,12 @@
 import { t } from '../i18n'
-import { Trash2 } from 'lucide-react'
+import { ReceiptText, Trash2 } from 'lucide-react'
 import Money from './Money'
 import PendingEntryActions from './PendingEntryActions'
 import ReleaseButton from './ReleaseButton'
+import { ReceiptButton } from './receipt/ReceiptSheet'
 import { entryCounts, entryLabel } from '../lib/ledgerMath'
 import { canRequestCancel, entryStatusText, noteForMe } from '../lib/linkedLogic'
+import { entryReceipt } from '../lib/receipt'
 import { useMoneyText } from '../context/privacyContext'
 import { shortDate } from '../lib/format'
 import { focusRing } from './ui/styles'
@@ -64,33 +66,43 @@ export default function LedgerEntryRow({ entry, friend, viewerId, state, categor
       : flow < 0
         ? 'text-negative'
         : 'text-label'
-  const muted = dimmed
+  const hasReceipt = Boolean(friend && viewerId) && !dimmed
+  const info = (
+    <>
+      <span className={`block truncate font-medium ${dimmed ? 'text-label-2' : 'text-label'}`}>{title}</span>
+      <span className="flex items-center gap-1.5 text-xs text-label-2">
+        <span className="truncate">
+          {shortDate(entry.occurred_on)} · {entryLabel(entry)}
+        </span>
+        {hasReceipt && <ReceiptText size={14} aria-hidden="true" className="shrink-0 text-accent" />}
+      </span>
+      {status.text && <span className={`block text-xs ${TONE_CLASS[status.tone] ?? ''}`}>{status.text}</span>}
+      {state && !dimmed && (
+        <span className={`block text-xs font-medium ${state.settled ? 'text-positive' : 'text-warning'}`}>
+          {state.settled
+            ? state.forgiven >= state.total ? t('ledger.statusForgiven') : state.paidOn ? t('ledger.statusPaidOn', { date: shortDate(state.paidOn) }) : t('ledger.statusPaid')
+            : state.paid > 0
+              ? t('ledger.statusPartial', { value: money(state.left), paid: money(state.paid) })
+              : t('ledger.statusOpen', { value: money(state.left) })}
+        </span>
+      )}
+    </>
+  )
 
   return (
     <li id={`entry-${entry.id}`} className="scroll-mt-20 space-y-2 py-2 pr-2 pl-4">
       <div className="flex min-h-14 items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p
-            className={`truncate font-medium ${
-              muted ? 'text-label-2' : 'text-label'
-            }`}
+        {hasReceipt ? (
+          <ReceiptButton
+            make={() => entryReceipt({ entry, friend, viewerId, money })}
+            className={`pressable min-h-14 min-w-0 flex-1 rounded-control text-left ${focusRing}`}
           >
-            {title}
-          </p>
-          <p className="text-xs text-label-2">
-            {shortDate(entry.occurred_on)} · {entryLabel(entry)}
-          </p>
-          {status.text && <p className={`text-xs ${TONE_CLASS[status.tone] ?? ''}`}>{status.text}</p>}
-          {state && !dimmed && (
-            <p className={`text-xs font-medium ${state.settled ? 'text-positive' : 'text-warning'}`}>
-              {state.settled
-                ? state.forgiven >= state.total ? t('ledger.statusForgiven') : state.paidOn ? t('ledger.statusPaidOn', { date: shortDate(state.paidOn) }) : t('ledger.statusPaid')
-                : state.paid > 0
-                  ? t('ledger.statusPartial', { value: money(state.left), paid: money(state.paid) })
-                  : t('ledger.statusOpen', { value: money(state.left) })}
-            </p>
-          )}
-        </div>
+            {info}
+            <span className="sr-only">{t('tal.see')}</span>
+          </ReceiptButton>
+        ) : (
+          <div className="min-w-0">{info}</div>
+        )}
         <div className="flex shrink-0 items-center gap-1">
           <span className={`amount text-base font-semibold ${amountColor} ${canDelete || canAnnul ? '' : 'pr-2'}`}>
             <Money>{formatted}</Money>

@@ -52,6 +52,7 @@ export const HELP = {
           'Se já usaste essa nota, aparece por baixo "Igual à última vez" com o valor e a categoria: toca para os usares.',
           'Para mudar ou apagar um movimento, toca nele na lista. Depois de apagar ainda aparece "Desfazer".',
           'Para registar outra vez a mesma coisa, toca no movimento e carrega em "Repetir": o Registo vem preenchido igual e só escolhes o dia.',
+          'Cada registo tem o seu talão: toca no movimento e em "Ver talão". O altifalante, em cima, liga o som da impressora.',
         ],
       },
       {
@@ -106,6 +107,7 @@ export const HELP = {
           'Quando um amigo paga algo por ti ("Pagou por mim"), esse gasto conta nos teus Gastos só no dia em que lhe pagas, na categoria que escolheste. Se ele te perdoar a dívida, não conta.',
           'Se és tu a perdoar ("Mais opções" na ficha, "Perdoar dívida"), conta como gasto teu, no dia em que a dívida foi registada.',
           'Em "Mais opções" também podes lembrar a dívida por WhatsApp ou SMS, ou enviar um resumo do que há entre os dois.',
+          '"Ver talão", na ficha, imprime o que falta pagar (ou, já quites, o último acerto com o carimbo PAGO) numa imagem para partilhar. Tocar num movimento imprime só esse.',
         ],
       },
       {
@@ -206,6 +208,7 @@ export const HELP = {
         ],
         notes: [
           'Em Definições, "Empréstimos a amigos" escolhe se esse dinheiro fica à parte (recomendado) ou entra nos ganhos e gastos.',
+          '"Ver talão do mês" imprime os gastos por categoria e o que sobrou, numa imagem para guardar ou partilhar. Leva os valores: com eles escondidos, saem tapados.',
           '"Descarregar PDF" guarda o relatório do mês.',
         ],
       },
@@ -338,6 +341,7 @@ export const HELP = {
           'If you used that note before, "Same as last time" shows up below it with the amount and the category: tap to use them.',
           'To change or delete an entry, tap it in the list. After deleting, "Undo" still shows up.',
           'To log the same thing again, tap the entry and then "Repeat": the form comes filled in the same and you only pick the day.',
+          'Every entry has its own receipt: tap the entry and then "See receipt". The speaker at the top turns on the printer sound.',
         ],
       },
       {
@@ -392,6 +396,7 @@ export const HELP = {
           'When a friend pays something for you ("They paid for me"), that spending counts in your Expenses only on the day you pay them back, in the category you chose. If they forgive the debt, it doesn’t count.',
           'If you are the one forgiving ("More options" on their page, "Forgive debt"), it counts as your expense on the day the debt was recorded.',
           '"More options" also lets you send a reminder by WhatsApp or text message, or a summary of what is between you.',
+          '"See receipt", on their page, prints what is left to pay (or, once you are even, the last payment with a PAID stamp) as an image to share. Tap an entry to print just that one.',
         ],
       },
       {
@@ -492,6 +497,7 @@ export const HELP = {
         ],
         notes: [
           'In Settings, "Loans to friends" sets whether that money stays apart (recommended) or counts in income and expenses.',
+          '"See the month’s receipt" prints your spending by category and what was left, as an image to save or share. It shows the amounts: if you have them hidden, they come out covered.',
           '"Download PDF" saves the month’s report.',
         ],
       },

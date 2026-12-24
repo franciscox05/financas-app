@@ -1,0 +1,85 @@
+/* A impressora e o papel do talão (ReceiptSheet.jsx). A mesa e o papel têm as mesmas cores nos dois temas. */
+.rc-desk {
+  padding: 1.25rem 0.75rem 1.5rem;
+  border-radius: 1.25rem;
+  background: #0b1a3f;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+/* O botão fica sempre à vista, encostado ao fundo da folha (a margem é a dela, em Modal.jsx). */
+.rc-actions {
+  --below: 1.25rem;
+  position: sticky;
+  bottom: calc(-1 * var(--below));
+  margin: 0 -1.25rem calc(-1 * var(--below));
+  padding: 0.75rem 1.25rem var(--below);
+  background: var(--surface);
+}
+@media (width < 40rem) {
+  .rc-actions {
+    --below: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+}
+.rc-printer {
+  position: relative;
+  z-index: 1;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: linear-gradient(#2a4183, #1b2f66);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 6px 14px rgb(0 0 0 / 0.35);
+}
+.rc-printer::after {
+  content: '';
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
+  background: #050b1f;
+}
+/* A janela começa a meio da ranhura e já tem a altura toda: o que está por baixo não anda. */
+.rc-window {
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+  margin: -0.6875rem 0 0;
+  padding: 0 1rem 0.5rem;
+}
+.rc-paper {
+  position: relative;
+  margin-top: -0.25rem;
+  transform-origin: 50% 0;
+}
+.rc-paper canvas {
+  display: block;
+  width: 100%;
+}
+.rc-stamp {
+  position: absolute;
+  opacity: 0;
+}
+.rc-printed .rc-stamp {
+  animation: rc-stamp 320ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+}
+/* O papel balança preso à ranhura, com a pancada do carimbo ou ao acabar de sair. */
+.rc-printed .rc-paper {
+  animation: rc-swing 560ms cubic-bezier(0.77, 0, 0.175, 1) 160ms;
+}
+@keyframes rc-stamp {
+  from { opacity: 0; transform: scale(2.1); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes rc-swing {
+  0%, 100% { transform: rotate(0); }
+  30% { transform: rotate(0.8deg); }
+  65% { transform: rotate(-0.4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-printed .rc-paper { animation: none; }
+  .rc-printed .rc-stamp { animation-name: rc-fade; }
+}
+@keyframes rc-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

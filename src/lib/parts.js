@@ -128,7 +128,7 @@ export function planPartsSave(parts, existing, { lendingCategoryId }) {
   return { updates, inserts, deletes }
 }
 
-const byCreated = (a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1)
+export const byCreated = (a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1)
 
 // Linhas do Registo com cada grupo de partes recolhido numa só linha (na
 // posição da primeira parte da página). Linhas sem grupo ficam como estão.

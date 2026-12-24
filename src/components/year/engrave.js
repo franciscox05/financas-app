@@ -13,8 +13,8 @@ const ease = (k) => 1 - (1 - clamp(k)) ** 3
 // Os elementos entram uns atrás dos outros: quanto do elemento `i` de `n` já se vê.
 const turn = (k, i, n) => ease((k * 1.5 - i / n) * 2)
 
-export function write(ctx, text, x, y, { color, size = 12, weight = 700, align = 'center', max = Infinity }) {
-  ctx.font = `${weight} ${size}px ${FONT}`
+export function write(ctx, text, x, y, { color, size = 12, weight = 700, align = 'center', max = Infinity, font = FONT }) {
+  ctx.font = `${weight} ${size}px ${font}`
   ctx.fillStyle = color
   ctx.textAlign = align
   ctx.textBaseline = 'alphabetic'

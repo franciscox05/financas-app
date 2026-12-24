@@ -15,6 +15,7 @@ import Money from '../components/Money'
 import NewExpenseSheet from '../components/NewExpenseSheet'
 import OpeningBalanceOffer from '../components/OpeningBalanceOffer'
 import RepaymentSheet from '../components/RepaymentSheet'
+import { ReceiptButton } from '../components/receipt/ReceiptSheet'
 import { useAuth } from '../context/AuthContext'
 import { useMoneyText } from '../context/privacyContext'
 import { useToast } from '../context/toastContext'
@@ -27,6 +28,7 @@ import { balanceOf, describeBalance, entryStates, isArchivedEntry, lifetimeTotal
 import { hasPendingOpening, privateConfirmedEntries, resendKind } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import { getMirrorIsLoan, unlinkFriend } from '../lib/linkedDb'
+import { friendReceipt } from '../lib/receipt'
 import { readSaved } from '../lib/savedState'
 import { createSaveOnce } from '../lib/saveOnce'
 import { useLiveRefresh } from '../lib/useLiveRefresh'
@@ -377,9 +379,12 @@ export default function FriendLedger() {
             </button>
           )}
         </div>
-        <button type="button" onClick={() => setPanel('more')} className={`${textButton} mt-2 -mb-2 inline-flex items-center gap-1.5`}>
-          <Ellipsis size={18} aria-hidden="true" /> {t('fl.more')}
-        </button>
+        <div className="mt-2 -mb-2 flex flex-wrap justify-center gap-x-2">
+          <ReceiptButton make={() => friendReceipt({ friend, viewerId, entries, money })} />
+          <button type="button" onClick={() => setPanel('more')} className={`${textButton} inline-flex items-center gap-1.5`}>
+            <Ellipsis size={18} aria-hidden="true" /> {t('fl.more')}
+          </button>
+        </div>
       </section>
 
       {(lifetime.lent > 0 || lifetime.borrowed > 0) && (

@@ -19,7 +19,7 @@ function blend(ctx, x, y, colors) {
 }
 
 // O mascote com os traços de Mascot.jsx, sem mexer em nenhum.
-function mascot(ctx, x, y, size) {
+export function mascot(ctx, x, y, size) {
   ctx.save()
   ctx.translate(x - size / 2, y - size / 2)
   ctx.scale(size / 1024, size / 1024)
