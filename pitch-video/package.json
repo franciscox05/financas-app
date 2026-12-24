@@ -9,8 +9,9 @@
     "render:vertical": "npm run sfx && remotion render src/index.ts PitchVertical out/raw/pitch-48s/stingy-tiktok-9x16.mp4 --codec=h264 --crf=14 --color-space=bt709 --scale=2 --concurrency=4 && node master.mjs pitch-48s/stingy-tiktok-9x16 1080:1920",
     "sfx": "node sfx-gen.mjs",
     "check:camera": "esbuild check-camera.ts --bundle --platform=node --format=esm --packages=external --outfile=out/check-camera.mjs --log-level=warning && node out/check-camera.mjs",
+    "check:moeda": "esbuild check-moeda.ts --bundle --platform=node --format=esm --packages=external --jsx=automatic --outfile=out/check-moeda.mjs --log-level=warning && node out/check-moeda.mjs",
     "capture:demo": "node capture-demo.mjs",
-    "render:demo": "npm run sfx && remotion render src/index.ts DemoVertical out/raw/demo/stingy-demo-9x16.mp4 --codec=h264 --crf=14 --color-space=bt709 --scale=2 --concurrency=4 && node master.mjs demo/stingy-demo-9x16 1080:1920 && remotion render src/index.ts Demo out/raw/demo/stingy-demo-16x9.mp4 --codec=h264 --crf=14 --color-space=bt709 --scale=2 --concurrency=4 && node master.mjs demo/stingy-demo-16x9 1920:1080"
+    "check:demo": "esbuild check-demo.ts --bundle --platform=node --format=esm --packages=external --jsx=automatic --outfile=out/check-demo.mjs --log-level=warning && node out/check-demo.mjs"
   },
   "devDependencies": {
     "@remotion/cli": "^4.0.535",
