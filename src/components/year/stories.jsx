@@ -1,10 +1,10 @@
 import { Download, RotateCcw, Share } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useMoneyText, usePrivacy } from '../../context/privacyContext'
 import { t, useT } from '../../i18n'
 import { dayMonth, monthName, monthWord, weekdayName, weekdayShort } from '../../lib/dates'
-import { downloadFile } from '../../lib/download'
 import { count, currencySymbol, eur, eurSigned, eurWhole } from '../../lib/format'
+import { useShareImage } from '../../lib/useShareImage'
 import Mascot from '../Mascot'
 import Engraving from './Engraving'
 import {
@@ -391,7 +391,6 @@ export function Note({ wrap, onAgain }) {
   const t = useT()
   const text = useKindText(wrap.raccoon)
   const { year, records, ranking, peaks, week, days, raccoon } = wrap
-  const [image, setImage] = useState(null) // { url, file } | { failed }
 
   const reason = text('note')
   const note = useMemo(() => {
@@ -414,35 +413,7 @@ export function Note({ wrap, onAgain }) {
     }
   }, [t, wrap, reason, year, records, ranking, peaks, week, days, raccoon])
 
-  // Feita logo ao abrir: o iPhone só deixa partilhar um ficheiro que já exista quando se toca no botão.
-  useEffect(() => {
-    let url = null
-    let gone = false
-    noteFile(note, `stingy-${year}.png`)
-      .then((file) => {
-        if (gone) return
-        url = URL.createObjectURL(file)
-        setImage({ url, file })
-      })
-      .catch(() => !gone && setImage({ failed: true }))
-    return () => {
-      gone = true
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [note, year])
-
-  const file = image?.file
-  // Enquanto a imagem não está feita, o botão já diz o que o aparelho deve deixar fazer.
-  const canShare = file ? Boolean(navigator.canShare?.({ files: [file] })) : Boolean(navigator.canShare)
-  async function send() {
-    if (!canShare) return downloadFile(file.name, file, file.type)
-    try {
-      await navigator.share({ files: [file] })
-    } catch (err) {
-      // Fechar a folha de partilha não é um erro.
-      if (err.name !== 'AbortError') downloadFile(file.name, file, file.type)
-    }
-  }
+  const { image, canShare, send } = useShareImage(useCallback(() => noteFile(note, `stingy-${year}.png`), [note, year]))
 
   const alt = [t('yr.note.title', { year }), note.title, reason, ...note.facts.map((fact) => fact.join(': '))].join('. ')
   const Icon = canShare ? Share : Download
@@ -454,7 +425,7 @@ export function Note({ wrap, onAgain }) {
       </div>
       <p className="yr-small">{t('yr.note.body')}</p>
       <div className="yr-actions">
-        <button type="button" onClick={send} disabled={!file} className="yr-main">
+        <button type="button" onClick={send} disabled={!image?.file} className="yr-main">
           <Icon size={18} aria-hidden="true" /> {t(canShare ? 'yr.note.share' : 'yr.note.save')}
         </button>
         <button type="button" onClick={onAgain}>

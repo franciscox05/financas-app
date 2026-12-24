@@ -37,6 +37,20 @@ test('percurso completo', async ({ page }) => {
     await button('Registar').click()
   }
 
+  // Abre o talão, confere-o por extenso e partilha a imagem. No Linux o Chrome não sabe partilhar.
+  await page.addInitScript(() => {
+    window.shared = []
+    navigator.canShare = () => true
+    navigator.share = async ({ files }) => window.shared.push([files[0].type, files[0].size > 10_000])
+  })
+  const receipt = async (scope, text) => {
+    await button(/^Ver talão/, scope).click()
+    await expect(dialog.getByRole('img').first()).toHaveAccessibleName(text)
+    await button('Partilhar', dialog).click()
+    await expect.poll(() => page.evaluate(() => window.shared.splice(0))).toEqual([['image/png', true]])
+    await button('Fechar', dialog).click()
+  }
+
   await test.step('criar conta e configurar', async () => {
     await page.goto('/signup')
     await page.locator('input[autocomplete=name]').fill('Pessoa Nova')
@@ -109,6 +123,7 @@ test('percurso completo', async ({ page }) => {
     await page.locator('#expense-note').fill('Bilhetes')
     await submit.click()
     await expect(main).toContainText('50,00')
+    await receipt(main, /João deve.*Bilhetes: 50,00.*Falta pagar: 50,00/)
 
     // Devolve 60 €: 50 € são a dívida e 10 € ficam para mim.
     await button(/Devolveu/).click()
@@ -116,6 +131,12 @@ test('percurso completo', async ({ page }) => {
     await expect(page.locator('#repayment-gift-category')).toBeVisible()
     await submit.click()
     await expect(main).toContainText('Estão quites')
+    await receipt(main, /Contas com João.*Bilhetes: 50,00.*Total: 50,00.*Pago$/)
+  })
+
+  await test.step('o talão do mês bate com o Balanço', async () => {
+    await page.goto('/balanco')
+    await receipt(main, /Gastos: 17,75.*Ganhos: 10,00.*Gastei a mais: 7,75/)
   })
 
   await test.step('todas as páginas abrem e cabem no ecrã', async () => {

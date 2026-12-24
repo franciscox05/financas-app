@@ -1,17 +1,24 @@
-import { Copy, FileDown } from 'lucide-react'
+import { Copy, FileDown, ReceiptText } from 'lucide-react'
 import { useState } from 'react'
+import { useMoneyText, usePrivacy } from '../context/privacyContext'
 import { useToast } from '../context/toastContext'
 import { t } from '../i18n'
-import { monthText } from '../lib/dates'
+import { monthKey, monthText } from '../lib/dates'
 import { errorText } from '../lib/errorText'
 import { monthlyReportText } from '../lib/monthlyReport'
+import { monthReceipt } from '../lib/receipt'
+import ReceiptSheet from './receipt/ReceiptSheet'
 import Group, { Row } from './ui/Group'
 
-// Exportar o mês que está no ecrã (o do seletor em cima, dito no título): PDF para guardar ou
+// Exportar o mês que está no ecrã (o do seletor em cima, dito no título): o talão, o PDF para guardar ou
 // imprimir, ou o resumo em texto para colar numa conversa.
 export default function MonthlyReportButtons({ report, disabled }) {
   const toast = useToast()
+  const money = useMoneyText()
+  const { hidden } = usePrivacy()
   const [generating, setGenerating] = useState(false)
+  const [receipt, setReceipt] = useState(null)
+  const makeReceipt = () => monthReceipt(report, { money, showDays: !hidden })
 
   async function handleDownloadPdf() {
     setGenerating(true)
@@ -39,6 +46,15 @@ export default function MonthlyReportButtons({ report, disabled }) {
   const iconClass = 'shrink-0 text-accent'
   return (
     <Group header={t('rep.title', { month: monthText(report.month) })} footer={t('rep.desc')} list inset="3.25rem">
+      {makeReceipt() && (
+        <Row
+          as="button"
+          disabled={disabled}
+          onClick={() => setReceipt(makeReceipt())}
+          leading={<ReceiptText size={20} className={iconClass} aria-hidden="true" />}
+          title={t('tal.seeMonth')}
+        />
+      )}
       <Row
         as="button"
         disabled={disabled || generating}
@@ -53,6 +69,7 @@ export default function MonthlyReportButtons({ report, disabled }) {
         leading={<Copy size={20} className={iconClass} aria-hidden="true" />}
         title={t('rep.copy')}
       />
+      <ReceiptSheet receipt={receipt} fileName={`stingy-talao-${monthKey(report.month)}.png`} onClose={() => setReceipt(null)} />
     </Group>
   )
 }

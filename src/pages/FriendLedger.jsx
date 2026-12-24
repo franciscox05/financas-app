@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { Ellipsis, Link2, Plus } from 'lucide-react'
+import { Ellipsis, Link2, Plus, ReceiptText } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import BackButton from '../components/BackButton'
@@ -15,6 +15,7 @@ import Money from '../components/Money'
 import NewExpenseSheet from '../components/NewExpenseSheet'
 import OpeningBalanceOffer from '../components/OpeningBalanceOffer'
 import RepaymentSheet from '../components/RepaymentSheet'
+import ReceiptSheet from '../components/receipt/ReceiptSheet'
 import { useAuth } from '../context/AuthContext'
 import { useMoneyText } from '../context/privacyContext'
 import { useToast } from '../context/toastContext'
@@ -27,6 +28,7 @@ import { balanceOf, describeBalance, entryStates, isArchivedEntry, lifetimeTotal
 import { hasPendingOpening, privateConfirmedEntries, resendKind } from '../lib/linkedLogic'
 import { notifyPendingChanged } from '../lib/pendingEvents'
 import { getMirrorIsLoan, unlinkFriend } from '../lib/linkedDb'
+import { friendReceipt } from '../lib/receipt'
 import { readSaved } from '../lib/savedState'
 import { createSaveOnce } from '../lib/saveOnce'
 import { useLiveRefresh } from '../lib/useLiveRefresh'
@@ -89,6 +91,7 @@ export default function FriendLedger() {
   // Vindo de "Registar devolução" no detalhe de um registo: abre logo a folha com essa dívida.
   const [repayTarget, setRepayTarget] = useState(location.state?.repay?.entryId ?? null)
   const [panel, setPanel] = useState(repayTarget ? 'repayment' : null) // 'expense' | 'repayment' | 'more' | 'edit' | null
+  const [receipt, setReceipt] = useState(null)
   const [prefill, setPrefill] = useState(null) // valores de um movimento contestado a reenviar
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [confirm, setConfirm] = useState(null) // 'forgive' | 'unlink' | 'deleteFriend' | null
@@ -283,6 +286,7 @@ export default function FriendLedger() {
   const states = entryStates(entries)
   const { state, amount } = describeBalance(balance)
   const repayment = suggestedRepayment(balance)
+  const makeReceipt = () => friendReceipt({ friend, viewerId, entries, money })
   const connected = friend.status === 'connected'
   // Cancelados, anulados e arquivados saem da lista principal e ficam atrás de "Arquivados".
   const activeEntries = entries.filter((e) => !isArchivedEntry(e))
@@ -377,9 +381,16 @@ export default function FriendLedger() {
             </button>
           )}
         </div>
-        <button type="button" onClick={() => setPanel('more')} className={`${textButton} mt-2 -mb-2 inline-flex items-center gap-1.5`}>
-          <Ellipsis size={18} aria-hidden="true" /> {t('fl.more')}
-        </button>
+        <div className="mt-2 -mb-2 flex flex-wrap justify-center gap-x-2">
+          {makeReceipt() && (
+            <button type="button" onClick={() => setReceipt(makeReceipt())} className={`${textButton} inline-flex items-center gap-1.5`}>
+              <ReceiptText size={18} aria-hidden="true" /> {t('tal.see')}
+            </button>
+          )}
+          <button type="button" onClick={() => setPanel('more')} className={`${textButton} inline-flex items-center gap-1.5`}>
+            <Ellipsis size={18} aria-hidden="true" /> {t('fl.more')}
+          </button>
+        </div>
       </section>
 
       {(lifetime.lent > 0 || lifetime.borrowed > 0) && (
@@ -417,6 +428,7 @@ export default function FriendLedger() {
           formulário a meio do ecrã que empurrava a lista de movimentos. As
           folhas só existem enquanto estão abertas (o Modal não as monta
           fechado), por isso começam sempre limpas, como antes. */}
+      <ReceiptSheet receipt={receipt} fileName="stingy-talao.png" onClose={() => setReceipt(null)} />
       <Modal open={panel === 'more'} onClose={closePanel} label={t('fl.more')}>
         <FriendMoreSheet
           friend={friend}
