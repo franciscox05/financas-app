@@ -159,10 +159,11 @@ const RIFFS = [
 ]
 BARS.forEach((bar, k) => {
   const intro = bar.at === 8
-  const stamps = bar.at === 28 // o carimbo bate em 28 e 29: a música abre espaço
   const build = bar.at === 36
+  // A música abre espaço às pancadas do carimbo.
+  const free = (o) => T.STAMPS.every((f) => Math.abs(bar.at + o - f / T.BEAT - 0.3) > 0.6)
   for (let i = 0; i < 4; i++) {
-    if (!stamps || i > 1) kick(bar.at + i, i % 2 ? 0.34 : i ? 0.6 : 0.8)
+    if (free(i)) kick(bar.at + i, i % 2 ? 0.34 : i ? 0.6 : 0.8)
     if (i % 2) snap(bar.at + i, intro ? 0.25 : 0.4)
     if (!intro) {
       brush(bar.at + i + 0.5 + swing, 0.17)
@@ -170,13 +171,13 @@ BARS.forEach((bar, k) => {
       brush(bar.at + i + 0.75 + swing, 0.09, 0.6)
     }
   }
-  for (const [o, shift, len] of [[0, 0, 0.9], [1.5, 0, 0.5], [2, 7, 0.8], [3.5, -5, 0.5]]) if (!(stamps && o > 0 && o < 2)) bass(bar.at + o, bar.root + (shift === -5 ? 7 : shift), len, 0.42)
+  for (const [o, shift, len] of [[0, 0, 0.9], [1.5, 0, 0.5], [2, 7, 0.8], [3.5, -5, 0.5]]) if (free(o)) bass(bar.at + o, bar.root + (shift === -5 ? 7 : shift), len, 0.42)
   if (build) return
-  for (const [o, n] of RIFFS[k % 2]) if (!(stamps && o < 2)) marimba(bar.at + o + (o % 1 ? swing : 0), bar.notes[n] + (k > 3 ? 12 : 0), k > 3 ? 0.17 : 0.24, (n - 1.5) * 0.5)
+  for (const [o, n] of RIFFS[k % 2]) if (free(o)) marimba(bar.at + o + (o % 1 ? swing : 0), bar.notes[n] + (k > 3 ? 12 : 0), k > 3 ? 0.17 : 0.24, (n - 1.5) * 0.5)
   for (const n of bar.notes.slice(0, 3)) marimba(bar.at + (intro ? 0 : 1), n - 12, 0.1, 0.7)
 })
 // Cada talão que cai no monte dá uma nota, sempre a subir, até ao Balanço.
-;[60, 62, 65, 67, 70, 72, 74, 76, 79].forEach((midi, i) => marimba(T.DROPS[i] / T.BEAT, midi, 0.24, i % 2 ? 0.65 : -0.65))
+;[60, 62, 65, 67, 70, 72, 74, 76, 79].forEach((midi, i) => marimba(Math.round((T.DROPS[i] / T.BEAT) * 4) / 4, midi, 0.24, i % 2 ? 0.65 : -0.65))
 // Remate: dois passos e o acorde final quando o talão acaba de desenrolar.
 kick(44); bass(44, 36, 0.9, 0.45); snap(45, 0.4); bass(45, 43, 0.9, 0.4)
 ;[[44, 72], [44.5, 74], [45, 76], [45.5, 79]].forEach(([n, m]) => marimba(n, m, 0.22))
@@ -220,5 +221,13 @@ for (let i = 0; i < N; i++) for (const ch of [0, 1]) {
   pcm.writeInt16LE(Math.round(v * 32767), i * 4 + ch * 2)
 }
 mkdirSync('public/music', { recursive: true })
+// Faixas separadas, para a versão narrada (talao-voz.mjs) baixar cada uma por si.
+const stem = (name, value) => {
+  const data = new Float32Array(N * 2)
+  for (let i = 0; i < N; i++) for (const ch of [0, 1]) data[i * 2 + ch] = value(i, ch) * g * fade(i)
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '2', '-i', '-', '-c:a', 'pcm_f32le', `public/music/talao-${name}.wav`], { input: Buffer.from(data.buffer), maxBuffer: 1 << 28 })
+}
+stem('musica', (i, ch) => music[ch][i] * duck[i] * 0.85)
+stem('efeitos', (i, ch) => fx[ch][i])
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 's16le', '-ar', String(SR), '-ac', '2', '-i', '-', 'public/music/talao.wav'], { input: pcm, maxBuffer: 1 << 28 })
 console.log('som', (N / SR).toFixed(2), 's, pico antes de limitar', peak.toFixed(2))

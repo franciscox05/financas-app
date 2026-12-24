@@ -26,20 +26,16 @@ SCALE=1 GL=angle node render-chunks.mjs Talao stingy-talao-16x9 1920:1080
 
 ### Com narração
 
-Grava uma fala por ficheiro, em `public/voz/talao/` (fora do git), e corre `node talao-voz.mjs`. Não renderiza outra vez: só refaz o som, com a música a baixar enquanto se fala. Saem `out/stingy-talao-voz-9x16.mp4` e `-16x9`.
+É a voz que manda na animação. A gravação é uma só, em `public/voz/talao/narracao.wav` (fora do git), e `VOICE`, em `src/talao/timeline.ts`, diz onde começa e acaba cada frase na gravação e em que segundo do vídeo entra. `say(segundo da gravação)` dá o fotograma em que essa palavra se ouve: os talões, os carimbos, o toque e os títulos usam-no, por isso mudar uma frase de sítio leva a imagem e os efeitos atrás.
 
-| Ficheiro | Texto | Tempo máximo |
-| --- | --- | --- |
-| 1a.wav | Jantar para quatro. | 1,3 s |
-| 1b.wav | Pagaste tu. | 1,5 s |
-| 2.wav | Quinze euros a cada um. | 1,6 s |
-| 3.wav | A Rita confirma no telemóvel dela. | 3 s |
-| 4a.wav | O Miguel devolveu. | 2 s |
-| 4b.wav | Estão quites. | 2 s |
-| 5a.wav | E o mês inteiro, | 2,5 s |
-| 5b.wav | somado. | 1,5 s |
-| 6a.wav | Stingy. | 1 s |
-| 6b.wav | Contas certas entre amigos. | 2,2 s |
+```bash
+node talao-audio.mjs   # depois os dois renders, como acima
+node talao-voz.mjs     # out/stingy-talao-voz-9x16.mp4 e -16x9 (+ -discord)
+```
+
+A música e os efeitos descem sempre que se fala; o script mostra a diferença, em dB, frase a frase.
+
+Voz: Gemini 3.8 Flash TTS no Google AI Studio (escalão gratuito), voz Fola. Estilo: "Português europeu de Portugal, sotaque nativo de Lisboa (nunca brasileiro). Mulher jovem, voz clara e luminosa, tom médio-alto, sempre igual do princípio ao fim. Conta uma história curta a um amigo, com calma e confiança. Expressiva e cúmplice, com um sorriso muito leve, sem rir e sem gargalhadas. Entoação viva e natural, dicção clara, ritmo tranquilo. Pausa nítida de um segundo entre cada linha." O texto está nos comentários de `VOICE`. Cada gravação sai diferente: com uma nova é preciso medir outra vez os segundos.
 
 ## Gerar o vídeo
 

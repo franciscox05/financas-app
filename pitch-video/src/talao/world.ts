@@ -408,9 +408,12 @@ export const createWorld = (canvas: HTMLCanvasElement, vertical: boolean, shots:
 
     // 5. O último talão desenrola-se por baixo da mascote.
     const fifth = f > T.TO_END.from - 4
-    const roll = span(f, T.UNROLL.from, T.UNROLL.to - T.UNROLL.from)
+    const roll = 1 - (1 - span(f, T.UNROLL.from, T.UNROLL.to - T.UNROLL.from)) ** 2.6
+    // Em 9:16 pára por baixo do nome e só abre o resto quando a voz diz a frase.
+    const half = vertical ? (408 + MARGIN) / (eh + MARGIN * 3) : 1
+    const rest = smooth(span(f, T.UNROLL_REST.from, T.UNROLL_REST.to - T.UNROLL_REST.from))
     end.show(fifth ? endPose : null)
-    if (fifth) end.bend(unroll(1 - (1 - roll) ** 2.6))
+    if (fifth) end.bend(unroll(roll * half + rest * (1 - half)))
 
     renderer.render(scene, camera)
   }
