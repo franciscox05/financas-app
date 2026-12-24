@@ -1,7 +1,7 @@
 import { entryCounts, entryStates } from './ledgerMath.js'
 import { breakdownByCategory } from './monthView.js'
 import { monthTotals } from './monthTotals.js'
-import { toIsoDate } from './dates.js'
+import { toIsoDate, weekdayOf } from './dates.js'
 import { MIN_RECORDS } from './yearInvite.js'
 
 // As contas de "O teu ano" (/ano/2026), a partir dos mesmos movimentos que o Balanço soma: o que aqui se
@@ -15,10 +15,6 @@ const best = (list, value) => list.reduce((top, item) => (top === null || value(
 
 const pad = (n) => String(n).padStart(2, '0')
 const monthDays = (year, month) => new Date(year, month, 0).getDate()
-const weekdayOf = (iso) => {
-  const [y, m, d] = iso.split('-').map(Number)
-  return ((new Date(y, m - 1, d).getDay() + 6) % 7) + 1 // 1 = segunda
-}
 
 // Um registo solto não faz de um mês um mês em que se usou a app: sem isto, os dias sem registos passavam
 // por dias sem gastos.

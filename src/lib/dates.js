@@ -78,6 +78,12 @@ export function dayMonth(iso) {
   return new Date(year, month - 1, day).toLocaleDateString(languageInfo().locale, { day: 'numeric', month: 'long' })
 }
 
+// O dia da semana de YYYY-MM-DD.
+export const weekdayOf = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return ((new Date(y, m - 1, d).getDay() + 6) % 7) + 1 // 1 = segunda
+}
+
 // Dia da semana (1 = segunda) no idioma ativo: "sábado", ou "Sáb" para onde há pouco espaço. 1/1/2024 foi
 // uma segunda-feira.
 export function weekdayName(weekday) {

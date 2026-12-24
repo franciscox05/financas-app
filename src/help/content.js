@@ -203,7 +203,7 @@ export const HELP = {
         steps: [
           'Abre Balanço (segundo ícone) e escolhe o mês.',
           'Vês os ganhos, os gastos e o que sobra, por categoria. Toca numa categoria para veres os movimentos dela.',
-          'No calendário, toca num dia para veres o que gastaste nesse dia.',
+          'No calendário, toca num dia para veres o que gastaste nesse dia. "Ver talão" imprime o dia todo.',
           'Toca em "Emprestado", "Recebido de volta" (ou "Pagaste a amigos") para veres a quem, quando e quanto, e que dívida cada pagamento pagou.',
         ],
         notes: [
@@ -492,7 +492,7 @@ export const HELP = {
         steps: [
           'Open Overview (second icon) and pick the month.',
           'You see income, expenses and what’s left, by category. Tap a category to see its entries.',
-          'On the calendar, tap a day to see what you spent that day.',
+          'On the calendar, tap a day to see what you spent that day. "See receipt" prints the whole day.',
           'Tap "Lent", "Paid back" (or "Paid to friends") to see to whom, when and how much, and which debt each payment paid.',
         ],
         notes: [

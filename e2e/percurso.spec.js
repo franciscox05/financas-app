@@ -148,6 +148,13 @@ test('percurso completo', async ({ page }) => {
     await receipt(main, /Gastos: 17,75.*Ganhos: 10,00.*Gastei a mais: 7,75/)
   })
 
+  await test.step('o talão de um dia traz os movimentos todos e o saldo', async () => {
+    await main.locator('[aria-current=date]').click()
+    await page.getByRole('button', { name: 'Ver talão', exact: true }).click()
+    await expect(dialog.getByRole('img').first()).toHaveAccessibleName(/Café: -4,00.*Saldo do dia: -7,75/)
+    await button('Fechar', dialog).click()
+  })
+
   await test.step('todas as páginas abrem e cabem no ecrã', async () => {
     for (const path of PAGES) {
       await page.goto(path)

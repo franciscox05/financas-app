@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js'
-import { dayMonth, endOfMonth, monthKey, monthLabel, toIsoDate } from './dates.js'
-import { eur, shortDate } from './format.js'
+import { dayMonth, endOfMonth, monthKey, monthLabel, toIsoDate, weekdayName, weekdayOf } from './dates.js'
+import { eur, eurSigned, shortDate } from './format.js'
 import { balanceOf, describeBalance, entryCounts, entryLabel, openItems } from './ledgerMath.js'
 import { replayLedger } from './ledgerReplay.js'
 import { noteForMe } from './linkedLogic.js'
@@ -44,6 +44,30 @@ export function monthReceipt(report, { money = eur, showDays = true, now = new D
     total: income === 0 ? spent : { label: t(left < 0 ? 'r.overspent' : 'r.saved'), value: money(Math.abs(left)) },
     days: showDays && days.some((d) => d > 0) ? days : null,
     stamp: running ? null : t('tal.closed'),
+  }
+}
+
+// Um dia do calendário do Balanço: os movimentos todos e o saldo, com os sinais que o ecrã mostra. `entry` é
+// { income, expense, txs } desse dia; null se não houve nada.
+export function dayReceipt({ iso, entry, money = eurSigned }) {
+  if (!entry) return null
+  const { income, expense, txs } = entry
+  const mixed = income > 0 && expense > 0
+  const weekday = weekdayName(weekdayOf(iso))
+  const items = txs.map((tx) => ({
+    label: tx.note || tx.categories?.name || t('common.noNote'),
+    detail: [tx.occurred_time?.slice(0, 5), tx.note && (tx.categories?.name ?? t('common.noCategory')), tx.accounts?.name].filter(Boolean).join(' · '),
+    amount: tx.type === 'income' ? Number(tx.amount) : -tx.amount,
+  }))
+  return {
+    // A data por extenso, nunca "Hoje": a imagem fica guardada.
+    title: weekday.charAt(0).toUpperCase() + weekday.slice(1),
+    subtitle: shortDate(iso, { withYear: true }),
+    lines: fit(items, money),
+    sums: mixed ? [{ label: t('list.incomes'), value: money(income) }, { label: t('list.expenses'), value: money(-expense) }] : [],
+    total: { label: t(mixed ? 'cal.dayBalance' : 'cal.dayTotal'), value: money((cents(income) - cents(expense)) / 100) },
+    days: null,
+    stamp: null,
   }
 }
 
