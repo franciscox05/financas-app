@@ -12,8 +12,8 @@ mkdirSync(dir, { recursive: true })
 const serveUrl = await bundle({ entryPoint: 'src/index.ts' })
 const composition = await selectComposition({ serveUrl, id })
 for (const [i, t] of times.entries()) {
-  await renderStill({ serveUrl, composition, frame: Math.round(t * composition.fps), output: `${dir}/${String(i).padStart(3, '0')}.png`, scale: 0.4 })
+  await renderStill({ serveUrl, composition, frame: Math.round(t * composition.fps), output: `${dir}/${String(i).padStart(3, '0')}.png`, scale: Number(process.env.SCALE ?? 0.4), chromiumOptions: { gl: 'angle' } })
 }
-const cols = id === 'Pitch' ? 4 : 6
+const cols = Number(process.env.COLS ?? (composition.width > composition.height ? 4 : 6))
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', `${dir}/%03d.png`, '-vf', `tile=${cols}x${Math.ceil(times.length / cols)}:padding=6:color=red`, '-frames:v', '1', out])
 console.log('folha', out)

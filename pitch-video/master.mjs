@@ -10,7 +10,7 @@ if (!name || !size) throw new Error('Uso: node master.mjs <nome> <largura:altura
 
 const ffmpeg = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit' })
 const audio = ['-af', 'loudnorm=I=-13.2:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000']
-const video = (crf) => ['-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']
+const video = (crf) => ['-fps_mode', 'cfr', '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']
 
 ffmpeg(['-i', `out/raw/${name}.mp4`, '-vf', `scale=${size}:flags=lanczos:out_color_matrix=bt709`, ...video(16), ...audio, `out/${name}.mp4`])
 ffmpeg(['-i', `out/${name}.mp4`, ...video(25), '-c:a', 'copy', `out/${name}-discord.mp4`])

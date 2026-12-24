@@ -11,6 +11,32 @@ Visual: azul-marinho `#001260` e azul da moeda `#2f6bff` (ícone da app); o masc
 `npm run capture:demo` (com o servidor da app a correr; escreve nas contas demo) e depois
 `npm run render:demo`. Saem `out/stingy-demo-9x16.mp4` e `out/stingy-demo-16x9.mp4`.
 
+## "O talão" (30 s, 60 fps)
+
+Outro pitch, com outra ideia: a conta do jantar em papel, sobre uma mesa azul. Código em `src/talao/` (tempos e textos em `timeline.ts`, papel e câmara em `world.ts`, desenho em `textures.ts`). Desenho e razões em `../docs/superpowers/specs/2026-12-23-video-talao-design.md`.
+
+```bash
+# Usa as capturas de `npm run capture` e mais uma, que não escreve na BD (app a correr na porta 5199):
+node capture-talao.mjs
+# Música e efeitos -> public/music/talao.wav (precisa do SFX Kit em ~/Documents/sfx-kit ou em SFX_KIT):
+node talao-audio.mjs
+SCALE=1 GL=angle node render-chunks.mjs TalaoVertical stingy-talao-9x16 1080:1920
+SCALE=1 GL=angle node render-chunks.mjs Talao stingy-talao-16x9 1920:1080
+```
+
+### Com narração
+
+É a voz que manda na animação. A gravação é uma só, em `public/voz/talao/narracao.wav` (fora do git), e `VOICE`, em `src/talao/timeline.ts`, diz onde começa e acaba cada frase na gravação e em que segundo do vídeo entra. `say(segundo da gravação)` dá o fotograma em que essa palavra se ouve: os talões, os carimbos, o toque e os títulos usam-no, por isso mudar uma frase de sítio leva a imagem e os efeitos atrás.
+
+```bash
+node talao-audio.mjs   # depois os dois renders, como acima
+node talao-voz.mjs     # out/stingy-talao-voz-9x16.mp4 e -16x9 (+ -discord)
+```
+
+A música fica sempre no mesmo volume baixo, com ou sem voz; os efeitos descem quando se fala. O script mostra a diferença para a voz, em dB, frase a frase.
+
+Voz: Gemini 3.8 Flash TTS no Google AI Studio (escalão gratuito), voz Fola. Estilo: "Português europeu de Portugal, sotaque nativo de Lisboa (nunca brasileiro). Mulher jovem, voz clara e luminosa, tom médio-alto, sempre igual do princípio ao fim. Conta uma história curta a um amigo, com calma e confiança. Expressiva e cúmplice, com um sorriso muito leve, sem rir e sem gargalhadas. Entoação viva e natural, dicção clara, ritmo tranquilo. Pausa nítida de um segundo entre cada linha." O texto está nos comentários de `VOICE`. Cada gravação sai diferente: com uma nova é preciso medir outra vez os segundos.
+
 ## Gerar o vídeo
 
 ```bash
