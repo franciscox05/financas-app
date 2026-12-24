@@ -51,14 +51,21 @@ const button = (page, name) => page.getByRole('button', { name })
 
   // Registo rápido: sushi de 60 € em partes (a da Sofia e uma por amigo), antes e depois
   // de "Dividir por igual". A categoria escolhe-se antes: a primeira parte herda-a.
-  const category = () => page.locator('select', { has: page.locator('option', { hasText: 'Alimentação' }) }).first()
+  // Nenhum campo vem preenchido: é preciso escolher todos.
+  const fill = async (amount, note) => {
+    await page.locator('#qe-type').getByRole('button', { name: 'Gasto' }).click()
+    await page.locator('#qe-amount').fill(amount)
+    await page.locator('#qe-note').fill(note)
+    await page.locator('#qe-category').selectOption({ label: 'Alimentação' })
+    await page.locator('#qe-account').selectOption({ label: 'Conta à Ordem' })
+    await page.getByRole('button', { name: 'Hoje', exact: true }).click()
+  }
   const picks = page.locator('select[aria-label^="Categoria ou pessoa da parte"]')
   const amounts = page.locator('input[aria-label^="Valor da parte"]')
-  await page.locator('#quick-entry-amount').fill('60')
-  await page.getByPlaceholder('Ex: supermercado').fill('Sushi com a malta')
-  await category().selectOption({ label: 'Alimentação' })
+  await fill('60', 'Sushi com a malta')
   await button(page, 'Dividir em partes').click()
   await picks.nth(1).waitFor()
+  await amounts.first().fill('60') // senão a app põe o que falta na parte seguinte
   for (const [i, name] of ['Rita Ferreira', 'João', 'Miguel'].entries()) {
     if (i > 0) await button(page, 'Adicionar parte').click()
     await picks.nth(i + 1).selectOption({ label: name })
@@ -73,6 +80,8 @@ const button = (page, name) => page.getByRole('button', { name })
     equal,
     firstFriend: picks.nth(1),
     lastFriend: picks.nth(3),
+    firstAmount: amounts.first(),
+    lastAmount: amounts.nth(3),
   }
   await shot('dividir', splitTargets)
   await equal.click()
@@ -80,9 +89,8 @@ const button = (page, name) => page.getByRole('button', { name })
 
   // Dividir em partes: uma compra, duas categorias.
   await go('/')
-  await page.locator('#quick-entry-amount').fill('42.30')
-  await page.getByPlaceholder('Ex: supermercado').fill('Continente')
-  await category().selectOption({ label: 'Alimentação' })
+  await button(page, 'Não dividir').click() // o Registo guarda o rascunho
+  await fill('42.30', 'Continente')
   await button(page, 'Dividir em partes').click()
   await picks.nth(1).waitFor()
   // Campo numérico: seleciona tudo e escreve com vírgula, como no teclado do telemóvel.
@@ -95,7 +103,7 @@ const button = (page, name) => page.getByRole('button', { name })
   await amounts.nth(1).fill('12')
   await picks.nth(1).selectOption({ label: 'Outros Gastos' })
   await scrollTo(amounts.first(), 300)
-  await shot('partes', { first: amounts.first(), second: amounts.nth(1), person: picks.nth(1), ok: page.getByText(/Bate certo com/) })
+  await shot('partes', { first: page.locator('ol > li', { has: amounts }).first(), second: page.locator('ol > li', { has: amounts }).nth(1), ok: page.getByText(/Bate certo com/) })
 
   // Quando devolvem: o Miguel paga tudo e a app diz o que fica pago.
   await go('/dividas')
@@ -107,13 +115,12 @@ const button = (page, name) => page.getByRole('button', { name })
     tabPatrimonio: tab('/patrimonio'),
   })
   await go(miguelHref)
-  await scrollTo(button(page, /Devolveu-me/), 560) // senão fica por baixo da barra
   await shot('miguel', { repaid: button(page, /Devolveu-me/) })
   await button(page, /Devolveu-me/).click()
   const covers = page.getByText('Este dinheiro paga:')
   await covers.waitFor()
   await settle(page, 600)
-  await shot('devolveu', { covers, amount: page.locator('#repayment-amount') })
+  await shot('devolveu', { covers: covers.locator('xpath=..') })
 
   // Amigos: conta-corrente com a Rita (sushi à espera dela).
   await go('/dividas')
@@ -152,6 +159,8 @@ if (!process.env.SOFIA_ONLY) {
   await shot('rita-amigos')
   await go(await friendHref(page, 'Sofia Martins'))
   const sushi = page.getByText('Sushi com a malta', { exact: true })
+  // Folga em baixo: sem ela a página encolhe ao aceitar e a lista salta.
+  await page.addStyleTag({ content: 'body{padding-bottom:600px!important}' })
   await scrollTo(sushi, 330)
   const y = await page.evaluate(() => window.scrollY)
   const accept = button(page, 'Aceitar').first()
@@ -164,7 +173,7 @@ if (!process.env.SOFIA_ONLY) {
     // O aviso tapa a lista: espera que desapareça e que o saldo atualize.
     await page.getByText('Movimento aceite.').waitFor({ state: 'hidden' })
     await page.evaluate((top) => window.scrollTo(0, top), y)
-    await shot('rita-sofia-aceite')
+    await shot('rita-sofia-aceite', { sushi: page.locator('li', { hasText: 'Sushi com a malta' }) })
     await context.close()
   }
 }
